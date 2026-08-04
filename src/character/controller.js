@@ -81,6 +81,9 @@ const LAUNCH_MAX_VY = 12.0;
  */
 const LAND_LOCKOUT = 0.18;
 
+/** Vertical velocity impulse when manually triggering a jump (m/s). */
+const JUMP_IMPULSE = 6.5;
+
 /** Gait: metres of travel per full stride cycle, scaled by speed. */
 const STRIDE_BASE = 1.55;
 
@@ -384,6 +387,15 @@ export class CharacterController {
         if (this.grounded) {
             // Clear landing impact so camera shake only fires on touchdown frame.
             this.landingImpact = 0;
+
+            // Manual Jump Trigger via Space Key
+            if (this._landLockout <= 0 && input.jumpPressed) {
+                this.velocityY = JUMP_IMPULSE;
+                this.position.y += this.velocityY * h;
+                this._launchY = this.position.y;
+                this.grounded = false;
+                return;
+            }
 
             const nx = this.groundNormal.x;
             const ny = this.groundNormal.y;
