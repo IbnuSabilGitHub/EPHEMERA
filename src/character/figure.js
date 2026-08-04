@@ -406,14 +406,16 @@ export class Figure {
                 if (!moving) {
                     // Standing: ease the feet back under the hips rather than
                     // leaving them wherever the last stride dropped them.
+                    // Adapt damp rate to speed to ensure smooth retraction during rapid speed drops.
+                    const retractRate = Math.max(7, speed * 4);
                     const sx = ch.position.x + rgtX * side + fwdX * 0.02;
                     const sz = ch.position.z + rgtZ * side + fwdZ * 0.02;
-                    this.plant[f * 3] = damp(this.plant[f * 3], sx, 7, h);
-                    this.plant[f * 3 + 2] = damp(this.plant[f * 3 + 2], sz, 7, h);
+                    this.plant[f * 3] = damp(this.plant[f * 3], sx, retractRate, h);
+                    this.plant[f * 3 + 2] = damp(this.plant[f * 3 + 2], sz, retractRate, h);
                     this.plant[f * 3 + 1] = damp(
                         this.plant[f * 3 + 1],
                         this.terrain.heightAt(this.plant[f * 3], this.plant[f * 3 + 2]) - this.sink * 0.7,
-                        7, h
+                        retractRate, h
                     );
                 }
                 this.footPos[f * 3] = this.plant[f * 3];

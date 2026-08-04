@@ -487,9 +487,8 @@ export class CharacterController {
         // it answered that with a twelve-hertz cadence and the legs blurred. A
         // sprint is the fastest thing anyone walks at; above it, glide.
         // Suppress gait while airborne — feet must not step in mid-air.
-        // Also suppress gait if the user has released movement keys (coasting).
-        const hasInput = (Math.abs(input.moveX) + Math.abs(input.moveZ)) > 0.01;
-        this.stepping = this.surf <= 0.5 && this.speed <= RUN_SPEED * 1.2 && this.grounded && hasInput;
+        // Continue gait stepping while coasting/decelerating as long as ground speed is above threshold (>0.15 m/s).
+        this.stepping = this.surf <= 0.5 && this.speed <= RUN_SPEED * 1.2 && this.grounded && this.speed > 0.15;
         if (!this.stepping) {
             this.gaitPhase = 0;
             return;
