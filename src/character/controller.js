@@ -185,6 +185,10 @@ export class CharacterController {
         /** 0..1 — how far into the in-air animation the figure should be. */
         this.airBlend = 0;
 
+        /** Whether the character has manually jumped in the current airtime session. */
+        this.hasJumped = false;
+
+
         /**
          * Y position at the moment of launch, used to measure airHeight.
          * @private
@@ -394,6 +398,7 @@ export class CharacterController {
                 this.position.y += this.velocityY * h;
                 this._launchY = this.position.y;
                 this.grounded = false;
+                this.hasJumped = true;
                 return;
             }
 
@@ -450,6 +455,15 @@ export class CharacterController {
         } else {
             // ---- Projectile (parabolic) motion ----
 
+            // Coyote/Late Jump Trigger via Space Key:
+            // Allow manual jump if close to the ground (within 1.5 meters) and has not jumped yet in this airtime.
+            if (this._landLockout <= 0 && !this.hasJumped && input.jumpPressed && (this.position.y - this.groundY) < 1.5) {
+                this.velocityY = JUMP_IMPULSE;
+                this.position.y += this.velocityY * h;
+                this._launchY = this.position.y;
+                this.hasJumped = true;
+            }
+
             // Gravity pulls velocityY down.
             this.velocityY -= GRAVITY * h;
 
@@ -478,6 +492,7 @@ export class CharacterController {
                 this.velocityY = 0;
                 this.grounded = true;
                 this._landLockout = LAND_LOCKOUT;
+                this.hasJumped = false;
             } else {
                 this.landingImpact = 0;
             }

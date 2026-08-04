@@ -37,6 +37,7 @@ import * as loading from "./core/loading.js";
 import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initWind, updateWind } from "./audio/wind.js";
+import { initFootstep, playFootstep } from "./audio/footstep.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 
@@ -187,6 +188,7 @@ async function boot() {
     // ---------------------------------------------------------- audio
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     initWind(audioCtx);
+    initFootstep(audioCtx);
 
     const resumeAudio = () => {
         if (audioCtx.state === "suspended") audioCtx.resume();
@@ -274,6 +276,13 @@ async function boot() {
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
         figure.update(dt);
+        
+        if (figure.stepsThisFrame > 0) {
+            for (let i = 0; i < figure.stepsThisFrame; i++) {
+                playFootstep(character.speed);
+            }
+        }
+
         contact.update(dt);
         const tChar = performance.now();
 

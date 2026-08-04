@@ -111,6 +111,8 @@ export class Character {
         this.panels = makePanels();
         this.solver = new ClothSolver(this.panels, terrain);
 
+        this.stepsThisFrame = 0;
+
         // ---- transform texture -------------------------------------------
         this._texData = new Float32Array(TEX_W * TEX_H * 4);
         let row = CLOTH_ROW0;
@@ -341,6 +343,7 @@ export class Character {
     update(dt) {
         const ch = this.controller;
         this.figure.update(dt, ch);
+        this.stepsThisFrame = (this.figure.touchdown[0] ? 1 : 0) + (this.figure.touchdown[1] ? 1 : 0);
         if (this._needSettle) {
             this._settleCloth();
             this._needSettle = false;

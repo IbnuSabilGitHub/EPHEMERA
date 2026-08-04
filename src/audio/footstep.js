@@ -1,0 +1,106 @@
+/**
+ * Procedural footstep audio - Atmospheric Snow Tuning
+ */
+
+import { getProgress } from "../core/progress.js";
+
+const POOL_SIZE = 4;
+let _poolIdx = 0;
+const _pool = [];
+
+/** @type {AudioContext|null} */
+let _audioCtx = null;
+let _noiseBuffer = null;
+let _volumeSFX = 0.8;
+
+export function initFootstep(audioCtx) {
+    if (_audioCtx) return;
+    _audioCtx = audioCtx;
+
+    const progress = getProgress();
+    _volumeSFX = progress.settings?.volumeSFX ?? 0.8;
+
+    // 1. DURASI DIPERPANJANG: 
+    // Diperpanjang ke 0.4 detik untuk memberi ruang pada suara salju yang perlahan hancur terinjak
+    const duration = 0.4; 
+    const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+    _noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = _noiseBuffer.getChannelData(0);
+    
+    // Generasi Brown Noise (Tetap sama, teksturnya sudah bagus)
+    for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.5;
+        if (i > 0) {
+            data[i] = (data[i] + data[i-1] * 0.8) / 1.8;
+        }
+    }
+
+    for (let i = 0; i < POOL_SIZE; i++) {
+        // 2. FILTERING ATMOSFERIK:
+        // Menggunakan lowpass untuk memberikan efek suara lingkungan bersalju yang menyerap echo.
+        // Ini memotong suara tajam (harsh highs) sepenuhnya, menyisakan suara berat dan "crunchy"
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass"; 
+        filter.frequency.value = 1200; // Memotong frekuensi tinggi yang mengganggu
+        filter.Q.value = 0.8; // Memberikan sedikit resonansi pada titik potong untuk tekstur es
+
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0;
+
+        filter.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        _pool.push({ filter, gainNode });
+    }
+}
+
+export function playFootstep(speed) {
+    if (!_audioCtx || !_noiseBuffer) return;
+
+    const isSprinting = speed > 3.0;
+    
+    // Pitch yang sedikit lebih rendah untuk memberi kesan karakter memiliki berat/bobot
+    let pitch = 0.5 + Math.random() * 0.15; 
+    if (isSprinting) {
+        pitch += 0.2; // Sedikit dinaikkan saat lari
+    }
+
+    // Adjust gain (lowered overall volume)
+    let baseGain = 0.25 + (Math.min(speed, 6.0) / 6.0) * 0.25;
+    if (isSprinting) {
+        baseGain *= 1.2;
+    }
+    const finalGain = baseGain * _volumeSFX;
+
+    const node = _pool[_poolIdx];
+    _poolIdx = (_poolIdx + 1) % POOL_SIZE;
+
+    const source = _audioCtx.createBufferSource();
+    source.buffer = _noiseBuffer;
+    source.playbackRate.value = pitch;
+    source.connect(node.filter);
+
+    const now = _audioCtx.currentTime;
+    
+    node.gainNode.gain.cancelScheduledValues(now);
+    node.gainNode.gain.setValueAtTime(0, now);
+    
+    // 3. ENVELOPE DINAMIS:
+    if (isSprinting) {
+        // Lari: Kaki menghentak keras dan cepat
+        node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.015);
+        node.gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        node.gainNode.gain.linearRampToValueAtTime(0, now + 0.17);
+    } else {
+        // Jalan Santai: Tumit menyentuh salju, lalu salju tertekan/amblas perlahan
+        node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.04); // Attack lambat (40ms)
+        node.gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.25); // Settle lambat (250ms)
+        node.gainNode.gain.linearRampToValueAtTime(0, now + 0.35); // Akhir suara
+    }
+
+    source.start(now);
+}
+
+export function setSFXVolume(v) {
+    _volumeSFX = Math.max(0, Math.min(1, v));
+}
