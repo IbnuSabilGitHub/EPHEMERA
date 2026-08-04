@@ -24,3 +24,6 @@ Thumbs.db
 *.webp
 *.mp4
 *.webm
+
+# documentation
+docs/
