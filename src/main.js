@@ -36,6 +36,7 @@ import { whenReady } from "./core/gpuUtil.js";
 import * as loading from "./core/loading.js";
 import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
+import { initWind, updateWind } from "./audio/wind.js";
 
 // ------------------------------------------------------- module-scope scratch
 const _vel = new Vector3();
@@ -176,6 +177,16 @@ async function boot() {
         },
     });
 
+    // ---------------------------------------------------------- audio
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    initWind(audioCtx);
+
+    const resumeAudio = () => {
+        if (audioCtx.state === "suspended") audioCtx.resume();
+    };
+    window.addEventListener("click", resumeAudio, { once: true });
+    window.addEventListener("keydown", resumeAudio, { once: true });
+
     // ------------------------------------------------------------- warm-up
     // Everything that can compile, compiles here — behind the loading screen.
     await loading.phase("compiling pipelines", 0.78);
@@ -235,6 +246,9 @@ async function boot() {
 
         // Milestone polling — after character.update(), before rig/spells.
         tickMilestones(dt, { character, spells, terrain, time });
+        
+        // Update wind ambience
+        updateWind(character.speed01, character.surfActive && character.surf > 0.5);
 
         // Landing camera shake: feed the impact back into the camera rig.
         // landingImpact is 0 on all frames except the one where the character
