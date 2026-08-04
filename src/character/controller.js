@@ -26,14 +26,60 @@ const _n = new Vector3();
 
 const WALK_SPEED = 2.5;
 const RUN_SPEED = 5.4;
-const WALK_ACCEL = 26;
-const WALK_DECEL = 30;
+const WALK_ACCEL = 18.0;     // Smoother acceleration
+const WALK_FRICTION = 7.5;   // Base kinetic friction when sliding to a stop
 
 const SURF_MAX = 19.5;
 const SURF_THRUST = 11.0;
 const SURF_DRAG = 0.42;
 const SURF_TURN = 2.35; // rad/s at full steer
 const SURF_GRIP = 7.5;
+
+// -------------------------------------------------------- airborne / launch
+/**
+ * Gravity acceleration, m/s².
+ * Slightly stronger than Earth so short hops feel snappy on a snowy field
+ * rather than floaty, but not so strong that the arc looks fake at surf speeds.
+ */
+const GRAVITY = 16.0;
+
+/**
+ * Minimum horizontal speed (m/s) before the incline conversion can trigger
+ * a launch. Below this the character just walks over bumps.
+ */
+const LAUNCH_MIN_SPEED = 3.5;
+
+/**
+ * How much of the slope-projected upward impulse actually transfers.
+ * 0.75 simulates knees absorbing the shock of the ramp. A value of 1.0 or higher
+ * would feel too bouncy/excessive like a rigid physics object.
+ */
+const LAUNCH_SCALE = 0.75;
+
+/**
+ * If the surface normal's vertical component (dot with world-up) is above this
+ * threshold the slope is too gentle to matter — skip the launch test.
+ * cos(~18°) ≈ 0.95. Slopes steeper than 18° can launch the player.
+ */
+const LAUNCH_NORMAL_THRESH = 0.95;
+
+/**
+ * Minimum vertical velocity (m/s) needed at the crest before the character
+ * detaches from the ground. Prevents micro-bouncing over tiny bumps.
+ */
+const LAUNCH_MIN_VY = 0.5;
+
+/**
+ * Hard cap on upward velocity at launch (m/s).
+ * Prevents sharp terrain geometry spikes from catapulting the character.
+ */
+const LAUNCH_MAX_VY = 12.0;
+
+/**
+ * After landing, block re-launch for this many seconds so the character
+ * doesn't immediately bounce again from the impact depression.
+ */
+const LAND_LOCKOUT = 0.18;
 
 /** Gait: metres of travel per full stride cycle, scaled by speed. */
 const STRIDE_BASE = 1.55;
@@ -105,6 +151,49 @@ export class CharacterController {
         this.groundNormal = new Vector3(0, 1, 0);
 
         this._prevSpeed = 0;
+
+        // ------------------------------------------------- airborne / launch
+        /**
+         * True while the character has traction with the ground.
+         * Set to false when incline conversion launches the character, or when
+         * the terrain drops away beneath them. Reset on landing.
+         */
+        this.grounded = true;
+
+        /**
+         * Vertical velocity component, integrated separately from the XZ plane.
+         * Positive = upward. Only meaningful while !grounded, but is kept in
+         * sync so the launch impulse can be applied smoothly.
+         */
+        this.velocityY = 0;
+
+        /**
+         * Accumulated airborne time in seconds. Resets on every landing.
+         * Read by the figure to blend the in-air pose (tucked legs, spread arms).
+         */
+        this.airTime = 0;
+
+        /**
+         * Peak height above launch terrain, metres. Resets on landing.
+         * Useful for camera shake magnitude and landing impact.
+         */
+        this.airHeight = 0;
+
+        /** 0..1 — how far into the in-air animation the figure should be. */
+        this.airBlend = 0;
+
+        /**
+         * Y position at the moment of launch, used to measure airHeight.
+         * @private
+         */
+        this._launchY = 0;
+
+        /**
+         * Lockout timer (seconds). While > 0, the incline test is suppressed
+         * so the character cannot bounce immediately after landing.
+         * @private
+         */
+        this._landLockout = 0;
     }
 
     /**
@@ -123,8 +212,12 @@ export class CharacterController {
         rig.getFlatForward(_fwd);
         rig.getFlatRight(_right);
 
-        if (this.surf > 0.5) this._surfStep(h, rig);
-        else this._walkStep(h);
+        if (this.grounded) {
+            if (this.surf > 0.5) this._surfStep(h, rig);
+            else this._walkStep(h);
+        } else {
+            this._airCoastStep(h);
+        }
 
         // ---------------------------------------------------- integrate + snap
         this.position.x += this.velocity.x * h;
@@ -132,8 +225,8 @@ export class CharacterController {
 
         this.groundY = this.terrain.heightAt(this.position.x, this.position.z);
         this.terrain.normalAt(this.position.x, this.position.z, this.groundNormal);
-        // Snap with a little softness so micro-ripples don't jitter the rig.
-        this.position.y = expDamp(this.position.y, this.groundY, 26, h);
+
+        this._updateAirborne(h);
 
         // --------------------------------------------------------- bookkeeping
         this.speed = Math.hypot(this.velocity.x, this.velocity.z);
@@ -177,13 +270,29 @@ export class CharacterController {
             const want = Math.atan2(_wish.x, _wish.z);
             this.facing = angleDamp(this.facing, want, 11, h);
         } else {
-            const d = WALK_DECEL * h;
+            // Momentum & Friction System
+            // When W is released, the character coasts to a stop rather than halting instantly.
             const s = Math.hypot(this.velocity.x, this.velocity.z);
             if (s > 0.0001) {
-                const k = Math.max(0, s - d) / s;
+                // Kinetic snow friction + aerodynamic drag (scales with speed squared)
+                const decel = WALK_FRICTION + (s * s * 0.12);
+                const drop = decel * h;
+                const k = Math.max(0, s - drop) / s;
                 this.velocity.x *= k;
                 this.velocity.z *= k;
             }
+        }
+    }
+
+    _airCoastStep(h) {
+        // Airborne: no WASD steering, no slope thrust, no lateral grip.
+        // Pure ballistic coasting with slight aerodynamic drag.
+        const s = Math.hypot(this.velocity.x, this.velocity.z);
+        if (s > 0.0001) {
+            const drag = SURF_DRAG * s * s * 0.008; // much lower drag in the air
+            const k = Math.max(0, s - drag * h) / s;
+            this.velocity.x *= k;
+            this.velocity.z *= k;
         }
     }
 
@@ -211,8 +320,13 @@ export class CharacterController {
         this.terrain.normalAt(this.position.x, this.position.z, _n);
         const slopeAssist = -(_n.x * fx + _n.z * fz) * 26;
 
-        let thrust = SURF_THRUST + slopeAssist;
-        if (input.moveZ < 0) thrust -= 14; // pull back to scrub speed
+        // Thrust is now intentional. If you don't hold W, you coast on momentum.
+        let thrust = slopeAssist;
+        if (input.moveZ > 0) {
+            thrust += SURF_THRUST; // Push forward
+        } else if (input.moveZ < 0) {
+            thrust -= 16.0; // Hard brake
+        }
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
@@ -226,10 +340,13 @@ export class CharacterController {
         this.velocity.x -= rx * lat * grip;
         this.velocity.z -= rz * lat * grip;
 
-        // Quadratic drag → a natural terminal speed.
+        // Friction & Aerodynamic Drag System
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            const drag = SURF_DRAG * s * s * 0.02 + 0.9;
+            // Snow kinetic friction is slightly higher when not actively pushing (coasting)
+            const baseFriction = (input.moveZ > 0) ? 0.9 : 2.5;
+            // Quadratic drag -> terminal velocity
+            const drag = SURF_DRAG * s * s * 0.02 + baseFriction;
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
@@ -238,6 +355,120 @@ export class CharacterController {
             const k = SURF_MAX / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
+        }
+    }
+
+    // --------------------------------------------------------- airborne system
+
+    /**
+     * Incline Conversion + Projectile Motion integrator.
+     *
+     * While grounded:
+     *   - Sample the terrain normal under the character.
+     *   - Compute how much of the horizontal velocity points "into" the slope
+     *     (i.e. in the direction the slope faces upward).
+     *   - If that component is large enough, redirect it into vertical velocity
+     *     and detach the character from the ground (grounded = false).
+     *
+     * While airborne:
+     *   - Apply gravity to velocityY each frame.
+     *   - Integrate position.y from velocityY.
+     *   - If position.y drops back to groundY (or below), land.
+     *
+     * @param {number} h — clamped delta time
+     * @private
+     */
+    _updateAirborne(h) {
+        this._landLockout = Math.max(0, this._landLockout - h);
+
+        if (this.grounded) {
+            // Clear landing impact so camera shake only fires on touchdown frame.
+            this.landingImpact = 0;
+
+            const nx = this.groundNormal.x;
+            const ny = this.groundNormal.y;
+            const nz = this.groundNormal.z;
+
+            // Rate of terrain height increase along the current velocity vector.
+            // Derived from the constraint: a point on the terrain surface satisfies
+            // h(x,z) = const, so dh/dt = (dh/dx)*vx + (dh/dz)*vz. The normal
+            // n = (-dh/dx, 1, -dh/dz)/|n|, so vRise = -(nx*vx + nz*vz) / ny.
+            let vRise = 0;
+            if (ny > 0.1) {
+                vRise = -(this.velocity.x * nx + this.velocity.z * nz) / ny;
+            }
+
+            // Track upward momentum while surfing fast enough to launch.
+            if (this.surf > 0.3 && this.speed >= LAUNCH_MIN_SPEED) {
+                if (vRise > this.velocityY) {
+                    // Ramp pushes character up. LAUNCH_SCALE < 1 simulates knees
+                    // absorbing the shock; LAUNCH_MAX_VY prevents terrain spikes
+                    // from catapulting the character into orbit.
+                    this.velocityY = Math.min(LAUNCH_MAX_VY, vRise * LAUNCH_SCALE);
+                } else {
+                    // Past the crest: terrain is falling away, gravity takes over.
+                    this.velocityY -= GRAVITY * h;
+                }
+            } else {
+                this.velocityY = 0;
+            }
+
+            // Predict next-frame position in free flight.
+            const nextFreeY = this.position.y + this.velocityY * h;
+
+            // Lift-off: detach when the free-flight trajectory clears the terrain
+            // and the character has meaningful upward velocity.
+            // The small clearance (LAUNCH_MIN_VY used as proxy) prevents micro-hops
+            // on nearly-flat ground from triggering airborne state.
+            if (this._landLockout <= 0 && this.surf > 0.3
+                && this.velocityY > LAUNCH_MIN_VY
+                && nextFreeY > this.groundY + 0.02) {
+                this.position.y = nextFreeY;
+                this._launchY = this.position.y;
+                this.grounded = false;
+            } else {
+                // Stay grounded: soft-snap to terrain.
+                this.position.y = expDamp(this.position.y, this.groundY, 26, h);
+                if (this.velocityY < 0) this.velocityY = 0;
+                this.airTime = 0;
+                this.airHeight = 0;
+                this.airBlend = expDamp(this.airBlend, 0, 8, h);
+            }
+
+        } else {
+            // ---- Projectile (parabolic) motion ----
+
+            // Gravity pulls velocityY down.
+            this.velocityY -= GRAVITY * h;
+
+            // Integrate vertical position freely (no terrain snap).
+            this.position.y += this.velocityY * h;
+
+            // Track stats.
+            this.airTime += h;
+            const heightAboveLaunch = this.position.y - this._launchY;
+            if (heightAboveLaunch > this.airHeight) {
+                this.airHeight = heightAboveLaunch;
+            }
+
+            // Ease the in-air pose blend in.
+            this.airBlend = expDamp(this.airBlend, 1, 6, h);
+
+            // ---- Landing detection ----
+            // Land when the character's Y has dropped back to terrain level.
+            if (this.position.y <= this.groundY) {
+                this.position.y = this.groundY;
+
+                // Landing impact — proportional to downward speed.
+                const impactStrength = Math.min(1, (-this.velocityY) / 14);
+                this.landingImpact = impactStrength;
+
+                this.velocityY = 0;
+                this.grounded = true;
+                this._landLockout = LAND_LOCKOUT;
+            } else {
+                this.landingImpact = 0;
+            }
         }
     }
 
@@ -255,7 +486,10 @@ export class CharacterController {
         // travelling at nineteen metres a second. The gait is distance-driven, so
         // it answered that with a twelve-hertz cadence and the legs blurred. A
         // sprint is the fastest thing anyone walks at; above it, glide.
-        this.stepping = this.surf <= 0.5 && this.speed <= RUN_SPEED * 1.2;
+        // Suppress gait while airborne — feet must not step in mid-air.
+        // Also suppress gait if the user has released movement keys (coasting).
+        const hasInput = (Math.abs(input.moveX) + Math.abs(input.moveZ)) > 0.01;
+        this.stepping = this.surf <= 0.5 && this.speed <= RUN_SPEED * 1.2 && this.grounded && hasInput;
         if (!this.stepping) {
             this.gaitPhase = 0;
             return;

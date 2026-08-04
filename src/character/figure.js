@@ -280,9 +280,10 @@ export class Figure {
         // ------------------------------------------------------------- spine
         const gx = ch.position.x;
         const gz = ch.position.z;
-        const groundY = this.terrain.heightAt(gx, gz);
 
-        const rootY = groundY - this.sink + this.hipY + this.bob;
+        // The root sits at the character's true position (which tracks flight),
+        // minus the snow sink, plus the hip crouch offset and the gait bob.
+        const rootY = ch.position.y - this.sink + this.hipY + this.bob;
 
         composeBasis(ch.facing, this.pitch, this.roll);
         const rX = _axes[0], rY = _axes[1], rZ = _axes[2];
@@ -336,8 +337,8 @@ export class Figure {
         this._poseArms(h, ch, chestX, chestY, chestZ, cRx, cRy, cRz, cUx, cUy, cUz, cFx, cFy, cFz);
 
         // -------------------------------------------------------------- legs
-        this._poseLeg(0, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
-        this._poseLeg(1, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ);
+        this._poseLeg(0, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ, ch.airBlend);
+        this._poseLeg(1, gx, rootY, gz, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ, ch.airBlend);
 
         // ------------------------------------------------------------- skin
         for (let b = 0; b < BONE_COUNT; b++) {
@@ -465,7 +466,7 @@ export class Figure {
      * in a perfectly sagittal plane looks mechanical — real legs track slightly
      * wide of the hip.
      */
-    _poseLeg(f, rootX, rootY, rootZ, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ) {
+    _poseLeg(f, rootX, rootY, rootZ, rX, rY, rZ, uX, uY, uZ, fX, fY, fZ, airBlend = 0) {
         const side = f === 0 ? -0.10 : 0.10;
         const hipB = f === 0 ? B_THIGH_L : B_THIGH_R;
         const shinB = f === 0 ? B_SHIN_L : B_SHIN_R;
@@ -476,9 +477,20 @@ export class Figure {
         _hip[1] = rootY + rY * side - uY * 0.05;
         _hip[2] = rootZ + rZ * side - uZ * 0.05;
 
-        const ax = this.footPos[f * 3];
-        const ay = this.footPos[f * 3 + 1] + 0.09; // ankle sits above the sole
-        const az = this.footPos[f * 3 + 2];
+        let ax = this.footPos[f * 3];
+        let ay = this.footPos[f * 3 + 1] + 0.09; // ankle sits above the sole
+        let az = this.footPos[f * 3 + 2];
+
+        // While airborne, lift the feet up and back so the character doesn't
+        // dangle straight stiff legs.
+        if (airBlend > 0.001) {
+            const tuckX = _hip[0] - fX * 0.15 + rX * (f === 0 ? -0.2 : 0.2);
+            const tuckY = _hip[1] - 0.3;
+            const tuckZ = _hip[2] - fZ * 0.15 + rZ * (f === 0 ? -0.2 : 0.2);
+            ax += (tuckX - ax) * airBlend;
+            ay += (tuckY - ay) * airBlend;
+            az += (tuckZ - az) * airBlend;
+        }
 
         const outward = f === 0 ? -0.22 : 0.22;
         solveTwoBone(
@@ -582,6 +594,17 @@ export class Figure {
                 tx += (sx - tx) * surf;
                 ty += (sy - ty) * surf;
                 tz += (sz - tz) * surf;
+            }
+
+            // ---- airborne target: arms spread and slightly raised -----------
+            const air = ch.airBlend;
+            if (air > 0.001) {
+                const jx = _sh[0] + rX * (sgn * 0.45) + uX * 0.2;
+                const jy = _sh[1] + rY * (sgn * 0.45) + uY * 0.2;
+                const jz = _sh[2] + rZ * (sgn * 0.45) + uZ * 0.2;
+                tx += (jx - tx) * air;
+                ty += (jy - ty) * air;
+                tz += (jz - tz) * air;
             }
 
             // Elbows point back and out.

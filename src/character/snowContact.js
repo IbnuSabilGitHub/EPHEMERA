@@ -74,6 +74,9 @@ export class SnowContact {
         this._prevX = ch.position.x;
         this._prevZ = ch.position.z;
 
+        // Airborne characters leave no trail in the snow
+        if (!ch.grounded) return;
+
         if (ch.surf > 0.02) this._surf(dt, moved);
         if (ch.surf < 0.98) this._walk(dt, moved);
 

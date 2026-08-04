@@ -221,6 +221,13 @@ async function boot() {
 
         character.update(dt, rig);
         terrain.heightfield.clampToPlayArea(character.position);
+
+        // Landing camera shake: feed the impact back into the camera rig.
+        // landingImpact is 0 on all frames except the one where the character
+        // touches down; on that frame it is 0..1 proportional to drop speed.
+        if (character.landingImpact > 0) {
+            rig.addTrauma(character.landingImpact * 0.7);
+        }
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
