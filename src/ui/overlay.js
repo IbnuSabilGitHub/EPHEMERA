@@ -119,6 +119,10 @@ const CSS = `
 #ov .milestone-progress-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-family: ui-monospace, "SF Mono", monospace; font-size: 10px; }
 #ov .milestone-bar { color: #a9d3ef; letter-spacing: 0.05em; }
 #ov .milestone-pct { color: #dbe6f2; min-width: 28px; text-align: right; }
+#ov .controls-list { display: flex; flex-direction: column; gap: 4px; }
+#ov .control-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(143, 196, 232, 0.08); }
+#ov .control-key { color: #8fc4e8; font-weight: 600; }
+#ov .control-desc { color: #cddaea; text-align: right; }
 `;
 
 export class Overlay {
@@ -161,6 +165,11 @@ export class Overlay {
         btnMilestones.textContent = "MILESTONES";
         tabs.appendChild(btnMilestones);
 
+        const btnControls = document.createElement("button");
+        btnControls.className = "tab-btn";
+        btnControls.textContent = "CONTROLS";
+        tabs.appendChild(btnControls);
+
         // Create Tab contents
         const settingsTab = document.createElement("div");
         settingsTab.className = "tab-content active";
@@ -172,19 +181,55 @@ export class Overlay {
         el.appendChild(milestonesTab);
         this.milestonesTabEl = milestonesTab;
 
+        const controlsTab = document.createElement("div");
+        controlsTab.className = "tab-content";
+        el.appendChild(controlsTab);
+        this.controlsTabEl = controlsTab;
+
+        // Initialize Controls Tab UI
+        const ch2 = document.createElement("h2");
+        ch2.textContent = "Controls";
+        controlsTab.appendChild(ch2);
+
+        const ctrlList = document.createElement("div");
+        ctrlList.className = "controls-list";
+        ctrlList.innerHTML = `
+            <div class="control-row"><span class="control-key">W A S D</span><span class="control-desc">Bergerak</span></div>
+            <div class="control-row"><span class="control-key">Shift</span><span class="control-desc">Sprint</span></div>
+            <div class="control-row"><span class="control-key">1 – 5</span><span class="control-desc">Spell</span></div>
+            <div class="control-row"><span class="control-key">Space</span><span class="control-desc">Lompat</span></div>
+            <div class="control-row"><span class="control-key">RMB</span><span class="control-desc">Snow Surf</span></div>
+            <div class="control-row"><span class="control-key">H</span><span class="control-desc">Toggle HUD</span></div>
+            <div class="control-row"><span class="control-key">F1 / \`</span><span class="control-desc">Overlay ini</span></div>
+        `;
+        controlsTab.appendChild(ctrlList);
+
         btnSettings.onclick = () => {
             btnSettings.classList.add("active");
             btnMilestones.classList.remove("active");
+            btnControls.classList.remove("active");
             settingsTab.classList.add("active");
             milestonesTab.classList.remove("active");
+            controlsTab.classList.remove("active");
         };
 
         btnMilestones.onclick = () => {
             btnMilestones.classList.add("active");
             btnSettings.classList.remove("active");
+            btnControls.classList.remove("active");
             milestonesTab.classList.add("active");
             settingsTab.classList.remove("active");
+            controlsTab.classList.remove("active");
             this._refreshMilestones();
+        };
+
+        btnControls.onclick = () => {
+            btnControls.classList.add("active");
+            btnSettings.classList.remove("active");
+            btnMilestones.classList.remove("active");
+            controlsTab.classList.add("active");
+            settingsTab.classList.remove("active");
+            milestonesTab.classList.remove("active");
         };
 
         // ----------------------------------------------------- frame graph

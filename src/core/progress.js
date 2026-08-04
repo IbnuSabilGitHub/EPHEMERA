@@ -205,3 +205,16 @@ export function resetProgress() {
     saveProgress();
     return currentProgress;
 }
+
+/**
+ * Sets the hintsShown state and persists it.
+ * @param {boolean} value
+ */
+export function setHintsShown(value) {
+    if (currentProgress === null) {
+        initProgress();
+    }
+    currentProgress.hintsShown = value;
+    saveProgress();
+}
+

@@ -21,6 +21,7 @@ export const input = {
     surf: false, // RMB held
     sprint: false, // shift
     jumpPressed: false, // Space key impulse
+    hudPressed: false, // H key impulse
 
     /** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
     spellPressed: 0,
@@ -99,6 +100,10 @@ export function initInput(canvas, hooks) {
             input.jumpPressed = true;
         }
 
+        if (e.code === "KeyH") {
+            input.hudPressed = true;
+        }
+
         const n = SPELL_KEYS[e.code];
         if (n) {
             input.spellPressed = n;
@@ -154,8 +159,10 @@ export function endFrame() {
     input.zoomDelta = 0;
     input.spellPressed = 0;
     input.jumpPressed = false;
+    input.hudPressed = false;
 }
 
 export function isDown(code) {
     return !!keys[code];
 }
+

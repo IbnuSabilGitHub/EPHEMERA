@@ -38,6 +38,8 @@ import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initWind, updateWind } from "./audio/wind.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
+import { ControlHints } from "./ui/hints.js";
+
 
 // ------------------------------------------------------- module-scope scratch
 const _vel = new Vector3();
@@ -171,6 +173,8 @@ async function boot() {
 
     // ---------------------------------------------------------- progress/milestones
     const notif = new MilestoneNotif();
+    const hints = new ControlHints();
+    let hudVisible = true;
     initProgress();
     initMilestones({
         onComplete: (label, id) => {
@@ -178,6 +182,7 @@ async function boot() {
             notif.show(label);
         },
     });
+
 
     // ---------------------------------------------------------- audio
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -237,6 +242,13 @@ async function boot() {
         time += dt;
 
         pollInput();
+
+        if (input.hudPressed) {
+            hudVisible = !hudVisible;
+            notif.setVisible(hudVisible);
+            hints.setVisible(hudVisible);
+        }
+
 
         // Per-system CPU timing. Babylon's WebGPU timestamp queries are
         // whole-frame, so the GPU row is a total and these are not subdivisions
