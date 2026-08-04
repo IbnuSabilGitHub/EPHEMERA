@@ -34,6 +34,8 @@ import { DepthPass } from "./render/depthPass.js";
 import { PostChain } from "./post/postChain.js";
 import { whenReady } from "./core/gpuUtil.js";
 import * as loading from "./core/loading.js";
+import { initProgress } from "./core/progress.js";
+import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 
 // ------------------------------------------------------- module-scope scratch
 const _vel = new Vector3();
@@ -165,6 +167,15 @@ async function boot() {
     const overlay = new Overlay({ rig, character });
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
+    // ---------------------------------------------------------- progress/milestones
+    initProgress();
+    initMilestones({
+        onComplete: (label, id) => {
+            console.log(`[milestone] ${id}: ${label} ✦`);
+            // T4 (MilestoneNotif) will register here once implemented.
+        },
+    });
+
     // ------------------------------------------------------------- warm-up
     // Everything that can compile, compiles here — behind the loading screen.
     await loading.phase("compiling pipelines", 0.78);
@@ -221,6 +232,9 @@ async function boot() {
 
         character.update(dt, rig);
         terrain.heightfield.clampToPlayArea(character.position);
+
+        // Milestone polling — after character.update(), before rig/spells.
+        tickMilestones(dt, { character, spells, terrain, time });
 
         // Landing camera shake: feed the impact back into the camera rig.
         // landingImpact is 0 on all frames except the one where the character
