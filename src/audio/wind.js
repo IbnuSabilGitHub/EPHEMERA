@@ -1,6 +1,6 @@
 /**
  * Procedural wind ambience using Web Audio API.
- * Modulated by character speed and surfing state.
+ * Modulated by character speed, surfing state, and time-based gusts.
  */
 
 import { getProgress } from "../core/progress.js";
@@ -27,7 +27,8 @@ export function initWind(audioCtx) {
     const progress = getProgress();
     _volumeWind = progress.settings?.volumeWind ?? 0.7;
 
-    const bufferSize = audioCtx.sampleRate * 2; // 2 seconds loop
+    // 1. Extended buffer to 8 seconds to prevent recognizable looping patterns
+    const bufferSize = audioCtx.sampleRate * 8; 
     const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -67,18 +68,30 @@ export function initWind(audioCtx) {
 export function updateWind(speed01, isSurfing) {
     if (!_audioCtx || !_masterGain) return;
 
+    const now = _audioCtx.currentTime;
+
+    // 2. Dynamic howling: modulate bandpass center frequency
+    // A slow sine wave for howling + faster subtle wave
+    const howlOffset = Math.sin(now * 0.4) * 120 + Math.sin(now * 1.1) * 40;
+    
+    // 3. Random gusts when standing still
+    // Gusts can be simulated by combining multiple sines to create peaks
+    const gustPhase = Math.sin(now * 0.25) + Math.sin(now * 0.38) + Math.sin(now * 0.71); 
+    const gustBase = Math.max(0, gustPhase - 1.2); // Only non-zero during peaks
+    const gustMult = (1.0 - speed01); // Only active when stationary or slow
+
     // Modulate parameters based on speed and state
-    let targetGain = 0.02 + speed01 * 0.2; // ambient hum when stationary
-    let targetFreq = 400 + speed01 * 600;
+    let targetGain = (0.02 + gustBase * 0.04 * gustMult) + speed01 * 0.2; 
+    let targetFreq = (400 + gustBase * 400 * gustMult) + speed01 * 600;
+    let bandpassFreq = 400 + howlOffset + (gustBase * 250 * gustMult); 
 
     if (isSurfing) {
         targetGain = 0.1 + speed01 * 0.4;
         targetFreq = 800 + speed01 * 1200;
+        bandpassFreq = 600 + howlOffset * 1.5;
     }
     
     targetGain *= _volumeWind;
-
-    const now = _audioCtx.currentTime;
 
     // We cancel scheduled values so if speed changes abruptly we don't have weird jumps,
     // we smoothly ramp from current value.
@@ -89,6 +102,10 @@ export function updateWind(speed01, isSurfing) {
     _lowpass.frequency.cancelScheduledValues(now);
     _lowpass.frequency.setValueAtTime(_lowpass.frequency.value, now);
     _lowpass.frequency.linearRampToValueAtTime(targetFreq, now + RAMP_TIME);
+
+    _bandpass.frequency.cancelScheduledValues(now);
+    _bandpass.frequency.setValueAtTime(_bandpass.frequency.value, now);
+    _bandpass.frequency.linearRampToValueAtTime(Math.max(100, bandpassFreq), now + RAMP_TIME);
 }
 
 /**
