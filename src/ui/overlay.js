@@ -10,6 +10,7 @@
 
 import { S, SCHEMA, set, applyPreset } from "../core/settings.js";
 import { stats, systemMs, FrameGraph, spikes, resetSpikes } from "../core/perf.js";
+import { getMilestoneStates } from "../core/milestoneTracker.js";
 
 const CSS = `
 #ov {
@@ -89,9 +90,35 @@ const CSS = `
    columns shift by a character every time a coordinate crosses zero. */
 #ov .cam .num span:last-child { color: #a9d3ef; letter-spacing: 0.02em; white-space: pre; }
 #ov .pose { margin-top: 7px; padding: 6px 7px; border-radius: 3px;
-  background: rgba(0,0,0,0.34); border: 1px solid rgba(143,196,232,0.10);
+  background: rgba(0,0,0,0.34); border: 1px solid rgba(143, 196, 232, 0.10);
   color: #7f93a8; font-size: 10px; line-height: 1.45; word-break: break-all;
   user-select: text; cursor: text; }
+
+#ov .tabs {
+  display: flex; gap: 8px; margin-bottom: 12px;
+  border-bottom: 1px solid rgba(143, 196, 232, 0.14); padding-bottom: 8px;
+}
+#ov .tab-btn {
+  flex: 1; background: none; border: none; color: #6f8296;
+  font: inherit; font-size: 10px; letter-spacing: 0.15em; padding: 6px 0;
+  cursor: pointer; text-align: center; transition: color 140ms ease, border-bottom 140ms ease;
+  border-bottom: 2px solid transparent; outline: none;
+}
+#ov .tab-btn:hover { color: #dbe6f2; }
+#ov .tab-btn.active { color: #8fc4e8; border-bottom: 2px solid #8fc4e8; font-weight: 600; }
+#ov .tab-content { display: none; }
+#ov .tab-content.active { display: block; }
+
+#ov .milestone-list { display: flex; flex-direction: column; gap: 14px; }
+#ov .milestone-item { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid rgba(143, 196, 232, 0.08); }
+#ov .milestone-item:last-child { border-bottom: none; }
+#ov .milestone-title-row { display: flex; justify-content: space-between; align-items: baseline; font-weight: 500; font-size: 11px; }
+#ov .milestone-title-row .status-done { color: #8fc4e8; }
+#ov .milestone-title-row .status-todo { color: #6f8296; }
+#ov .milestone-desc { color: #8fa3b8; font-size: 10px; line-height: 1.45; }
+#ov .milestone-progress-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-family: ui-monospace, "SF Mono", monospace; font-size: 10px; }
+#ov .milestone-bar { color: #a9d3ef; letter-spacing: 0.05em; }
+#ov .milestone-pct { color: #dbe6f2; min-width: 28px; text-align: right; }
 `;
 
 export class Overlay {
@@ -119,17 +146,58 @@ export class Overlay {
         hdr.innerHTML = "<b>SNOWFLOW</b><i>F1 to close</i>";
         el.appendChild(hdr);
 
+        // --------------------------------------------------------- tabs
+        const tabs = document.createElement("div");
+        tabs.className = "tabs";
+        el.appendChild(tabs);
+
+        const btnSettings = document.createElement("button");
+        btnSettings.className = "tab-btn active";
+        btnSettings.textContent = "SETTINGS";
+        tabs.appendChild(btnSettings);
+
+        const btnMilestones = document.createElement("button");
+        btnMilestones.className = "tab-btn";
+        btnMilestones.textContent = "MILESTONES";
+        tabs.appendChild(btnMilestones);
+
+        // Create Tab contents
+        const settingsTab = document.createElement("div");
+        settingsTab.className = "tab-content active";
+        el.appendChild(settingsTab);
+        this.settingsTabEl = settingsTab;
+
+        const milestonesTab = document.createElement("div");
+        milestonesTab.className = "tab-content";
+        el.appendChild(milestonesTab);
+        this.milestonesTabEl = milestonesTab;
+
+        btnSettings.onclick = () => {
+            btnSettings.classList.add("active");
+            btnMilestones.classList.remove("active");
+            settingsTab.classList.add("active");
+            milestonesTab.classList.remove("active");
+        };
+
+        btnMilestones.onclick = () => {
+            btnMilestones.classList.add("active");
+            btnSettings.classList.remove("active");
+            milestonesTab.classList.add("active");
+            settingsTab.classList.remove("active");
+            this._refreshMilestones();
+        };
+
         // ----------------------------------------------------- frame graph
         const cv = document.createElement("canvas");
         cv.width = 304;
         cv.height = 66;
-        el.appendChild(cv);
+        settingsTab.appendChild(cv);
         this.graph = new FrameGraph(cv);
 
         // --------------------------------------------------------- numbers
         const nums = document.createElement("div");
         nums.className = "nums";
-        el.appendChild(nums);
+        settingsTab.appendChild(nums);
 
         /** @type {Record<string, HTMLElement>} */
         this.readouts = {};
@@ -146,10 +214,10 @@ export class Overlay {
         // ---------------------------------------------------- frame budget
         const bh = document.createElement("h2");
         bh.textContent = "Frame budget";
-        el.appendChild(bh);
+        settingsTab.appendChild(bh);
         const budget = document.createElement("div");
         budget.className = "nums budget";
-        el.appendChild(budget);
+        settingsTab.appendChild(budget);
         this.budgetEl = budget;
         /** @type {Map<string, HTMLElement>} */
         this.budgetRows = new Map();
@@ -162,10 +230,10 @@ export class Overlay {
 
         const ch = document.createElement("h2");
         ch.textContent = "Camera";
-        el.appendChild(ch);
+        settingsTab.appendChild(ch);
         const cam = document.createElement("div");
         cam.className = "nums one cam";
-        el.appendChild(cam);
+        settingsTab.appendChild(cam);
         this._mkNum(cam, "camPos", "eye");
         this._mkNum(cam, "camAng", "yaw / pitch");
         this._mkNum(cam, "camArm", "arm / fov");
@@ -175,12 +243,12 @@ export class Overlay {
         const pose = document.createElement("div");
         pose.className = "pose";
         pose.textContent = "—";
-        el.appendChild(pose);
+        settingsTab.appendChild(pose);
         this.poseEl = pose;
 
         const pb = document.createElement("div");
         pb.className = "presets";
-        el.appendChild(pb);
+        settingsTab.appendChild(pb);
         const copy = document.createElement("button");
         copy.textContent = "copy pose";
         copy.onclick = () => this._copyPose(copy);
@@ -189,10 +257,10 @@ export class Overlay {
         // -------------------------------------------------------- presets
         const ph = document.createElement("h2");
         ph.textContent = "Quality";
-        el.appendChild(ph);
+        settingsTab.appendChild(ph);
         const pr = document.createElement("div");
         pr.className = "presets";
-        el.appendChild(pr);
+        settingsTab.appendChild(pr);
         this.presetBtns = {};
         for (const name of ["ultra", "high", "balanced"]) {
             const b = document.createElement("button");
@@ -211,6 +279,16 @@ export class Overlay {
         /** @type {Array<{k:string, sync:() => void}>} */
         this.widgets = [];
         for (let g = 0; g < SCHEMA.length; g++) this._mkGroup(SCHEMA[g]);
+
+        // ---------------------------------------------------- milestones tab
+        const mh = document.createElement("h2");
+        mh.textContent = "Milestones";
+        milestonesTab.appendChild(mh);
+
+        const mList = document.createElement("div");
+        mList.className = "milestone-list";
+        milestonesTab.appendChild(mList);
+        this.mListEl = mList;
 
         // Cached number formatting so the 4 Hz refresh reuses one buffer path.
         this._lastText = Object.create(null);
@@ -246,7 +324,7 @@ export class Overlay {
     _mkGroup(group) {
         const h = document.createElement("h2");
         h.textContent = group.group;
-        this.el.appendChild(h);
+        this.settingsTabEl.appendChild(h);
 
         for (let i = 0; i < group.items.length; i++) {
             const it = group.items[i];
@@ -292,6 +370,7 @@ export class Overlay {
                 };
                 wrap.appendChild(sw);
                 row.appendChild(wrap);
+                row.appendChild(sw);
                 this.widgets.push({
                     k: it.k,
                     sync: () => sw.classList.toggle("on", !!S[it.k]),
@@ -310,7 +389,7 @@ export class Overlay {
                 this.widgets.push({ k: it.k, sync: () => (sel.value = String(S[it.k])) });
             }
 
-            this.el.appendChild(row);
+            this.settingsTabEl.appendChild(row);
         }
     }
 
@@ -327,7 +406,10 @@ export class Overlay {
     toggle() {
         this.visible = !this.visible;
         this.el.classList.toggle("show", this.visible);
-        if (this.visible) this._syncWidgets();
+        if (this.visible) {
+            this._syncWidgets();
+            this._refreshMilestones();
+        }
     }
 
     /**
@@ -470,6 +552,92 @@ export class Overlay {
     resetSpikes() {
         resetSpikes();
     }
+
+    _refreshMilestones() {
+        if (!this.mListEl) return;
+        this.mListEl.innerHTML = "";
+
+        const states = getMilestoneStates();
+
+        // Sort: completed (done) milestones first, then in-progress.
+        states.sort((a, b) => {
+            if (a.done && !b.done) return -1;
+            if (!a.done && b.done) return 1;
+            return 0;
+        });
+
+        for (let i = 0; i < states.length; i++) {
+            const m = states[i];
+
+            const item = document.createElement("div");
+            item.className = "milestone-item";
+
+            // Title row
+            const titleRow = document.createElement("div");
+            titleRow.className = "milestone-title-row";
+
+            const titleLeft = document.createElement("span");
+            const icon = m.done ? "✓" : "○";
+            const iconClass = m.done ? "status-done" : "status-todo";
+            titleLeft.innerHTML = `<span class="${iconClass}">${icon}</span>&nbsp;&nbsp;${m.label}`;
+            titleRow.appendChild(titleLeft);
+
+            const titleRight = document.createElement("span");
+            if (m.done) {
+                titleRight.className = "status-done";
+                titleRight.textContent = "Selesai";
+            } else {
+                titleRight.className = "status-todo";
+                titleRight.textContent = "";
+            }
+            titleRow.appendChild(titleRight);
+            item.appendChild(titleRow);
+
+            // Description
+            const desc = document.createElement("div");
+            desc.className = "milestone-desc";
+            desc.textContent = m.desc;
+            item.appendChild(desc);
+
+            // Progress bar & percentage (if not done)
+            if (!m.done) {
+                const progRow = document.createElement("div");
+                progRow.className = "milestone-progress-row";
+
+                const barSpan = document.createElement("span");
+                barSpan.className = "milestone-bar";
+                barSpan.textContent = makeProgressBar(m.progress);
+                progRow.appendChild(barSpan);
+
+                const pctSpan = document.createElement("span");
+                pctSpan.className = "milestone-pct";
+                pctSpan.textContent = Math.round(m.progress * 100) + "%";
+                progRow.appendChild(pctSpan);
+
+                item.appendChild(progRow);
+            }
+
+            this.mListEl.appendChild(item);
+        }
+    }
+}
+
+/** Generate a text-based progress bar using block characters. */
+function makeProgressBar(p) {
+    const len = 10;
+    let s = "";
+    for (let i = 0; i < len; i++) {
+        const threshold = (i + 0.5) / len;
+        const fullThreshold = (i + 1) / len;
+        if (p >= fullThreshold) {
+            s += "▓";
+        } else if (p >= threshold) {
+            s += "▒";
+        } else {
+            s += "░";
+        }
+    }
+    return "[" + s + "]";
 }
 
 const RAD = 180 / Math.PI;

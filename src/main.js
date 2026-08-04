@@ -37,6 +37,7 @@ import * as loading from "./core/loading.js";
 import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initWind, updateWind } from "./audio/wind.js";
+import { MilestoneNotif } from "./ui/milestoneNotif.js";
 
 // ------------------------------------------------------- module-scope scratch
 const _vel = new Vector3();
@@ -169,11 +170,12 @@ async function boot() {
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ---------------------------------------------------------- progress/milestones
+    const notif = new MilestoneNotif();
     initProgress();
     initMilestones({
         onComplete: (label, id) => {
             console.log(`[milestone] ${id}: ${label} ✦`);
-            // T4 (MilestoneNotif) will register here once implemented.
+            notif.show(label);
         },
     });
 
@@ -323,7 +325,7 @@ async function boot() {
     globalThis.SNOWFLOW = {
         engine, scene, rig, character, figure, contact, spray, wake, spells,
         overlay, terrain, sky, shadows, post, depthPass,
-        S, input, perfStats: stats,
+        S, input, perfStats: stats, milestoneNotif: notif,
     };
 }
 
