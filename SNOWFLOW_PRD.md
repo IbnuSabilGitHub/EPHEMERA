@@ -94,9 +94,6 @@ Discover     →  Milestone terbuka secara organik saat pemain mencoba sesuatu
 
 Sculpt       →  Pemain membentuk dunia sesuka hati menggunakan semua tool:
                 trek kaki, surf wake, 5 spell, lompat, sprint
-
-Contemplate  →  Kapan pun pemain mau, satu tombol menampilkan cinematic
-                overhead view atas seluruh peta — "lihat apa yang telah kamu buat"
 ```
 
 ### 5.3 Sistem Tujuan: "Milestone & Mastery"
@@ -112,26 +109,12 @@ Menggantikan commission berbasis sesi, sistem **Milestone** bekerja secara persi
 | ✨ **Spell Mastery** | "Gunakan Ribbon untuk meninggalkan jalur >50m tanpa putus" | Unlock spell variant |
 | 🌀 **Combo Craft** | "Cast Bloom lalu Crystallize dalam 2 detik" | Unlock Combo Spell |
 | 🏔️ **Technique** | "Lompat dari titik tertinggi terrain dan langsung surf saat mendarat" | Unlock cinematic filter |
-| 🎨 **Artist** | "Deformasi >30% total luas terrain" | Unlock Snapshot Mode |
+| 🎨 **Artist** | "Deformasi >30% total luas terrain" | (notifikasi saja) |
 
 **Milestone tidak dimunculkan di depan pemain** — mereka hanya menemukan notifikasi halus "milestone baru terbuka" saat mencapainya. Ini menciptakan rasa penemuan yang genuine.
 
-### 5.4 Field Score — Refleksi Momen Saat Ini
-
-Field Score **bukan kompetisi akumulatif** — ia adalah cermin dari apa yang berhasil pemain komposisikan *di area sekitar mereka pada momen tersebut*. Ditampilkan hanya ketika pemain memintanya (menekan tombol Contemplate):
-
-```
-Field Score = f(
-    Active Coverage × 0.30   -- % area sekitar yang saat ini sedang diukir
-    Variety         × 0.25   -- ragam jenis deformasi yang masih aktif terlihat
-    Artistry        × 0.25   -- simetri, pola, dan komposisi jejak yang tersisa
-    Mastery         × 0.20   -- milestone yang telah dicapai (lifetime)
-)
-```
-
-Score ditampilkan dalam **cinematic overhead view**, bukan layar skor biasa. Kamera naik perlahan ke atas, memperlihatkan seluruh jejak dari ketinggian, disertai musik yang mengembang.
-
 ---
+
 
 ## 6. Feature Requirements
 
@@ -146,21 +129,7 @@ Sistem pencapaian persistens tanpa timer. Milestone terbuka secara organik saat 
 - **Milestone List Panel** tersedia di overlay (tab tersendiri) — menampilkan semua milestone, status completed/in-progress, dan deskripsi singkat cara mencapainya
 - Progress milestone yang sedang berjalan ditampilkan di panel sebagai progress bar (e.g., "Surf Speed: 8.4 / 12 m/s ▓▓▓▒░")
 
-#### F-02: Contemplate Mode (Cinematic Overhead)
-Pemain bisa kapan pun menekan tombol `C` untuk memicu cinematic overhead view. Keberadaan tombol ini **diinformasikan di panel Controls** dalam overlay — bukan melalui hint yang muncul mid-gameplay agar imersi tidak terganggu.
 
-- Kamera naik perlahan ke posisi orthographic-like dari atas
-- Tampilkan seluruh deformasi terrain yang sudah dibuat
-- **Field Score ditampilkan sebagai angka konkret** dengan breakdown per kategori (Coverage, Variety, Artistry, Mastery)
-- Musik crescendo selama 8–10 detik
-- Tekan `C` lagi atau klik untuk kembali bermain
-- Tersedia tombol **"Reset Canvas"** di layar Contemplate untuk menghapus semua deformasi dan memulai kanvas baru
-
-**Acceptance Criteria:**
-- Transisi kamera smooth, tidak terasa abrupt
-- Field Score dihitung ulang setiap kali Contemplate dipanggil dan ditampilkan sebagai angka (0–100 per kategori)
-- Reset Canvas meminta konfirmasi satu kali, lalu terrain kembali ke kondisi pristine
-- Mode bisa keluar kapan pun tanpa state corruption
 
 #### F-03: Procedural Audio System
 Seluruh audio dihasilkan **sepenuhnya secara generatif/prosedural via Web Audio API** — tidak ada file audio eksternal, konsisten dengan filosofi zero-assets project.
@@ -226,11 +195,6 @@ Kombinasi spell yang ditembak berurutan cepat menghasilkan efek unik:
 - **Sweep → Vortex** (<2 detik): "Blizzard" — salju terangkat lebih besar, area lebih luas
 - **Bloom → Crystallize** (<2 detik): "Frozen Geyser" — kristal membeku di bibir kawah Bloom
 
-#### F-09: Snapshot Mode (Milestone Reward)
-Unlock saat milestone Artist dicapai. Saat Contemplate Mode aktif, tekan `P` untuk:
-- Ambil screenshot overhead orthographic seluruh terrain
-- Download sebagai PNG (nama file: `snowflow-[timestamp].png`)
-- Gambar adalah "lukisan" deformasi yang dibuat pemain
 
 ---
 
@@ -345,10 +309,7 @@ Menggunakan **Web Audio API** (native, zero dependency):
     completed: ["exploration_q1", "surf_speed_12", ...],
     inProgress: { "artist_30pct": 0.18, ... }
   },
-  fieldScore: {
-    lifetime: { coverage: 0.24, variety: 5, artistry: 0.71, mastery: 0.40 }
-  },
-  unlocks: ["night_mode", "snapshot_mode"],
+  unlocks: ["night_mode"],
   settings: { volume: 0.8, ... }
 }
 ```
@@ -357,8 +318,6 @@ Menggunakan **Web Audio API** (native, zero dependency):
 - **Zero backend** — semua client-side, tidak ada server
 - **Zero new assets** — semua prosedural, termasuk audio (Web Audio API generatif)
 - **Zero extra dependencies** — hanya Babylon.js + Vite yang sudah ada
-- **Contemplate Mode** tidak boleh membekukan frame di bawah 30fps selama transisi
-- **Canvas Reset** harus menghapus deformasi buffer dan me-reinisialisasi `DeformationField` tanpa full page reload
 
 ---
 
@@ -367,7 +326,7 @@ Menggunakan **Web Audio API** (native, zero dependency):
 ### 8.1 Filosofi Gameplay
 1. **"No pressure, pure pleasure"** — tidak ada timer, tidak ada lives, tidak ada game over
 2. **"Discover, don't be told"** — milestone ditemukan organik, tapi list tersedia bagi yang ingin tahu
-3. **"The beauty is fleeting (Keindahan yang Fana)"** — jejak perlahan memudar disapu angin dan waktu. Pemain didorong untuk mengabadikan momen (Contemplate/Snapshot) sebelum ia hilang.
+3. **"The beauty is fleeting (Keindahan yang Fana)"** — jejak perlahan memudar disapu angin dan waktu.
 4. **"Less UI, more world"** — info kritis (controls, milestone) hanya ada di overlay, tidak di HUD
 5. **"Satisfying by default"** — setiap aksi terasa good bahkan tanpa tujuan eksternal
 6. **"Sound from nothing"** — musik dan SFX sepenuhnya prosedural, terasa hidup dan tidak pernah mengulang
@@ -397,11 +356,6 @@ flowchart TD
     I -->|Ya| J[Notifikasi subtle di edge layar]
     J --> K{Pemain penasaran}
     K -->|Buka Overlay| L[Lihat Milestone List + progress]
-    K -->|Tekan C| M[Contemplate Mode]
-    M --> N[Cinematic overhead + Field Score angka + opsi Reset Canvas]
-    N -->|Lanjut bermain| D
-    N -->|Reset Canvas| O[Terrain kembali pristine]
-    O --> D
     L --> D
 ```
 
@@ -414,10 +368,7 @@ Semua keputusan desain utama telah dikonfirmasi:
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Milestone visibility | **Tampilkan daftar milestone** di panel overlay — pemain bisa lihat kapan pun |
-| 2 | Contemplate hint | **Dokumentasikan di Controls panel** — tidak ada hint mid-gameplay |
-| 3 | Field Score display | **Angka konkret** (0–100 per kategori, dengan breakdown) |
-| 4 | Music approach | **Fully generative via Web Audio API** — teknik Generative/Procedural Audio |
-| 5 | Terrain reset | **Pemain bisa reset** kanvas kapan pun dari Contemplate Mode |
+| 2 | Music approach | **Fully generative via Web Audio API** — teknik Generative/Procedural Audio |
 
 ---
 
@@ -425,9 +376,8 @@ Semua keputusan desain utama telah dikonfirmasi:
 
 ### Phase 1 — "Playable & Purposeful" (2–3 minggu)
 - [ ] Milestone System (5 milestone dasar) + Milestone List Panel di overlay
-- [ ] Contemplate Mode (cinematic overhead + Field Score angka + Reset Canvas)
 - [ ] Game HUD minimal (notifikasi area, control hints 10 detik)
-- [ ] Controls panel di overlay (dokumentasikan tombol C, dll)
+- [ ] Controls panel di overlay (dokumentasikan controls)
 - [ ] Wind ambience audio — procedural (Web Audio API)
 - [ ] Persistence via localStorage (milestones, unlocks)
 
@@ -449,7 +399,6 @@ Semua keputusan desain utama telah dikonfirmasi:
 - [ ] **Snow Sublimation Mist (F-25)**
 - [ ] Night Mode (milestone reward — unlock via Exploration)
 - [ ] Spell Combo System (Sweep→Vortex, Bloom→Crystallize)
-- [ ] Snapshot Mode / download overhead PNG (milestone reward — unlock via Artist)
 - [ ] Milestone unlock animation improvements
 
 ### Phase 4 — "Shareable & Memorable" (2 minggu)
@@ -462,3 +411,4 @@ Semua keputusan desain utama telah dikonfirmasi:
 ---
 
 *PRD ini adalah dokumen hidup. Prioritas bisa berubah berdasarkan playtest dan feedback.*
+
