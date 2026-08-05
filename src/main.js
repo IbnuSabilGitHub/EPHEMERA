@@ -247,13 +247,22 @@ async function boot() {
     // ------------------------------------------------------------- run loop
     let prev = performance.now();
     let time = 0;
+    
+    // Hit-stop timer for game-feel freeze frames (in seconds)
+    let hitStopTimer = 0;
 
     engine.runRenderLoop(() => {
         const now = performance.now();
         let dtMs = now - prev;
         prev = now;
         if (dtMs > 100) dtMs = 100;
-        const dt = S.freezeTime ? 0 : dtMs / 1000;
+        
+        const realDt = dtMs / 1000;
+        if (hitStopTimer > 0) {
+            hitStopTimer -= realDt;
+        }
+        
+        const dt = (S.freezeTime || hitStopTimer > 0) ? 0 : realDt;
         time += dt;
 
         pollInput();
@@ -313,6 +322,11 @@ async function boot() {
             playLanding(character.landingImpact);
             if (character.landingImpact > 0.1) {
                 spray.emitLandingDust(character.position, character.landingImpact);
+            }
+            // Trigger Hit-Stop (freeze frame) for heavy landings
+            if (character.landingImpact > 0.6) {
+                // Freeze for up to 80ms based on impact severity
+                hitStopTimer = 0.03 + (character.landingImpact - 0.6) * 0.125;
             }
         }
         // Pose and simulate before the contact pass: the footprints are stamped
