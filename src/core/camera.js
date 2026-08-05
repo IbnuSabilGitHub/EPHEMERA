@@ -140,8 +140,10 @@ export class CameraRig {
         }
 
         // -------------------------------------------------------------- fov
-        const fovWant = this.baseFov * (1 + speed01 * 0.19);
-        this.fov = expDamp(this.fov, fovWant, 3.2, dt);
+        // Dynamic FOV modulation (Speed Warp) — widens dramatically only at very high speeds
+        const speedSq = speed01 * speed01;
+        const fovWant = this.baseFov * (1 + speedSq * 0.45);
+        this.fov = expDamp(this.fov, fovWant, 4.0, dt);
 
         // ------------------------------------------------------------- bank
         this.rollTarget = -lean * 0.085;
