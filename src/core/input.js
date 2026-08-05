@@ -23,6 +23,7 @@ export const input = {
     jumpPressed: false, // Space key impulse
     hudPressed: false, // H key impulse
     weatherPressed: false, // P key impulse
+    nightModePressed: false, // N key impulse
 
     /** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
     spellPressed: 0,
@@ -109,6 +110,10 @@ export function initInput(canvas, hooks) {
             input.weatherPressed = true;
         }
 
+        if (e.code === "KeyN") {
+            input.nightModePressed = true;
+        }
+
         const n = SPELL_KEYS[e.code];
         if (n) {
             input.spellPressed = n;
@@ -166,6 +171,7 @@ export function endFrame() {
     input.jumpPressed = false;
     input.hudPressed = false;
     input.weatherPressed = false;
+    input.nightModePressed = false;
 }
 
 export function isDown(code) {

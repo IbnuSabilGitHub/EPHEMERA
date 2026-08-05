@@ -88,6 +88,7 @@ uniform screenSize: vec2f;
 uniform u_time: f32;
 uniform u_windDir: vec2f;
 uniform u_isNight: f32;
+uniform u_moonDir: vec3f;
 
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
 uniform spellLightPos: array<vec4f, 4>;

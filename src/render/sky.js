@@ -65,6 +65,24 @@ export class Sky {
         /** 36 floats: 9 SH coefficients as vec4, for the shader UBO. */
         this.sh = new Float32Array(36);
 
+        /**
+         * Current sun elevation in degrees (read-only from outside).
+         * Other systems (e.g. T24 Snow Sublimation Mist) query this.
+         */
+        this.sunElevation = 0;
+
+        /**
+         * True while Night Mode is active. Set by setNightMode(); checked by
+         * consumers that want to tint / adjust for the moonlit sky.
+         */
+        this.nightMode = false;
+
+        /**
+         * Moonlight direction (unit vector toward the moon).
+         * Only meaningful when nightMode === true.
+         */
+        this.moonDir = new Vector3(-0.3, 0.5, 0.7);
+
         this._dirty = true;
 
         // ------------------------------------------------------------- LUTs
@@ -133,6 +151,9 @@ export class Sky {
                     "fogHeightFalloff",
                     "fogStart",
                     "aerialStrength",
+                    // T19 Night Mode
+                    "u_isNight",
+                    "u_moonDir",
                 ],
                 samplers: ["skyLUT"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -148,12 +169,41 @@ export class Sky {
     }
 
     /**
+     * Switch the sky into night or back to day mode.
+     *
+     * Must be called *before* `solve()` — it adjusts the internal elevation
+     * override so the next bake uses the right parameters.
+     *
+     * Night mode drives the effective sun elevation to -15° (well below the
+     * horizon), reducing scattered sky radiance to near-zero and yielding a
+     * dark, star-friendly sky from the LUT.  Moonlight is handled separately
+     * via `moonDir` / `moonRadiance` uniforms that the sky and terrain shaders
+     * read only when `u_isNight == 1`.
+     *
+     * @param {boolean} active
+     */
+    setNightMode(active) {
+        this.nightMode = active;
+        this._dirty = true;
+    }
+
+    /**
      * Recompute the sun vector and colour from the settings, and mark the LUT
      * for a rebake if anything actually moved.
      */
     syncFromSettings() {
+        const nightElevation = -15; // degrees — well below horizon
+
+        // Night mode overrides the sun slider with a sub-horizon elevation so
+        // the baked LUT is genuinely dark without touching the user's settings.
+        const el = this.nightMode
+            ? (nightElevation * Math.PI) / 180
+            : (S.sunElevation * Math.PI) / 180;
+
+        // Keep elevation for external consumers (T24, etc.)
+        this.sunElevation = (el * 180) / Math.PI;
+
         const az = (S.sunAzimuth * Math.PI) / 180;
-        const el = (S.sunElevation * Math.PI) / 180;
         const ce = Math.cos(el);
         _dir.set(Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce);
 
@@ -166,7 +216,12 @@ export class Sky {
             this._dirty = true;
         }
 
-        this.sunScale = S.sunIntensity * SUN_SCALE_BASE;
+        if (this.nightMode) {
+            // Night: sun is gone — minimal scale, moon carries the scene light.
+            this.sunScale = 0.02 * SUN_SCALE_BASE;
+        } else {
+            this.sunScale = S.sunIntensity * SUN_SCALE_BASE;
+        }
 
         // Direct sunlight reddens as it grazes: the lower the sun, the longer
         // the path through the atmosphere and the more of the blue end is
@@ -369,6 +424,10 @@ export class Sky {
         m.setFloat("fogHeightFalloff", S.fogHeightFalloff);
         m.setFloat("fogStart", S.fogStart);
         m.setFloat("aerialStrength", S.aerialStrength);
+
+        // T19 Night Mode — gate aurora and star field in the sky shader.
+        m.setFloat("u_isNight", this.nightMode ? 1.0 : 0.0);
+        m.setVector3("u_moonDir", this.moonDir);
     }
 
     dispose() {

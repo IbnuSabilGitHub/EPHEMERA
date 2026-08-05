@@ -107,6 +107,7 @@ export class Terrain {
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
                     "ambientIntensity", "debugMode", "screenSize",
+                    "u_time", "u_windDir", "u_isNight", "u_moonDir",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 samplers: [
@@ -290,7 +291,8 @@ export class Terrain {
         m.setFloat("windAngle", windAngle);
         m.setVector2("u_windDir", _windDir);
         m.setFloat("u_time", time);
-        m.setFloat("u_isNight", 0.0);
+        m.setFloat("u_isNight", this.sky.nightMode ? 1.0 : 0.0);
+        m.setVector3("u_moonDir", this.sky.moonDir);
         m.setFloat("macroAmp", S.macroHeightScale);
         m.setFloat("sastrugiAmp", S.sastrugiStrength);
 

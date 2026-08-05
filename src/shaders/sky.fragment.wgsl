@@ -30,6 +30,27 @@ uniform fogHeightFalloff: f32;
 uniform fogStart: f32;
 uniform aerialStrength: f32;
 
+// T19 Night Mode
+uniform u_isNight: f32;
+uniform u_moonDir: vec3f;
+
+// ---------------------------------------------------------------------------
+// Stars: stable hash-based noise at high angular frequency.
+// Returns a value in [0,1] that is 1 only at discrete star positions.
+fn starHash(dir: vec3f) -> f32 {
+    // Project direction to a 2D UV via lat-long
+    let uv = dirToLatLong(dir);
+    // Large-scale tiling grid for star placement
+    let cell = floor(uv * 800.0);
+    // Simple 2D hash
+    var h = cell.x * 127.1 + cell.y * 311.7;
+    h = fract(sin(h) * 43758.5453);
+    // Only ~0.3 % of cells light up
+    let brightness = max(0.0, h - 0.997) * 333.0;
+    return brightness;
+}
+// ---------------------------------------------------------------------------
+
 /// Shade a point on the far range.
 ///
 /// Deliberately the *snow field's* material logic, not a separate one: the same
@@ -198,5 +219,40 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         col = mix(col, cloudCol * (0.55 + uniforms.sunIntensity * 0.06), cloud * 0.62);
     }
 
+    // --------------------------------------------------------- T19 Night Sky
+    // Gate everything on u_isNight so day and night paths share one shader.
+    if (uniforms.u_isNight > 0.5) {
+        // 1. Shift sky colour to deep indigo / near-black.
+        //    The LUT is already very dark (sun at -15 degrees), but we add a
+        //    tint toward a moonlit blue to avoid a flat-black void.
+        let nightTint = vec3f(0.005, 0.012, 0.040);
+        col = mix(col, nightTint, 0.55);
+
+        // 2. Star field — visible only in the upper hemisphere.
+        if (dir.y > 0.0) {
+            let star = starHash(dir);
+            // Twinkle: very subtle temporal oscillation per star.
+            let twinkle = 0.85 + 0.15 * sin(uniforms.time * 3.0 + star * 17.3);
+            let starBrightness = star * twinkle;
+            // Stars are white-ish with a slight blue cast.
+            col += vec3f(0.80, 0.88, 1.0) * starBrightness * 0.9;
+        }
+
+        // 3. Moonlight — a subtle cool disc + halo in the moon direction.
+        let moonDir = normalize(uniforms.u_moonDir);
+        let moonMu = dot(dir, moonDir);
+        // Disc: ~1 degree radius (cos(0.017) ≈ 0.9999)
+        let moonDiscCos = cos(0.017);
+        if (moonMu > moonDiscCos) {
+            let mr = sqrt(max(0.0, 1.0 - moonMu * moonMu)) / 0.017;
+            let moonLimb = pow(max(0.0, 1.0 - mr * mr * 0.5), 0.6);
+            col += vec3f(0.82, 0.90, 1.0) * moonLimb * 0.35;
+        }
+        // Soft halo around the moon.
+        let moonHalo = pow(max(0.0, moonMu), 80.0) * 0.08;
+        col += vec3f(0.70, 0.82, 1.0) * moonHalo;
+    }
+
     fragmentOutputs.color = vec4f(col, 1.0);
 }
+

@@ -28,6 +28,7 @@ import { SurfWake } from "./vfx/surfWake.js";
 import { SpellSystem } from "./spells/spellSystem.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
+import { NightMode } from "./render/nightMode.js";
 import { ShadowSystem } from "./render/shadows.js";
 import { Terrain } from "./terrain/terrain.js";
 import { DepthPass } from "./render/depthPass.js";
@@ -115,6 +116,7 @@ async function boot() {
     const sky = new Sky(scene);
     sky.mesh.renderingGroupId = 0;
     await sky.solve();
+    const nightMode = new NightMode(sky);
 
     // -------------------------------------------------------------- shadows
     const shadows = new ShadowSystem(scene);
@@ -282,6 +284,9 @@ async function boot() {
         if (input.weatherPressed) {
             forceWeather(getWeatherIntensity() < 0.5);
         }
+        if (input.nightModePressed) {
+            nightMode.toggle();
+        }
         updateWeather(dt, character);
         const weatherIntensity = getWeatherIntensity();
 
@@ -341,6 +346,7 @@ async function boot() {
         // before anything reads `scene.getTransformMatrix()` — which the depth
         // prepass and the beauty pass both do.
         post.update(dt, character.streak01, rig.distance);
+        nightMode.update(dt);
         sky.update();
         sky.render(rig, time);
         shadows.update(rig.camera, sky.sunDir);
