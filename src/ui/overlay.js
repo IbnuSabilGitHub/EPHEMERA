@@ -12,7 +12,6 @@ import { S, SCHEMA, set, applyPreset } from "../core/settings.js";
 import { stats, systemMs, FrameGraph, spikes, resetSpikes } from "../core/perf.js";
 import { getMilestoneStates } from "../core/milestoneTracker.js";
 import { setSFXVolume } from "../audio/footstep.js";
-import { setWindVolume } from "../audio/wind.js";
 import { getProgress, saveAudioSettings } from "../core/progress.js";
 
 const CSS = `
@@ -406,14 +405,7 @@ export class Overlay {
             if (this.spellAudio) this.spellAudio.setVolume(val);
             if (this.surfAudio) this.surfAudio.setVolume(val);
             settings.volumeSFX = val;
-            saveAudioSettings(settings.volumeSFX, settings.volumeWind);
-        });
-
-        // Wind Slider
-        makeAudioRow("Wind", settings.volumeWind, (val) => {
-            setWindVolume(val);
-            settings.volumeWind = val;
-            saveAudioSettings(settings.volumeSFX, settings.volumeWind);
+            saveAudioSettings(settings.volumeSFX);
         });
     }
 

@@ -37,7 +37,7 @@ import { whenReady } from "./core/gpuUtil.js";
 import * as loading from "./core/loading.js";
 import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
-import { initWind, updateWind } from "./audio/wind.js";
+import { initAmbient, updateAmbient } from "./audio/ambient.js";
 import { initFootstep, playFootstep } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
@@ -192,7 +192,7 @@ async function boot() {
 
     // ---------------------------------------------------------- audio
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    initWind(audioCtx);
+    initAmbient(audioCtx);
     initFootstep(audioCtx);
     const spellAudio = new SpellAudio(audioCtx);
     const surfAudio = new SurfAudio(audioCtx);
@@ -286,8 +286,8 @@ async function boot() {
         updateWeather(dt, character);
         const weatherIntensity = getWeatherIntensity();
 
-        // Update wind ambience and surf audio
-        updateWind(character.speed01, character.surfActive && character.surf > 0.5, weatherIntensity);
+        // Update ambient and surf audio
+        updateAmbient(weatherIntensity, character.speed01, character.surfActive && character.surf > 0.5, dt);
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
         surfAudio.updateSurf(character.speed01, isSurfingGround);
 
