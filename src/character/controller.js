@@ -322,13 +322,16 @@ export class CharacterController {
         );
         this.facing += steer * SURF_TURN * h;
 
-        // Camera shake, and only from the one thing that earns it: an edge
-        // loaded up at speed. Added as a rate rather than as an impulse, so it
-        // reaches an equilibrium against the rig's own decay — hard carve at top
-        // speed settles around 0.4 trauma, which is a couple of centimetres of
-        // rig movement. Anything you can consciously see here is too much.
+        // Camera shake: combination of edge carving (load) and pure speed (chatter).
         const load = Math.abs(steer) * (this.speed / SURF_MAX);
+        
+        // Edge load trauma: only active during hard carves
         if (load > 0.25) rig.addTrauma((load - 0.25) * 1.35 * h);
+        
+        // Board chatter trauma: continuous subtle vibration at high speeds
+        if (this.speed01 > 0.4) {
+            rig.addTrauma((this.speed01 - 0.4) * 0.45 * h);
+        }
 
         const fx = Math.sin(this.facing);
         const fz = Math.cos(this.facing);
