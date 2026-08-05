@@ -306,6 +306,9 @@ async function boot() {
         // touches down; on that frame it is 0..1 proportional to drop speed.
         if (character.landingImpact > 0) {
             rig.addTrauma(character.landingImpact * 0.7);
+            if (character.landingImpact > 0.1) {
+                spray.emitLandingDust(character.position, character.landingImpact);
+            }
         }
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the

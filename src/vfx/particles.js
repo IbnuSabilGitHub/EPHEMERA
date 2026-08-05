@@ -291,6 +291,30 @@ export class SprayField {
         m.setFloat("aerialStrength", S.aerialStrength);
         m.setFloat("ambientIntensity", S.ambientIntensity);
     }
+    emitLandingDust(pos, intensity) {
+        const count = 24 + Math.floor(intensity * 36);
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = (2.5 + Math.random() * 3.5) * intensity;
+            
+            const vx = Math.cos(angle) * speed;
+            const vz = Math.sin(angle) * speed;
+            const vy = (1.5 + Math.random() * 2.5) * intensity;
+
+            const size = 0.15 + Math.random() * 0.25;
+            const life = 0.8 + Math.random() * 0.6;
+            const kind = 0; // powder
+            const drag = 1.2 + Math.random() * 1.5;
+
+            // Offset position slightly outwards radially to look like a ring expanding from the feet
+            const offsetDist = 0.2 + Math.random() * 0.15;
+            const px = pos.x + Math.cos(angle) * offsetDist;
+            const py = pos.y + 0.1;
+            const pz = pos.z + Math.sin(angle) * offsetDist;
+
+            this.emit(px, py, pz, vx, vy, vz, size, life, kind, drag);
+        }
+    }
 
     async warmUp() {
         await whenReady(this.material, "spray material", [this.mesh, false]);
