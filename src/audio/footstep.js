@@ -104,3 +104,52 @@ export function playFootstep(speed) {
 export function setSFXVolume(v) {
     _volumeSFX = Math.max(0, Math.min(1, v));
 }
+
+export function playLanding(impact) {
+    if (!_audioCtx || !_noiseBuffer || impact <= 0) return;
+
+    const now = _audioCtx.currentTime;
+    
+    // 1. Thud Layer (Low frequency thump)
+    const thudFilter = _audioCtx.createBiquadFilter();
+    thudFilter.type = "lowpass";
+    thudFilter.frequency.value = 150 + (impact * 200); 
+    thudFilter.Q.value = 1.0;
+
+    const thudGain = _audioCtx.createGain();
+    const thudVol = (0.5 + impact * 0.8) * _volumeSFX;
+    thudGain.gain.setValueAtTime(0, now);
+    thudGain.gain.linearRampToValueAtTime(thudVol, now + 0.015);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2 + (impact * 0.2));
+    
+    const thudSource = _audioCtx.createBufferSource();
+    thudSource.buffer = _noiseBuffer;
+    thudSource.playbackRate.value = 0.2 + (impact * 0.1); 
+
+    thudSource.connect(thudFilter);
+    thudFilter.connect(thudGain);
+    thudGain.connect(_audioCtx.destination);
+    
+    // 2. Crunch Layer (Mid/High frequency snow break)
+    const crunchFilter = _audioCtx.createBiquadFilter();
+    crunchFilter.type = "bandpass";
+    crunchFilter.frequency.value = 800 + (impact * 600); 
+    crunchFilter.Q.value = 0.7;
+
+    const crunchGain = _audioCtx.createGain();
+    const crunchVol = (0.3 + impact * 0.6) * _volumeSFX;
+    crunchGain.gain.setValueAtTime(0, now);
+    crunchGain.gain.linearRampToValueAtTime(crunchVol, now + 0.01);
+    crunchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15 + (impact * 0.15));
+
+    const crunchSource = _audioCtx.createBufferSource();
+    crunchSource.buffer = _noiseBuffer;
+    crunchSource.playbackRate.value = 0.8 + (Math.random() * 0.4);
+
+    crunchSource.connect(crunchFilter);
+    crunchFilter.connect(crunchGain);
+    crunchGain.connect(_audioCtx.destination);
+
+    thudSource.start(now);
+    crunchSource.start(now);
+}

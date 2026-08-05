@@ -38,7 +38,7 @@ import * as loading from "./core/loading.js";
 import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { initFootstep, playFootstep } from "./audio/footstep.js";
+import { initFootstep, playFootstep, playLanding } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
 import { initWeather, updateWeather, getWeatherIntensity, forceWeather } from "./core/weatherSystem.js";
@@ -310,6 +310,7 @@ async function boot() {
         // touches down; on that frame it is 0..1 proportional to drop speed.
         if (character.landingImpact > 0) {
             rig.addTrauma(character.landingImpact * 0.7);
+            playLanding(character.landingImpact);
             if (character.landingImpact > 0.1) {
                 spray.emitLandingDust(character.position, character.landingImpact);
             }
