@@ -285,6 +285,12 @@ export class CharacterController {
         this.streak01 = this.surf * Scalar.Clamp((this.speed - 7) / 11, 0, 1);
 
         this._gait(h);
+
+        // Micro head-bob/trauma on footsteps to give weight to walking and running.
+        if (this.footfall && this.speed > 1.0) {
+            const bobIntensity = 0.05 + (this.speed / RUN_SPEED) * 0.08;
+            rig.addTrauma(bobIntensity);
+        }
     }
 
     _walkStep(h) {
@@ -301,9 +307,10 @@ export class CharacterController {
             _wish.x = (_wish.x / wishLen) * maxSpeed;
             _wish.z = (_wish.z / wishLen) * maxSpeed;
 
-            const a = WALK_ACCEL * h;
-            this.velocity.x += Scalar.Clamp(_wish.x - this.velocity.x, -a, a);
-            this.velocity.z += Scalar.Clamp(_wish.z - this.velocity.z, -a, a);
+            // Eased acceleration (ease-out): feels much more organic than linear clamps.
+            const accelRate = input.sprint ? 14 : 11;
+            this.velocity.x = expDamp(this.velocity.x, _wish.x, accelRate, h);
+            this.velocity.z = expDamp(this.velocity.z, _wish.z, accelRate, h);
 
             // Face the direction of travel, eased.
             const want = Math.atan2(_wish.x, _wish.z);
