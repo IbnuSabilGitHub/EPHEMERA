@@ -11,6 +11,10 @@
 import { S, SCHEMA, set, applyPreset } from "../core/settings.js";
 import { stats, systemMs, FrameGraph, spikes, resetSpikes } from "../core/perf.js";
 import { getMilestoneStates } from "../core/milestoneTracker.js";
+import { setMusicVolume } from "../audio/music.js";
+import { setSFXVolume } from "../audio/footstep.js";
+import { setWindVolume } from "../audio/wind.js";
+import { getProgress, saveAudioSettings } from "../core/progress.js";
 
 const CSS = `
 #ov {
@@ -272,6 +276,8 @@ export class Overlay {
         // the pose line below needs, in the units the rig actually stores.
         this.rig = refs?.rig ?? null;
         this.character = refs?.character ?? null;
+        this.spellAudio = refs?.spellAudio ?? null;
+        this.surfAudio = refs?.surfAudio ?? null;
 
         const ch = document.createElement("h2");
         ch.textContent = "Camera";
@@ -325,6 +331,9 @@ export class Overlay {
         this.widgets = [];
         for (let g = 0; g < SCHEMA.length; g++) this._mkGroup(SCHEMA[g]);
 
+        // ------------------------------------------------------- audio controls
+        this._mkAudioSection();
+
         // ---------------------------------------------------- milestones tab
         const mh = document.createElement("h2");
         mh.textContent = "Milestones";
@@ -350,6 +359,69 @@ export class Overlay {
     attach(refs) {
         if (refs.rig) this.rig = refs.rig;
         if (refs.character) this.character = refs.character;
+        if (refs.spellAudio) this.spellAudio = refs.spellAudio;
+        if (refs.surfAudio) this.surfAudio = refs.surfAudio;
+    }
+
+    _mkAudioSection() {
+        const h = document.createElement("h2");
+        h.textContent = "Audio";
+        this.settingsTabEl.appendChild(h);
+
+        const progress = getProgress();
+        const settings = progress.settings;
+
+        const makeAudioRow = (label, initialVal, onInput) => {
+            const row = document.createElement("div");
+            row.className = "row";
+            const lab = document.createElement("label");
+            lab.textContent = label;
+            row.appendChild(lab);
+
+            const r = document.createElement("input");
+            r.type = "range";
+            r.min = "0";
+            r.max = "1";
+            r.step = "0.05";
+            r.value = String(initialVal);
+
+            const v = document.createElement("span");
+            v.className = "val";
+            v.textContent = Math.round(initialVal * 100) + "%";
+
+            r.oninput = () => {
+                const val = parseFloat(r.value);
+                v.textContent = Math.round(val * 100) + "%";
+                onInput(val);
+            };
+
+            row.appendChild(r);
+            row.appendChild(v);
+            this.settingsTabEl.appendChild(row);
+        };
+
+        // Music Slider
+        makeAudioRow("Music", settings.volumeMusic, (val) => {
+            setMusicVolume(val);
+            settings.volumeMusic = val;
+            saveAudioSettings(settings.volumeMusic, settings.volumeSFX, settings.volumeWind);
+        });
+
+        // SFX Slider
+        makeAudioRow("SFX", settings.volumeSFX, (val) => {
+            setSFXVolume(val);
+            if (this.spellAudio) this.spellAudio.setVolume(val);
+            if (this.surfAudio) this.surfAudio.setVolume(val);
+            settings.volumeSFX = val;
+            saveAudioSettings(settings.volumeMusic, settings.volumeSFX, settings.volumeWind);
+        });
+
+        // Wind Slider
+        makeAudioRow("Wind", settings.volumeWind, (val) => {
+            setWindVolume(val);
+            settings.volumeWind = val;
+            saveAudioSettings(settings.volumeMusic, settings.volumeSFX, settings.volumeWind);
+        });
     }
 
     _mkNum(parent, key, label) {

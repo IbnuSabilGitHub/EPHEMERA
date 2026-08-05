@@ -18,7 +18,7 @@ const DEFAULT_PROGRESS = {
     unlocks: [],               // array of string keys
     settings: {
         volumeMusic: 0.6,
-        volumeSfx: 0.8,
+        volumeSFX: 0.8,
         volumeWind: 0.7
     },
     hintsShown: false
@@ -98,9 +98,9 @@ export function initProgress() {
                 volumeMusic: typeof loaded.settings?.volumeMusic === "number"
                     ? loaded.settings.volumeMusic
                     : DEFAULT_PROGRESS.settings.volumeMusic,
-                volumeSfx: typeof loaded.settings?.volumeSfx === "number"
-                    ? loaded.settings.volumeSfx
-                    : DEFAULT_PROGRESS.settings.volumeSfx,
+                volumeSFX: typeof (loaded.settings?.volumeSFX ?? loaded.settings?.volumeSfx) === "number"
+                    ? (loaded.settings?.volumeSFX ?? loaded.settings?.volumeSfx)
+                    : DEFAULT_PROGRESS.settings.volumeSFX,
                 volumeWind: typeof loaded.settings?.volumeWind === "number"
                     ? loaded.settings.volumeWind
                     : DEFAULT_PROGRESS.settings.volumeWind
@@ -215,6 +215,22 @@ export function setHintsShown(value) {
         initProgress();
     }
     currentProgress.hintsShown = value;
+    saveProgress();
+}
+
+/**
+ * Saves audio settings.
+ * @param {number} volumeMusic 
+ * @param {number} volumeSFX 
+ * @param {number} volumeWind 
+ */
+export function saveAudioSettings(volumeMusic, volumeSFX, volumeWind) {
+    if (currentProgress === null) {
+        initProgress();
+    }
+    currentProgress.settings.volumeMusic = volumeMusic;
+    currentProgress.settings.volumeSFX = volumeSFX;
+    currentProgress.settings.volumeWind = volumeWind;
     saveProgress();
 }
 
