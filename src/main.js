@@ -38,6 +38,7 @@ import { initProgress } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initWind, updateWind } from "./audio/wind.js";
 import { initFootstep, playFootstep } from "./audio/footstep.js";
+import { SpellAudio } from "./audio/spells.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 
@@ -189,6 +190,8 @@ async function boot() {
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     initWind(audioCtx);
     initFootstep(audioCtx);
+    const spellAudio = new SpellAudio(audioCtx);
+    const prevSpellActive = [false, false, false, false, false];
 
     const resumeAudio = () => {
         if (audioCtx.state === "suspended") audioCtx.resume();
@@ -301,6 +304,18 @@ async function boot() {
         // cascade matrices; before the terrain, so the brushes every spell
         // writes are in the staging array when the simulation pass runs.
         spells.update(dt, rig.camera.position);
+
+        for (let i = 0; i < spells.spells.length; i++) {
+            const isActive = spells.spells[i].active;
+            if (isActive && !prevSpellActive[i]) {
+                spellAudio.startSpell(i);
+                prevSpellActive[i] = true;
+            } else if (!isActive && prevSpellActive[i]) {
+                spellAudio.stopSpell(i);
+                prevSpellActive[i] = false;
+            }
+        }
+
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt);
         const tTerrain = performance.now();
