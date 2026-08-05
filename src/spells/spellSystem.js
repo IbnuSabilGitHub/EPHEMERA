@@ -213,6 +213,11 @@ export class SpellSystem {
         const ctx = this.ctx;
         const rig = ctx.rig;
 
+        // Prevent casting if the spell is already active (spam/cooldown protection)
+        if (key >= 1 && key <= 5 && this.spells[key - 1].active) {
+            return;
+        }
+
         if (key === 2) {
             this.holdRibbon(true);
             return;

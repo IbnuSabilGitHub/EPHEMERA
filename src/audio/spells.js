@@ -1,6 +1,6 @@
 /**
  * Audio signatures for the five spells.
- * Web Audio API procedural generation.
+ * Web Audio API procedural generation with dynamic states & physics.
  */
 
 import { getProgress } from "../core/progress.js";
@@ -12,7 +12,7 @@ export class SpellAudio {
     constructor(audioCtx) {
         this.ctx = audioCtx;
         
-        // [FIX] Gunakan Master Gain Node untuk kontrol volume global yang dinamis
+        // Master Gain Node untuk kontrol volume global yang dinamis
         this.masterVolume = this.ctx.createGain();
         this.masterVolume.gain.value = getProgress().settings?.volumeSFX ?? 0.8;
         this.masterVolume.connect(this.ctx.destination);
@@ -25,22 +25,16 @@ export class SpellAudio {
     }
 
     setVolume(v) {
-        // [FIX] Update master volume secara realtime
         const safeV = Math.max(0, Math.min(1, v));
         this.masterVolume.gain.setTargetAtTime(safeV, this.ctx.currentTime, 0.1);
     }
     
-    // [FIX] Memastikan AudioContext berjalan (Browser Autoplay Policy)
     _ensureCtx() {
         if (this.ctx.state === 'suspended') {
             this.ctx.resume();
         }
     }
 
-    /**
-     * @param {number} duration 
-     * @returns {AudioBuffer}
-     */
     _createReverbBuffer(duration) {
         const length = this.ctx.sampleRate * duration;
         const buffer = this.ctx.createBuffer(2, length, this.ctx.sampleRate);
@@ -53,10 +47,6 @@ export class SpellAudio {
         return buffer;
     }
 
-    /**
-     * @param {number} duration 
-     * @returns {AudioBuffer}
-     */
     _createNoiseBuffer(duration) {
         const length = this.ctx.sampleRate * duration;
         const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
@@ -72,8 +62,8 @@ export class SpellAudio {
         this._ensureCtx();
         const now = this.ctx.currentTime;
 
-        // [FIX] Bersihkan spell lama jika user spam klik sebelum stopSpell dipanggil
-        if (this.loops.has(index)) {
+        // Bersihkan spell selain Ribbon (karena Ribbon punya state internal)
+        if (index !== 1 && this.loops.has(index)) {
             this.stopSpell(index);
         }
 
@@ -99,6 +89,214 @@ export class SpellAudio {
         }
     }
 
+    // ------------------------------------------------------------- 
+    // SPELL 2: RIBBON (DYNAMIC WATERBENDING)
+    // ------------------------------------------------------------- 
+    _startRibbon(now) {
+        // MEKANIK RECALL: Jika air sedang terbang, tarik kembali!
+        if (this.loops.has(1)) {
+            const oldLoop = this.loops.get(1);
+            if (oldLoop.state === 'thrown') {
+                // Suara "Snap Back" (air ditarik kembali membelah udara)
+                const recallOsc = this.ctx.createOscillator();
+                recallOsc.type = "sine";
+                recallOsc.frequency.setValueAtTime(200, now);
+                recallOsc.frequency.exponentialRampToValueAtTime(800, now + 0.2);
+                
+                const recallGain = this.ctx.createGain();
+                recallGain.gain.setValueAtTime(0, now);
+                recallGain.gain.linearRampToValueAtTime(0.5, now + 0.05);
+                recallGain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                
+                recallOsc.connect(recallGain).connect(this.masterVolume);
+                recallOsc.start(now);
+                recallOsc.stop(now + 0.3);
+            }
+            // Hentikan suara lama
+            this._killRibbonLoop(now, 0.1);
+        }
+
+        // --- STATE: HOLD / CONTROL (DINAMIS & ANTI-BOSAN) ---
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this._createNoiseBuffer(5.0); 
+        noise.loop = true;
+
+        // 1. Base Water Rushing (Deru aliran air, menggunakan Lowpass agar tidak terdengar seperti angin)
+        const baseFilter = this.ctx.createBiquadFilter();
+        baseFilter.type = "lowpass";
+        baseFilter.frequency.value = 800 + Math.random() * 200;
+
+        // 2. Water Bubbling/Splashing (Gemericik dan buih air)
+        const bubbleFilter = this.ctx.createBiquadFilter();
+        bubbleFilter.type = "bandpass";
+        bubbleFilter.Q.value = 4.0 + Math.random(); // Resonansi tajam untuk tetesan
+        bubbleFilter.frequency.value = 1200 + Math.random() * 300; 
+
+        // LFO 1: Rapid Gurgle (Kecepatan gemericik buih air)
+        const lfoChurn = this.ctx.createOscillator();
+        lfoChurn.type = "triangle"; // Sweep merata
+        lfoChurn.frequency.value = 7.0 + Math.random() * 3.0; // 7-10 Hz (cepat)
+        const churnGain = this.ctx.createGain();
+        churnGain.gain.value = 800; // Rentang sweep buih lebar
+        lfoChurn.connect(churnGain).connect(bubbleFilter.frequency);
+
+        // LFO 2: Macro Drift (Menggeser nada air perlahan, seperti ombak/arus)
+        const lfoDrift = this.ctx.createOscillator();
+        lfoDrift.type = "sine";
+        lfoDrift.frequency.value = 0.2; 
+        const driftGain = this.ctx.createGain();
+        driftGain.gain.value = 300;
+        lfoDrift.connect(driftGain).connect(baseFilter.frequency);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.7, now + 0.2); // Fade in saat digenggam
+
+        // Parallel routing: Deru + Buih
+        noise.connect(baseFilter).connect(gain);
+        noise.connect(bubbleFilter).connect(gain);
+        gain.connect(this.masterVolume);
+        
+        noise.start(now);
+        lfoChurn.start(now);
+        lfoDrift.start(now);
+
+        this.loops.set(1, { 
+            state: 'held', 
+            noise, 
+            filter: baseFilter, // Reference untuk stop/thrown state
+            bubbleFilter: bubbleFilter,
+            gain, 
+            lfos: [lfoChurn, lfoDrift] 
+        });
+    }
+
+    _stopRibbon(now) {
+        // --- STATE: THROWN (FISIKA JARAK) ---
+        const loop = this.loops.get(1);
+        if (loop && loop.state === 'held') {
+            loop.state = 'thrown';
+
+            // 1. Air melesat awal (Frekuensi filter naik sekilas lalu turun)
+            loop.filter.frequency.cancelScheduledValues(now);
+            loop.filter.frequency.setValueAtTime(loop.filter.frequency.value, now);
+            loop.filter.frequency.linearRampToValueAtTime(900, now + 0.1); 
+            
+            // 2. Air Absorption Physics (Semakin jauh, frekuensi meredam/muffled)
+            // Mengubah menjadi 150Hz perlahan mensimulasikan frekuensi tinggi hilang ditelan jarak
+            loop.filter.frequency.exponentialRampToValueAtTime(150, now + 1.5);
+
+            // 3. Distance Attenuation (Volume mengecil secara eksponensial)
+            loop.gain.gain.cancelScheduledValues(now);
+            loop.gain.gain.setValueAtTime(loop.gain.gain.value, now);
+            loop.gain.gain.exponentialRampToValueAtTime(0.02, now + 1.5);
+            
+            // Suara "Whoosh" tolakan pemain
+            const whoosh = this.ctx.createOscillator();
+            whoosh.type = "triangle";
+            whoosh.frequency.setValueAtTime(300, now);
+            whoosh.frequency.exponentialRampToValueAtTime(40, now + 0.4);
+            
+            const wGain = this.ctx.createGain();
+            wGain.gain.setValueAtTime(0.5, now);
+            wGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            
+            whoosh.connect(wGain).connect(this.masterVolume);
+            whoosh.start(now);
+            whoosh.stop(now + 0.4);
+        }
+    }
+
+    // Panggil dari Game Engine saat proyektil menabrak
+    hitRibbon() {
+        this._ensureCtx();
+        const now = this.ctx.currentTime;
+        
+        this._killRibbonLoop(now, 0);
+
+        // --- Realistic Water Splash ---
+
+        // 1. Water Mass Impact (Benturan badan air utama / Slosh)
+        const massNoise = this.ctx.createBufferSource();
+        massNoise.buffer = this._createNoiseBuffer(0.4);
+        
+        const massFilter = this.ctx.createBiquadFilter();
+        massFilter.type = "lowpass";
+        massFilter.frequency.setValueAtTime(1200, now);
+        massFilter.frequency.exponentialRampToValueAtTime(150, now + 0.3); // Tajam ke tumpul
+
+        const massGain = this.ctx.createGain();
+        massGain.gain.setValueAtTime(0.8, now);
+        massGain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+
+        massNoise.connect(massFilter).connect(massGain).connect(this.masterVolume);
+        massNoise.start(now);
+
+        // 2. High-frequency Droplets (Percikan buih & tetesan menyebar)
+        const droplets = this.ctx.createBufferSource();
+        droplets.buffer = this._createNoiseBuffer(0.5);
+
+        const dropletFilter = this.ctx.createBiquadFilter();
+        dropletFilter.type = "bandpass";
+        dropletFilter.Q.value = 2.0;
+        // Sapuan frekuensi naik tajam meniru efek air menyembur ke luar
+        dropletFilter.frequency.setValueAtTime(1500, now);
+        dropletFilter.frequency.exponentialRampToValueAtTime(5000, now + 0.2);
+
+        const dropletGain = this.ctx.createGain();
+        dropletGain.gain.setValueAtTime(1.0, now);
+        // Decay tajam agar percikan terasa "crisp"
+        dropletGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+
+        droplets.connect(dropletFilter).connect(dropletGain).connect(this.masterVolume);
+        droplets.start(now);
+
+        // 3. Liquid "Plop" (Bunyi letupan tegangan permukaan cairan)
+        const plopOsc = this.ctx.createOscillator();
+        plopOsc.type = "sine";
+        // Nada turun seketika mencirikan cairan berongga
+        plopOsc.frequency.setValueAtTime(600, now);
+        plopOsc.frequency.exponentialRampToValueAtTime(200, now + 0.15); 
+        
+        const plopGain = this.ctx.createGain();
+        plopGain.gain.setValueAtTime(0.5, now);
+        plopGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+        plopOsc.connect(plopGain).connect(this.masterVolume);
+        plopOsc.start(now);
+        plopOsc.stop(now + 0.15);
+    }
+
+    // Panggil dari Game Engine saat proyektil menghilang (batas jarak)
+    dissipateRibbon() {
+        this._ensureCtx();
+        const now = this.ctx.currentTime;
+        
+        const loop = this.loops.get(1);
+        if (loop) {
+            // Fizzle out pelan-pelan
+            loop.filter.frequency.linearRampToValueAtTime(100, now + 0.4);
+            loop.gain.gain.cancelScheduledValues(now);
+            loop.gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+            
+            loop.noise.stop(now + 0.4);
+            loop.lfos.forEach(lfo => lfo.stop(now + 0.4));
+            this.loops.delete(1);
+        }
+    }
+
+    _killRibbonLoop(now, delay = 0) {
+        const loop = this.loops.get(1);
+        if (loop) {
+            const stopTime = now + delay;
+            loop.gain.gain.cancelScheduledValues(now);
+            loop.gain.gain.linearRampToValueAtTime(0.01, stopTime); 
+            loop.noise.stop(stopTime);
+            loop.lfos.forEach(lfo => lfo.stop(stopTime));
+            this.loops.delete(1);
+        }
+    }
+
     // ------------------------------------------------------------- SWEEP
     _startSweep(now) {
         const noise = this.ctx.createBufferSource();
@@ -106,15 +304,14 @@ export class SpellAudio {
         
         const filter = this.ctx.createBiquadFilter();
         filter.type = "lowpass";
-        // [TUNED] Sweep diperlebar (100 -> 1500) dan diberi sedikit Resonansi (Q=2) agar lebih "magis"
-        filter.frequency.setValueAtTime(100, now);
-        filter.frequency.exponentialRampToValueAtTime(1500, now + 0.4);
-        filter.Q.value = 2;
+        filter.frequency.setValueAtTime(80 + Math.random() * 40, now);
+        filter.frequency.exponentialRampToValueAtTime(1200 + Math.random() * 600, now + 0.35 + Math.random() * 0.15);
+        filter.Q.value = 1.5 + Math.random();
 
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.8, now + 0.1);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.9);
+        gain.gain.linearRampToValueAtTime(0.7 + Math.random() * 0.2, now + 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8 + Math.random() * 0.2);
 
         noise.connect(filter).connect(gain).connect(this.masterVolume);
         noise.start(now);
@@ -123,112 +320,65 @@ export class SpellAudio {
     _stopSweep(now) {
         const osc = this.ctx.createOscillator();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(80, now);
-        osc.frequency.exponentialRampToValueAtTime(20, now + 0.2);
+        osc.frequency.setValueAtTime(70 + Math.random() * 20, now);
+        osc.frequency.exponentialRampToValueAtTime(15 + Math.random() * 10, now + 0.2);
 
         const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0.7, now);
-        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+        const duration = 0.15 + Math.random() * 0.1;
+        gain.gain.setValueAtTime(0.6 + Math.random() * 0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
 
         osc.connect(gain).connect(this.masterVolume);
         osc.start(now);
-        osc.stop(now + 0.2);
-    }
-
-    // ------------------------------------------------------------- RIBBON
-    _startRibbon(now) {
-        const osc = this.ctx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(200, now);
-        osc.frequency.exponentialRampToValueAtTime(800, now + 0.3);
-
-        const lfo = this.ctx.createOscillator();
-        lfo.type = "sine";
-        lfo.frequency.value = 6;
-
-        const lfoGain = this.ctx.createGain();
-        // [TUNED] Mengurangi intensitas vibrato sedikit agar tidak terdengar fals
-        lfoGain.gain.value = 30; 
-        lfo.connect(lfoGain).connect(osc.frequency);
-
-        const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.4, now + 0.2);
-
-        osc.connect(gain).connect(this.masterVolume);
-        osc.start(now);
-        lfo.start(now);
-
-        this.loops.set(1, { osc, lfo, gain });
-    }
-
-    _stopRibbon(now) {
-        const loop = this.loops.get(1);
-        if (loop) {
-            loop.gain.gain.cancelScheduledValues(now);
-            loop.gain.gain.setValueAtTime(loop.gain.gain.value, now);
-            loop.gain.gain.linearRampToValueAtTime(0.01, now + 0.5); // [FIX] linear to 0 kadang glitch, pakai 0.01
-            loop.osc.stop(now + 0.5);
-            loop.lfo.stop(now + 0.5);
-            this.loops.delete(1);
-        }
+        osc.stop(now + duration);
     }
 
     // ------------------------------------------------------------- BLOOM
     _startBloom(now) {
-        // [FIX] Buat Convolver di awal dan routing suara ke dalamnya
         const convolver = this.ctx.createConvolver();
         convolver.buffer = this.reverbBuffer;
         convolver.connect(this.masterVolume);
 
-        // Dry Mix Gain (suara langsung)
         const dryGain = this.ctx.createGain();
         dryGain.connect(this.masterVolume);
 
         const thudOsc = this.ctx.createOscillator();
         thudOsc.type = "sine";
-        thudOsc.frequency.setValueAtTime(120, now);
-        thudOsc.frequency.exponentialRampToValueAtTime(30, now + 0.4);
+        thudOsc.frequency.setValueAtTime(110 + Math.random() * 20, now);
+        thudOsc.frequency.exponentialRampToValueAtTime(25 + Math.random() * 10, now + 0.4);
         
         const thudGain = this.ctx.createGain();
         thudGain.gain.setValueAtTime(0.9, now);
         thudGain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
 
-        // Hubungkan thud ke Reverb & Dry
         thudOsc.connect(thudGain);
         thudGain.connect(convolver);
         thudGain.connect(dryGain);
         thudOsc.start(now);
         thudOsc.stop(now + 0.6);
 
-        // Shimmer
         const noise = this.ctx.createBufferSource();
         noise.buffer = this._createNoiseBuffer(0.5);
         
         const filter = this.ctx.createBiquadFilter();
         filter.type = "bandpass";
-        filter.frequency.value = 4000;
-        filter.Q.value = 5;
+        filter.frequency.value = 3500 + Math.random() * 1000;
+        filter.Q.value = 4 + Math.random() * 2;
 
         const shimmerGain = this.ctx.createGain();
         shimmerGain.gain.setValueAtTime(0, now);
         shimmerGain.gain.linearRampToValueAtTime(0.4, now + 0.05);
         shimmerGain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
 
-        // Hubungkan shimmer ke Reverb & Dry
         noise.connect(filter).connect(shimmerGain);
         shimmerGain.connect(convolver);
         shimmerGain.connect(dryGain);
         noise.start(now);
 
-        // Simpan referensi reverb tail jika dipanggil stop
         this.loops.set(2, { convolver, thudOsc, noise });
     }
 
     _stopBloom(now) {
-        // [FIX] Tidak perlu membuat noise baru. 
-        // Reverb dari _startBloom otomatis akan memiliki "tail" (ekor gema) karena Convolver-nya.
-        // Kita cukup menghapus referensi memori.
         if (this.loops.has(2)) {
             this.loops.delete(2);
         }
@@ -236,73 +386,99 @@ export class SpellAudio {
 
     // ------------------------------------------------------------- CRYSTALLIZE
     _startCrystallize(now) {
-        const ping = this.ctx.createOscillator();
-        ping.type = "sine";
-        ping.frequency.value = 2400;
-
-        const pingGain = this.ctx.createGain();
-        pingGain.gain.setValueAtTime(0.4, now);
-        pingGain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+        // --- GLASS CRACK & SHATTER ---
         
-        ping.connect(pingGain).connect(this.masterVolume);
-        ping.start(now);
-        ping.stop(now + 0.5);
-
-        const hum1 = this.ctx.createOscillator();
-        hum1.type = "triangle";
-        hum1.frequency.value = 1200;
+        // 1. Initial Crack (Suara retakan/benturan es utama)
+        const crack = this.ctx.createBufferSource();
+        crack.buffer = this._createNoiseBuffer(0.3);
         
-        const hum2 = this.ctx.createOscillator();
-        hum2.type = "sine";
-        hum2.frequency.value = 1215; 
-
-        const humGain = this.ctx.createGain();
-        humGain.gain.setValueAtTime(0, now);
-        humGain.gain.linearRampToValueAtTime(0.15, now + 0.5);
-
-        // [TUNED] Tambahan Tremolo (LFO) pada gain agar hum terdengar "hidup" dan berkilau
-        const tremolo = this.ctx.createOscillator();
-        tremolo.type = "sine";
-        tremolo.frequency.value = 4; // 4x getaran per detik
-        const tremoloGain = this.ctx.createGain();
-        tremoloGain.gain.value = 0.4;
-        tremolo.connect(tremoloGain).connect(humGain.gain);
-
-        hum1.connect(humGain).connect(this.masterVolume);
-        hum2.connect(humGain).connect(this.masterVolume);
+        const crackFilter = this.ctx.createBiquadFilter();
+        crackFilter.type = "bandpass";
+        crackFilter.frequency.value = 1800; // Frekuensi retakan (snap)
+        crackFilter.Q.value = 1.5;
         
-        hum1.start(now);
-        hum2.start(now);
-        tremolo.start(now);
+        const crackGain = this.ctx.createGain();
+        crackGain.gain.setValueAtTime(0, now);
+        crackGain.gain.linearRampToValueAtTime(1.0, now + 0.01); // Attack sangat cepat
+        crackGain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
 
-        this.loops.set(3, { oscs: [hum1, hum2, tremolo], gain: humGain });
+        crack.connect(crackFilter).connect(crackGain).connect(this.masterVolume);
+        crack.start(now);
+        crack.stop(now + 0.2);
+
+        // 2. High-pass burst (Suara pecahan kaca menyebar)
+        const smash = this.ctx.createBufferSource();
+        smash.buffer = this._createNoiseBuffer(0.5);
+
+        const smashFilter = this.ctx.createBiquadFilter();
+        smashFilter.type = "highpass";
+        smashFilter.frequency.value = 4000; // Bright glass noise
+
+        const smashGain = this.ctx.createGain();
+        smashGain.gain.setValueAtTime(0, now);
+        smashGain.gain.linearRampToValueAtTime(0.8, now + 0.02);
+        smashGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+
+        smash.connect(smashFilter).connect(smashGain).connect(this.masterVolume);
+        smash.start(now);
+        smash.stop(now + 0.4);
+
+        // 3. 30 Shards (Serpihan Kaca berjatuhan mengikuti algoritma Gravitasi)
+        const SHARDS = 30;
+        for (let i = 0; i < SHARDS; i++) {
+            const type = Math.random() > 0.5 ? "sine" : "triangle";
+            const freq = 2500 + Math.random() * 5500; // Rentang nada pecahan kaca
+            
+            // Rumus Gravitasi: Serpihan menumpuk di 0.0s, menyebar hingga 0.9s
+            const delay = Math.pow(Math.random(), 2) * 0.9; 
+            const startT = now + delay;
+            
+            const shardOsc = this.ctx.createOscillator();
+            shardOsc.type = type;
+            shardOsc.frequency.value = freq;
+            
+            const shardGain = this.ctx.createGain();
+            shardGain.gain.setValueAtTime(0, startT);
+            shardGain.gain.linearRampToValueAtTime(0.06 + Math.random() * 0.04, startT + 0.005); // Ping tajam
+            shardGain.gain.exponentialRampToValueAtTime(0.001, startT + 0.1 + Math.random() * 0.15);
+
+            shardOsc.connect(shardGain).connect(this.masterVolume);
+            shardOsc.start(startT);
+            shardOsc.stop(startT + 0.3);
+        }
+
+        // 4. Low Thud (Memberi sensasi kekuatan kristal menembus tanah)
+        const thud = this.ctx.createOscillator();
+        thud.type = "sine";
+        thud.frequency.setValueAtTime(100, now);
+        thud.frequency.exponentialRampToValueAtTime(30, now + 0.3);
+
+        const thudGain = this.ctx.createGain();
+        thudGain.gain.setValueAtTime(0, now);
+        thudGain.gain.linearRampToValueAtTime(0.6, now + 0.02);
+        thudGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+
+        thud.connect(thudGain).connect(this.masterVolume);
+        thud.start(now);
+        thud.stop(now + 0.4);
     }
 
     _stopCrystallize(now) {
-        const loop = this.loops.get(3);
-        if (loop) {
-            loop.gain.gain.cancelScheduledValues(now);
-            loop.gain.gain.setValueAtTime(loop.gain.gain.value, now);
-            loop.gain.gain.linearRampToValueAtTime(0.01, now + 0.6);
-            loop.oscs.forEach(o => o.stop(now + 0.6));
-            this.loops.delete(3);
-        }
-
-        // Tinkle effect
-        for (let i = 0; i < 4; i++) {
+        // Saat spell selesai/menghilang, beri efek sisa serpihan kristal yang lembut (melt/fade)
+        for (let i = 0; i < 5; i++) {
             const tinkle = this.ctx.createOscillator();
             tinkle.type = "sine";
-            tinkle.frequency.value = 3000 + Math.random() * 1000;
+            tinkle.frequency.value = 3500 + Math.random() * 2000; 
             
             const gain = this.ctx.createGain();
-            const start = now + Math.random() * 0.2;
+            const start = now + Math.random() * 0.4;
             gain.gain.setValueAtTime(0, start);
-            gain.gain.linearRampToValueAtTime(0.1, start + 0.05);
-            gain.gain.exponentialRampToValueAtTime(0.01, start + 0.3);
+            gain.gain.linearRampToValueAtTime(0.02, start + 0.02); // Sangat pelan
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
 
             tinkle.connect(gain).connect(this.masterVolume);
             tinkle.start(start);
-            tinkle.stop(start + 0.3);
+            tinkle.stop(start + 0.4);
         }
     }
 
@@ -310,27 +486,26 @@ export class SpellAudio {
     _startVortex(now) {
         const drone = this.ctx.createOscillator();
         drone.type = "triangle";
-        drone.frequency.setValueAtTime(50, now);
-        drone.frequency.exponentialRampToValueAtTime(150, now + 1.0);
+        const droneBase = 45 + Math.random() * 10;
+        drone.frequency.setValueAtTime(droneBase, now);
+        drone.frequency.exponentialRampToValueAtTime(droneBase + 80 + Math.random() * 40, now + 0.8 + Math.random() * 0.4);
 
         const noise = this.ctx.createBufferSource();
-        noise.buffer = this._createNoiseBuffer(2.0); // Cukup 2 dtk jika diloop
+        noise.buffer = this._createNoiseBuffer(2.0); 
         noise.loop = true;
 
         const filter = this.ctx.createBiquadFilter();
         filter.type = "bandpass";
-        
-        // [TUNED] Q dinaikkan dari 1 ke 8. Ini KUNCI utama agar noise terdengar seperti "angin berputar"
-        filter.Q.value = 8; 
+        filter.Q.value = 6 + Math.random() * 4; 
         
         const lfo = this.ctx.createOscillator();
         lfo.type = "sine";
-        lfo.frequency.value = 2; // Kecepatan sirkulasi pusaran
+        lfo.frequency.value = 1.5 + Math.random(); 
 
         const lfoGain = this.ctx.createGain();
-        lfoGain.gain.value = 800; 
+        lfoGain.gain.value = 700 + Math.random() * 200; 
         lfo.connect(lfoGain).connect(filter.frequency);
-        filter.frequency.value = 1000;
+        filter.frequency.value = 900 + Math.random() * 200;
 
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0, now);
