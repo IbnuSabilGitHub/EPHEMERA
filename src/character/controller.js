@@ -123,8 +123,10 @@ export class CharacterController {
 
         /** Signed lean, -1..1 (right positive), from lateral acceleration. */
         this.lean = 0;
+        this.leanVel = 0;
         /** Signed carve amount for wake shaping. Positive = turning right. */
         this.carve = 0;
+        this.carveVel = 0;
         /**
          * 0..1, how hard the screen-space speed streaks should read. Deadbanded
          * well above walking pace: streaks at a jog make the demo feel cheap.
@@ -257,8 +259,23 @@ export class CharacterController {
         const rz = -Math.sin(this.facing);
         const latAcc = this.acceleration.x * rx + this.acceleration.z * rz;
         const leanWant = Scalar.Clamp(latAcc / 26, -1, 1) * (0.35 + 0.65 * this.surf);
-        this.lean = expDamp(this.lean, leanWant, 6.5, h);
-        this.carve = expDamp(this.carve, leanWant, 9, h);
+        
+        // Overshoot / Squash & Stretch logic:
+        // Using an under-damped spring (damping < 1) instead of expDamp so the character's 
+        // body leans past the target during a hard snap, then settles. 
+        // This makes carves feel much more dynamic and forceful.
+        
+        // Lean spring: freq 12, damping 0.45 (bouncy for squash & stretch visuals)
+        let k = 12 * 12;
+        let c = 2 * 0.45 * 12;
+        this.leanVel += (k * (leanWant - this.lean) - c * this.leanVel) * h;
+        this.lean += this.leanVel * h;
+        
+        // Carve spring: freq 15, damping 0.6 (slightly stiffer, tracks tighter for snow deformation)
+        k = 15 * 15;
+        c = 2 * 0.6 * 15;
+        this.carveVel += (k * (leanWant - this.carve) - c * this.carveVel) * h;
+        this.carve += this.carveVel * h;
 
         this.streak01 = this.surf * Scalar.Clamp((this.speed - 7) / 11, 0, 1);
 
