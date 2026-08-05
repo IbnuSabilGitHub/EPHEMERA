@@ -421,7 +421,7 @@ async function boot() {
         }
 
         const tSpells = performance.now();
-        terrain.update(rig.camera.position, character.position, dt);
+        terrain.update(rig.camera.position, character.position, dt, time);
         const tTerrain = performance.now();
         // After the shadow refit, so the figure's uniforms carry this frame's
         // cascade matrices rather than last frame's.

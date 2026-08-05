@@ -85,6 +85,8 @@ uniform deformDepthScale: f32;
 uniform ambientIntensity: f32;
 uniform debugMode: f32;
 uniform screenSize: vec2f;
+uniform u_time: f32;
+uniform u_windDir: vec2f;
 
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
 uniform spellLightPos: array<vec4f, 4>;
@@ -436,6 +438,18 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         direct += sunRadiance * D * Vis * F * NdotL * shadow;
     }
 
+    // --- cloud shadows (Caustic Snow Shader) --------------------------------
+    // speed up time multiplier from 0.003 to 0.05 so motion is obvious
+    let cloudUV = world.xz / 400.0 + uniforms.u_time * 0.05 * uniforms.u_windDir;
+    // Normalize fbmd output (-1..1) to (0..1)
+    let cloud1 = fbmd(cloudUV, 3, 2.0, 0.5).x * 0.5 + 0.5;
+    let cloud2 = fbmd(cloudUV * 2.1 + vec2f(7.3, 7.3), 2, 2.0, 0.5).x * 0.5 + 0.5;
+    // Map the combined noise to a shadow mask (0 = shadow, 1 = sun)
+    let cloudMask = smoothstep(0.15, 0.5, cloud1 * cloud2);
+    // Darken direct light drastically in shadowed areas (down to 20%)
+    let cloudShadow = mix(0.2, 1.0, cloudMask);
+    direct *= cloudShadow;
+
     // --- ambient -----------------------------------------------------------
     // Sky irradiance from SH. Strongly blue by construction, which is the other
     // half of the warm-light / cool-shadow split that sells snow.
@@ -446,6 +460,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let bounceUp = clamp(-N.y * 0.5 + 0.5, 0.0, 1.0);
     irradiance += shIrradiance(vec3f(0.0, 1.0, 0.0), uniforms.shR)
                 * uniforms.ambientIntensity * 0.28 * bounceUp * albedo;
+    
+    // Also dim ambient light slightly under clouds so shadowed snow doesn't glow too blue
+    irradiance *= mix(0.6, 1.0, cloudMask);
 
     var ambient = albedo * INV_PI * irradiance;
 
