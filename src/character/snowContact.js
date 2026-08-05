@@ -74,7 +74,46 @@ export class SnowContact {
         this._prevX = ch.position.x;
         this._prevZ = ch.position.z;
 
+        const justLanded = ch.landingImpact > 0;
+        const justJumped = ch.justJumped;
+
         // Airborne characters leave no trail in the snow
+        if (!ch.grounded && !justJumped && !justLanded) return;
+
+        if (justJumped) {
+            f.brush(
+                ch.position.x, ch.position.z,
+                0.22,   // width (smaller for standard jump)
+                0.15,   // depth
+                0.10,   // rim
+                0.9,    // compression
+                0,
+                ch.facing,
+                1.0,    // elongation
+                1.0     // roughness
+            );
+            this._kick(ch.position.x, ch.position.y, ch.position.z, 0.6, true);
+        }
+        
+        if (justLanded) {
+            // landingImpact ranges from ~0.46 (normal jump) to 1.0 (huge fall).
+            // squaring it makes the curve steeper so regular jumps aren't massive.
+            const impactSq = ch.landingImpact * ch.landingImpact;
+            
+            f.brush(
+                ch.position.x, ch.position.z,
+                0.20 + 0.35 * impactSq,        // width
+                0.15 + 0.60 * impactSq,        // depth
+                0.10 + 0.25 * impactSq,        // rim
+                0.9,
+                0,
+                ch.facing,
+                1.1 + 0.3 * ch.landingImpact,
+                1.0
+            );
+            this._kick(ch.position.x, ch.position.y, ch.position.z, 0.4 + impactSq * 1.5, true);
+        }
+
         if (!ch.grounded) return;
 
         if (ch.surf > 0.02) this._surf(dt, moved);
@@ -132,11 +171,11 @@ export class SnowContact {
      * scoops: it enters forward, compresses, and throws the displaced snow out
      * behind the heel as the weight rolls over it.
      */
-    _kick(x, y, z, impact) {
+    _kick(x, y, z, impact, force = false) {
         const sp = this.spray;
         if (!sp) return;
         const ch = this.character;
-        if (ch.speed < 0.4) return;
+        if (ch.speed < 0.4 && !force) return;
 
         const fx = Math.sin(ch.facing);
         const fz = Math.cos(ch.facing);

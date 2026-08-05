@@ -187,6 +187,9 @@ export class CharacterController {
 
         /** Whether the character has manually jumped in the current airtime session. */
         this.hasJumped = false;
+        
+        /** True only for the exact frame the character triggered a jump. */
+        this.justJumped = false;
 
 
         /**
@@ -212,6 +215,8 @@ export class CharacterController {
 
         this.prevVelocity.copyFrom(this.velocity);
         this.surfActive = input.surf;
+        
+        this.justJumped = false;
 
         // Ease the surf blend — entering and exiting are transitions, not switches.
         this.surf = expDamp(this.surf, this.surfActive ? 1 : 0, this.surfActive ? 2.6 : 3.4, h);
@@ -234,6 +239,11 @@ export class CharacterController {
         this.terrain.normalAt(this.position.x, this.position.z, this.groundNormal);
 
         this._updateAirborne(h);
+        
+        // Add landing camera shake
+        if (this.landingImpact > 0) {
+            rig.addTrauma(0.1 + this.landingImpact * 0.4);
+        }
 
         // --------------------------------------------------------- bookkeeping
         this.speed = Math.hypot(this.velocity.x, this.velocity.z);
@@ -399,6 +409,7 @@ export class CharacterController {
                 this._launchY = this.position.y;
                 this.grounded = false;
                 this.hasJumped = true;
+                this.justJumped = true;
                 return;
             }
 
@@ -462,6 +473,7 @@ export class CharacterController {
                 this.position.y += this.velocityY * h;
                 this._launchY = this.position.y;
                 this.hasJumped = true;
+                this.justJumped = true;
             }
 
             // Gravity pulls velocityY down.
