@@ -290,6 +290,7 @@ export class Terrain {
         m.setFloat("windAngle", windAngle);
         m.setVector2("u_windDir", _windDir);
         m.setFloat("u_time", time);
+        m.setFloat("u_isNight", 0.0);
         m.setFloat("macroAmp", S.macroHeightScale);
         m.setFloat("sastrugiAmp", S.sastrugiStrength);
 

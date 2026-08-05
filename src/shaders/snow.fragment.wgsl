@@ -87,6 +87,7 @@ uniform debugMode: f32;
 uniform screenSize: vec2f;
 uniform u_time: f32;
 uniform u_windDir: vec2f;
+uniform u_isNight: f32;
 
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
 uniform spellLightPos: array<vec4f, 4>;
@@ -539,6 +540,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     //     means the two can never drift apart.
     let caveTint = mix(vec3f(1.0), vec3f(0.55, 0.72, 1.0), (1.0 - ao) * 0.95);
     color *= ao * caveTint;
+
+    // --- T18: Star Snow (Night Glow for fresh footprints) --------------------
+    let freshness = smoothstep(0.0, 0.5, deformDepth);
+    let starGlow = freshness * uniforms.u_isNight * 0.15;
+    color += vec3f(0.3, 0.6, 1.0) * starGlow;
 
     // ------------------------------------------------------- aerial perspective
     color = applyAerial(
