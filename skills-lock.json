@@ -25,6 +25,12 @@
       "skillPath": "skills/disciplines/procedural-gen/SKILL.md",
       "computedHash": "b03b9187f39c9afc56919df5afc07a4f2c509b2f6a17986b66a41f2859806226"
     },
+    "web-audio-api": {
+      "source": "martinholovsky/claude-skills-generator",
+      "sourceType": "github",
+      "skillPath": "skills/web-audio-api/SKILL.md",
+      "computedHash": "5547d3ef64fecb0d0740e16ffe18c0b3379708ef4c4cf016efc0cf50e19cf3e5"
+    },
     "webgpu": {
       "source": "cazala/webgpu-skill",
       "sourceType": "github",

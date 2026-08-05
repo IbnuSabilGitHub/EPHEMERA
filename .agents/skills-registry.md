@@ -21,6 +21,7 @@ This registry serves as a quick reference guide for AI Agents to determine which
 | **Babylon.js Engine** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\babylonjs-engine\SKILL.md` | Needs help with Babylon.js specific features, WebGL/WebGPU rendering, shaders, scene graph manipulation, or 3D engine optimization. |
 | **WebGPU** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\webgpu\SKILL.md` | Needs help with WebGPU concepts, WGSL shaders, rendering pipelines, compute shaders, or high-performance graphics optimizations. |
 | **Procedural Generation** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\procedural-gen\SKILL.md` | Wants to generate procedural environments, terrain, nature elements, or dynamic content using algorithms. |
+| **Web Audio API** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\web-audio-api\SKILL.md` | Needs help with Web Audio API, synthesizer generation, sound effects, HUD audio feedback, audio context configurations, or general web audio processing. |
 
 *(Note: The global path `C:\Users\ibnu\.agents\skills\...` or the local project path `.agents\skills\...` should be used depending on where the skill was installed.)*
 
