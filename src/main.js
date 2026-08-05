@@ -41,7 +41,6 @@ import { initWind, updateWind } from "./audio/wind.js";
 import { initFootstep, playFootstep } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
-import { initMusic, updateMusic } from "./audio/music.js";
 import { initWeather, updateWeather, getWeatherIntensity, forceWeather } from "./core/weatherSystem.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
@@ -195,7 +194,6 @@ async function boot() {
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     initWind(audioCtx);
     initFootstep(audioCtx);
-    initMusic(audioCtx);
     const spellAudio = new SpellAudio(audioCtx);
     const surfAudio = new SurfAudio(audioCtx);
     overlay.attach({ spellAudio, surfAudio });
@@ -203,8 +201,6 @@ async function boot() {
     let prevRibbonHeld = false;
     let prevRibbonSplashed = false;
     let lastWhooshTime = 0;
-    // Smoothed activity level for music system
-    let activityLevel = 0;
 
     const resumeAudio = () => {
         if (audioCtx.state === "suspended") audioCtx.resume();
@@ -294,12 +290,6 @@ async function boot() {
         updateWind(character.speed01, character.surfActive && character.surf > 0.5, weatherIntensity);
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
         surfAudio.updateSurf(character.speed01, isSurfingGround);
-
-        // Music activity level: blended from movement speed + active spell casting
-        const castBlend = spells.spells.some(s => s.active) ? 0.8 : 0;
-        const activityWant = character.speed01 * 0.5 + castBlend;
-        activityLevel += (activityWant - activityLevel) * Math.min(1, dt * 2);
-        updateMusic(activityLevel, dt);
 
         // Update 3D Audio Listener to match the camera
         const listener = audioCtx.listener;
