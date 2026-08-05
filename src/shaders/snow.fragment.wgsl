@@ -89,6 +89,17 @@ uniform u_time: f32;
 uniform u_windDir: vec2f;
 uniform u_isNight: f32;
 uniform u_moonDir: vec3f;
+uniform u_windIntensity: f32;
+
+// T20: Curl Noise untuk arah aliran (Wind Veins)
+fn curlNoise(p: vec2f) -> vec2f { 
+    let eps = 0.001;
+    let n = vec2f(
+        fbmd(p + vec2f(0.0, eps), 2, 2.13, 0.52).x - fbmd(p - vec2f(0.0, eps), 2, 2.13, 0.52).x,
+        fbmd(p + vec2f(eps, 0.0), 2, 2.13, 0.52).x - fbmd(p - vec2f(eps, 0.0), 2, 2.13, 0.52).x
+    );
+    return vec2f(n.y, -n.x) / (2.0 * eps);
+}
 
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
 uniform spellLightPos: array<vec4f, 4>;
@@ -476,6 +487,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     ambient += skyRefl * Fr * uniforms.ambientIntensity * mix(1.0, 2.6, iceAmount);
 
     var color = direct + ambient;
+
+    // --- T20 Wind Veins ----------------------------------------------------
+    if (uniforms.u_windIntensity > 0.001) {
+        let flowUV = world.xz * 0.05 + uniforms.u_time * 0.02;
+        let flow = curlNoise(flowUV);
+        let windLine = abs(sin(dot(flow, world.xz * 0.1) * 6.28));
+        let veinMask = smoothstep(0.95, 1.0, windLine) * 0.06;
+        color += vec3f(0.9, 0.95, 1.0) * veinMask * uniforms.u_windIntensity;
+    }
 
     // --- spell light -------------------------------------------------------
     // Same wrapped diffuse and the same transmission lobe the sun drives, so a

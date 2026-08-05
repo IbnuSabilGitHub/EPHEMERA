@@ -34,6 +34,22 @@ uniform aerialStrength: f32;
 uniform u_isNight: f32;
 uniform u_moonDir: vec3f;
 
+// Aurora: multi-layer sine wave dengan noise perturbation
+fn aurora(dir: vec3f, time: f32) -> vec3f {
+    let uv = dir.xz / (dir.y + 0.5);  // project ke horizon plane
+    
+    // Layer 1: green band
+    let band1 = sin(uv.x * 3.0 + time * 0.3) * 0.5 + 0.5;
+    let noise1 = fbmd(uv * 4.0 + vec2f(time * 0.1), 3, 2.13, 0.52).x;
+    let aurora1 = smoothstep(0.3, 0.8, band1 * noise1) * vec3f(0.1, 0.9, 0.3);
+    
+    // Layer 2: purple/pink, offset
+    let band2 = sin(uv.x * 2.0 + time * 0.2 + 1.7) * 0.5 + 0.5;
+    let aurora2 = smoothstep(0.4, 0.9, band2) * vec3f(0.6, 0.1, 0.8) * 0.5;
+    
+    return (aurora1 + aurora2);
+}
+
 // ---------------------------------------------------------------------------
 // Stars: stable hash-based noise at high angular frequency.
 // Returns a value in [0,1] that is 1 only at discrete star positions.
@@ -251,6 +267,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // Soft halo around the moon.
         let moonHalo = pow(max(0.0, moonMu), 80.0) * 0.08;
         col += vec3f(0.70, 0.82, 1.0) * moonHalo;
+
+        // 4. Aurora Borealis
+        if (dir.y > 0.0) {
+            col += aurora(dir, uniforms.time);
+        }
     }
 
     fragmentOutputs.color = vec4f(col, 1.0);
