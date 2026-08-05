@@ -192,6 +192,9 @@ async function boot() {
     initFootstep(audioCtx);
     const spellAudio = new SpellAudio(audioCtx);
     const prevSpellActive = [false, false, false, false, false];
+    let prevRibbonHeld = false;
+    let prevRibbonSplashed = false;
+    let lastWhooshTime = 0;
 
     const resumeAudio = () => {
         if (audioCtx.state === "suspended") audioCtx.resume();
@@ -269,6 +272,20 @@ async function boot() {
         // Update wind ambience
         updateWind(character.speed01, character.surfActive && character.surf > 0.5);
 
+        // Update 3D Audio Listener to match the camera
+        const listener = audioCtx.listener;
+        if (listener.positionX) {
+            listener.positionX.value = rig.camera.position.x;
+            listener.positionY.value = rig.camera.position.y;
+            listener.positionZ.value = rig.camera.position.z;
+            listener.forwardX.value = rig.forward.x;
+            listener.forwardY.value = rig.forward.y;
+            listener.forwardZ.value = rig.forward.z;
+            listener.upX.value = rig.up.x;
+            listener.upY.value = rig.up.y;
+            listener.upZ.value = rig.up.z;
+        }
+
         // Landing camera shake: feed the impact back into the camera rig.
         // landingImpact is 0 on all frames except the one where the character
         // touches down; on that frame it is 0..1 proportional to drop speed.
@@ -282,7 +299,7 @@ async function boot() {
         
         if (figure.stepsThisFrame > 0) {
             for (let i = 0; i < figure.stepsThisFrame; i++) {
-                playFootstep(character.speed);
+                playFootstep(character.speed, character.position.x, character.position.y, character.position.z);
             }
         }
 
@@ -307,12 +324,72 @@ async function boot() {
 
         for (let i = 0; i < spells.spells.length; i++) {
             const isActive = spells.spells[i].active;
+            const spell = spells.spells[i];
+            
+            // Extract position for 3D Panner
+            let px = 0, py = 0, pz = 0;
+            if (i === 0) { // Sweep
+                px = spell.ox + spell.dx * spell.reach;
+                py = character.position.y;
+                pz = spell.oz + spell.dz * spell.reach;
+            } else if (i === 1) { // Ribbon
+                px = spell.tipX;
+                py = spell.tipY;
+                pz = spell.tipZ;
+            } else if (i === 2 || i === 3) { // Bloom & Crystallize
+                px = spell.x;
+                py = spell.y;
+                pz = spell.z;
+            } else if (i === 4) { // Vortex
+                px = spell.x;
+                py = character.position.y + 2.0;
+                pz = spell.z;
+            }
+
             if (isActive && !prevSpellActive[i]) {
-                spellAudio.startSpell(i);
+                spellAudio.startSpell(i, px, py, pz);
                 prevSpellActive[i] = true;
+                if (i === 1) {
+                    prevRibbonHeld = true;
+                    prevRibbonSplashed = false;
+                }
             } else if (!isActive && prevSpellActive[i]) {
-                spellAudio.stopSpell(i);
+                spellAudio.stopSpell(i, px, py, pz);
                 prevSpellActive[i] = false;
+                if (i === 1) {
+                    prevRibbonHeld = false;
+                    prevRibbonSplashed = false;
+                }
+            }
+
+            if (isActive && i === 1) {
+                if (spell.held && !prevRibbonHeld) {
+                    prevRibbonHeld = true;
+                    spellAudio.startSpell(1, px, py, pz);
+                } else if (!spell.held && prevRibbonHeld) {
+                    spellAudio.throwRibbon(px, py, pz);
+                    prevRibbonHeld = false;
+                }
+
+                if (spell._splashed && !prevRibbonSplashed) {
+                    spellAudio.hitRibbon(px, py, pz);
+                    prevRibbonSplashed = true;
+                }
+                
+                const dx = px - character.position.x;
+                const dy = py - (character.position.y + 1.0);
+                const dz = pz - character.position.z;
+                const distSq = dx * dx + dy * dy + dz * dz;
+                const speedSq = spell._vx * spell._vx + spell._vy * spell._vy + spell._vz * spell._vz;
+                
+                if (distSq < 20.0 && speedSq > 144.0 && (time - lastWhooshTime) > 0.5) {
+                    spellAudio.playWhoosh(px, py, pz);
+                    lastWhooshTime = time;
+                }
+            }
+
+            if (isActive) {
+                spellAudio.updatePosition(i, px, py, pz);
             }
         }
 

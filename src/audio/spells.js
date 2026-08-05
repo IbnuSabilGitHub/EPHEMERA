@@ -14,7 +14,8 @@ export class SpellAudio {
         
         // Master Gain Node untuk kontrol volume global yang dinamis
         this.masterVolume = this.ctx.createGain();
-        this.masterVolume.gain.value = getProgress().settings?.volumeSFX ?? 0.8;
+        // Sedikit di-boost (* 1.3) agar default-nya lebih nyaring
+        this.masterVolume.gain.value = (getProgress().settings?.volumeSFX ?? 0.8) * 1.3;
         this.masterVolume.connect(this.ctx.destination);
 
         // Create convolution reverb buffer for Reverb tail (Bloom)
@@ -22,6 +23,16 @@ export class SpellAudio {
 
         // Keep track of active looping nodes to stop them later
         this.loops = new Map();
+    }
+
+    _createPanner() {
+        const panner = this.ctx.createPanner();
+        panner.panningModel = 'equalpower'; // Jauh lebih efisien dari HRTF untuk performa
+        panner.distanceModel = 'exponential';
+        panner.refDistance = 10.0; // Diperbesar agar suara 100% kuat pada jarak kamera ke karakter
+        panner.maxDistance = 100.0;
+        panner.rolloffFactor = 1.0; // Pelemahan suara lebih landai (tidak langsung senyap)
+        return panner;
     }
 
     setVolume(v) {
@@ -57,34 +68,44 @@ export class SpellAudio {
         return buffer;
     }
 
-    startSpell(index) {
+    updatePosition(index, x, y, z) {
+        if (!this.ctx) return;
+        const loop = this.loops.get(index);
+        if (loop && loop.panner) {
+            loop.panner.positionX.setTargetAtTime(x, this.ctx.currentTime, 0.05);
+            loop.panner.positionY.setTargetAtTime(y, this.ctx.currentTime, 0.05);
+            loop.panner.positionZ.setTargetAtTime(z, this.ctx.currentTime, 0.05);
+        }
+    }
+
+    startSpell(index, x = 0, y = 0, z = 0) {
         if (!this.ctx) return;
         this._ensureCtx();
         const now = this.ctx.currentTime;
 
         // Bersihkan spell selain Ribbon (karena Ribbon punya state internal)
         if (index !== 1 && this.loops.has(index)) {
-            this.stopSpell(index);
+            this.stopSpell(index, x, y, z);
         }
 
         switch (index) {
-            case 0: this._startSweep(now); break;
-            case 1: this._startRibbon(now); break;
-            case 2: this._startBloom(now); break;
-            case 3: this._startCrystallize(now); break;
-            case 4: this._startVortex(now); break;
+            case 0: this._startSweep(now, x, y, z); break;
+            case 1: this._startRibbon(now, x, y, z); break;
+            case 2: this._startBloom(now, x, y, z); break;
+            case 3: this._startCrystallize(now, x, y, z); break;
+            case 4: this._startVortex(now, x, y, z); break;
         }
     }
 
-    stopSpell(index) {
+    stopSpell(index, x = 0, y = 0, z = 0) {
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
 
         switch (index) {
-            case 0: this._stopSweep(now); break;
-            case 1: this._stopRibbon(now); break;
-            case 2: this._stopBloom(now); break;
-            case 3: this._stopCrystallize(now); break;
+            case 0: this._stopSweep(now, x, y, z); break;
+            case 1: this.dissipateRibbon(x, y, z); break;
+            case 2: this._stopBloom(now, x, y, z); break;
+            case 3: this._stopCrystallize(now, x, y, z); break;
             case 4: this._stopVortex(now); break;
         }
     }
@@ -92,7 +113,7 @@ export class SpellAudio {
     // ------------------------------------------------------------- 
     // SPELL 2: RIBBON (DYNAMIC WATERBENDING)
     // ------------------------------------------------------------- 
-    _startRibbon(now) {
+    _startRibbon(now, x, y, z) {
         // MEKANIK RECALL: Jika air sedang terbang, tarik kembali!
         if (this.loops.has(1)) {
             const oldLoop = this.loops.get(1);
@@ -108,7 +129,13 @@ export class SpellAudio {
                 recallGain.gain.linearRampToValueAtTime(0.5, now + 0.05);
                 recallGain.gain.linearRampToValueAtTime(0.01, now + 0.3);
                 
-                recallOsc.connect(recallGain).connect(this.masterVolume);
+                let panner = oldLoop.panner;
+                if (panner) {
+                    recallOsc.connect(recallGain).connect(panner);
+                } else {
+                    recallOsc.connect(recallGain).connect(this.masterVolume);
+                }
+                
                 recallOsc.start(now);
                 recallOsc.stop(now + 0.3);
             }
@@ -153,9 +180,15 @@ export class SpellAudio {
         gain.gain.linearRampToValueAtTime(0.7, now + 0.2); // Fade in saat digenggam
 
         // Parallel routing: Deru + Buih
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
         noise.connect(baseFilter).connect(gain);
         noise.connect(bubbleFilter).connect(gain);
-        gain.connect(this.masterVolume);
+        gain.connect(panner);
         
         noise.start(now);
         lfoChurn.start(now);
@@ -167,11 +200,15 @@ export class SpellAudio {
             filter: baseFilter, // Reference untuk stop/thrown state
             bubbleFilter: bubbleFilter,
             gain, 
-            lfos: [lfoChurn, lfoDrift] 
+            lfos: [lfoChurn, lfoDrift],
+            panner
         });
     }
 
-    _stopRibbon(now) {
+    throwRibbon(x = 0, y = 0, z = 0) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
         // --- STATE: THROWN (FISIKA JARAK) ---
         const loop = this.loops.get(1);
         if (loop && loop.state === 'held') {
@@ -201,18 +238,31 @@ export class SpellAudio {
             wGain.gain.setValueAtTime(0.5, now);
             wGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
             
-            whoosh.connect(wGain).connect(this.masterVolume);
+            whoosh.connect(wGain).connect(loop.panner);
             whoosh.start(now);
             whoosh.stop(now + 0.4);
         }
     }
 
     // Panggil dari Game Engine saat proyektil menabrak
-    hitRibbon() {
+    hitRibbon(x = 0, y = 0, z = 0) {
+        if (!this.ctx) return;
         this._ensureCtx();
         const now = this.ctx.currentTime;
         
+        let pX = x, pY = y, pZ = z;
+        const loop = this.loops.get(1);
+        if (loop && loop.panner) {
+            // Jika ada panner lama, kita bisa pakai posisinya, tapi koordinat baru lebih akurat
+        }
+
         this._killRibbonLoop(now, 0);
+
+        const panner = this._createPanner();
+        panner.positionX.value = pX;
+        panner.positionY.value = pY;
+        panner.positionZ.value = pZ;
+        panner.connect(this.masterVolume);
 
         // --- Realistic Water Splash ---
 
@@ -229,7 +279,7 @@ export class SpellAudio {
         massGain.gain.setValueAtTime(0.8, now);
         massGain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
 
-        massNoise.connect(massFilter).connect(massGain).connect(this.masterVolume);
+        massNoise.connect(massFilter).connect(massGain).connect(panner);
         massNoise.start(now);
 
         // 2. High-frequency Droplets (Percikan buih & tetesan menyebar)
@@ -248,7 +298,7 @@ export class SpellAudio {
         // Decay tajam agar percikan terasa "crisp"
         dropletGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
 
-        droplets.connect(dropletFilter).connect(dropletGain).connect(this.masterVolume);
+        droplets.connect(dropletFilter).connect(dropletGain).connect(panner);
         droplets.start(now);
 
         // 3. Liquid "Plop" (Bunyi letupan tegangan permukaan cairan)
@@ -262,13 +312,14 @@ export class SpellAudio {
         plopGain.gain.setValueAtTime(0.5, now);
         plopGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
 
-        plopOsc.connect(plopGain).connect(this.masterVolume);
+        plopOsc.connect(plopGain).connect(panner);
         plopOsc.start(now);
         plopOsc.stop(now + 0.15);
     }
 
     // Panggil dari Game Engine saat proyektil menghilang (batas jarak)
-    dissipateRibbon() {
+    dissipateRibbon(x = 0, y = 0, z = 0) {
+        if (!this.ctx) return;
         this._ensureCtx();
         const now = this.ctx.currentTime;
         
@@ -283,6 +334,29 @@ export class SpellAudio {
             loop.lfos.forEach(lfo => lfo.stop(now + 0.4));
             this.loops.delete(1);
         }
+
+        // --- NEW SFX: EVAPORATE / FIZZLE (Air menguap/menyusut hilang) ---
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
+        const hiss = this.ctx.createBufferSource();
+        hiss.buffer = this._createNoiseBuffer(0.6);
+        
+        const hissFilter = this.ctx.createBiquadFilter();
+        hissFilter.type = "highpass";
+        hissFilter.frequency.setValueAtTime(2000, now);
+        hissFilter.frequency.linearRampToValueAtTime(6000, now + 0.5); // Nada naik seiring menguap
+
+        const hissGain = this.ctx.createGain();
+        hissGain.gain.setValueAtTime(0, now);
+        hissGain.gain.linearRampToValueAtTime(0.4, now + 0.1);
+        hissGain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+
+        hiss.connect(hissFilter).connect(hissGain).connect(panner);
+        hiss.start(now);
     }
 
     _killRibbonLoop(now, delay = 0) {
@@ -297,8 +371,39 @@ export class SpellAudio {
         }
     }
 
+    playWhoosh(x, y, z) {
+        if (!this.ctx) return;
+        this._ensureCtx();
+        const now = this.ctx.currentTime;
+        
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this._createNoiseBuffer(0.6);
+        
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = 1.5;
+        // Doppler sweep: starts high, swoops low
+        filter.frequency.setValueAtTime(2500, now);
+        filter.frequency.exponentialRampToValueAtTime(300, now + 0.4);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.8, now + 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+
+        noise.connect(filter).connect(gain).connect(panner);
+        noise.start(now);
+        noise.stop(now + 0.6);
+    }
+
     // ------------------------------------------------------------- SWEEP
-    _startSweep(now) {
+    _startSweep(now, x, y, z) {
         const noise = this.ctx.createBufferSource();
         noise.buffer = this._createNoiseBuffer(1.0);
         
@@ -313,11 +418,19 @@ export class SpellAudio {
         gain.gain.linearRampToValueAtTime(0.7 + Math.random() * 0.2, now + 0.1);
         gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8 + Math.random() * 0.2);
 
-        noise.connect(filter).connect(gain).connect(this.masterVolume);
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
+        noise.connect(filter).connect(gain).connect(panner);
         noise.start(now);
+        
+        this.loops.set(0, { panner });
     }
 
-    _stopSweep(now) {
+    _stopSweep(now, x, y, z) {
         const osc = this.ctx.createOscillator();
         osc.type = "sine";
         osc.frequency.setValueAtTime(70 + Math.random() * 20, now);
@@ -328,19 +441,35 @@ export class SpellAudio {
         gain.gain.setValueAtTime(0.6 + Math.random() * 0.2, now);
         gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
 
-        osc.connect(gain).connect(this.masterVolume);
+        let panner;
+        const loop = this.loops.get(0);
+        if (loop && loop.panner) panner = loop.panner;
+        
+        if (panner) {
+            osc.connect(gain).connect(panner);
+        } else {
+            osc.connect(gain).connect(this.masterVolume);
+        }
+        
         osc.start(now);
         osc.stop(now + duration);
+        this.loops.delete(0);
     }
 
     // ------------------------------------------------------------- BLOOM
-    _startBloom(now) {
+    _startBloom(now, x, y, z) {
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
         const convolver = this.ctx.createConvolver();
         convolver.buffer = this.reverbBuffer;
-        convolver.connect(this.masterVolume);
+        convolver.connect(panner);
 
         const dryGain = this.ctx.createGain();
-        dryGain.connect(this.masterVolume);
+        dryGain.connect(panner);
 
         const thudOsc = this.ctx.createOscillator();
         thudOsc.type = "sine";
@@ -375,17 +504,23 @@ export class SpellAudio {
         shimmerGain.connect(dryGain);
         noise.start(now);
 
-        this.loops.set(2, { convolver, thudOsc, noise });
+        this.loops.set(2, { convolver, thudOsc, noise, panner });
     }
 
-    _stopBloom(now) {
+    _stopBloom(now, x, y, z) {
         if (this.loops.has(2)) {
             this.loops.delete(2);
         }
     }
 
     // ------------------------------------------------------------- CRYSTALLIZE
-    _startCrystallize(now) {
+    _startCrystallize(now, x, y, z) {
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
         // --- GLASS CRACK & SHATTER ---
         
         // 1. Initial Crack (Suara retakan/benturan es utama)
@@ -402,7 +537,7 @@ export class SpellAudio {
         crackGain.gain.linearRampToValueAtTime(1.0, now + 0.01); // Attack sangat cepat
         crackGain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
 
-        crack.connect(crackFilter).connect(crackGain).connect(this.masterVolume);
+        crack.connect(crackFilter).connect(crackGain).connect(panner);
         crack.start(now);
         crack.stop(now + 0.2);
 
@@ -419,7 +554,7 @@ export class SpellAudio {
         smashGain.gain.linearRampToValueAtTime(0.8, now + 0.02);
         smashGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
 
-        smash.connect(smashFilter).connect(smashGain).connect(this.masterVolume);
+        smash.connect(smashFilter).connect(smashGain).connect(panner);
         smash.start(now);
         smash.stop(now + 0.4);
 
@@ -442,7 +577,7 @@ export class SpellAudio {
             shardGain.gain.linearRampToValueAtTime(0.06 + Math.random() * 0.04, startT + 0.005); // Ping tajam
             shardGain.gain.exponentialRampToValueAtTime(0.001, startT + 0.1 + Math.random() * 0.15);
 
-            shardOsc.connect(shardGain).connect(this.masterVolume);
+            shardOsc.connect(shardGain).connect(panner);
             shardOsc.start(startT);
             shardOsc.stop(startT + 0.3);
         }
@@ -458,12 +593,18 @@ export class SpellAudio {
         thudGain.gain.linearRampToValueAtTime(0.6, now + 0.02);
         thudGain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
 
-        thud.connect(thudGain).connect(this.masterVolume);
+        thud.connect(thudGain).connect(panner);
         thud.start(now);
         thud.stop(now + 0.4);
     }
 
-    _stopCrystallize(now) {
+    _stopCrystallize(now, x, y, z) {
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
         // Saat spell selesai/menghilang, beri efek sisa serpihan kristal yang lembut (melt/fade)
         for (let i = 0; i < 5; i++) {
             const tinkle = this.ctx.createOscillator();
@@ -476,14 +617,14 @@ export class SpellAudio {
             gain.gain.linearRampToValueAtTime(0.02, start + 0.02); // Sangat pelan
             gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
 
-            tinkle.connect(gain).connect(this.masterVolume);
+            tinkle.connect(gain).connect(panner);
             tinkle.start(start);
             tinkle.stop(start + 0.4);
         }
     }
 
     // ------------------------------------------------------------- VORTEX
-    _startVortex(now) {
+    _startVortex(now, x, y, z) {
         const drone = this.ctx.createOscillator();
         drone.type = "triangle";
         const droneBase = 45 + Math.random() * 10;
