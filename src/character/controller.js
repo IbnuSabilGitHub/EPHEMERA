@@ -251,8 +251,13 @@ export class CharacterController {
         this.speed = Math.hypot(this.velocity.x, this.velocity.z);
         this.speed01 = Scalar.Clamp(this.speed / SURF_MAX, 0, 1);
 
-        this.acceleration.x = (this.velocity.x - this.prevVelocity.x) / h;
-        this.acceleration.z = (this.velocity.z - this.prevVelocity.z) / h;
+        if (h > 0) {
+            this.acceleration.x = (this.velocity.x - this.prevVelocity.x) / h;
+            this.acceleration.z = (this.velocity.z - this.prevVelocity.z) / h;
+        } else {
+            this.acceleration.x = 0;
+            this.acceleration.z = 0;
+        }
 
         // Lateral acceleration → lean. Project accel onto the character's right.
         const rx = Math.cos(this.facing);
