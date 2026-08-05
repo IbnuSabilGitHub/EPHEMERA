@@ -39,6 +39,7 @@ import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initWind, updateWind } from "./audio/wind.js";
 import { initFootstep, playFootstep } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
+import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 
@@ -191,6 +192,7 @@ async function boot() {
     initWind(audioCtx);
     initFootstep(audioCtx);
     const spellAudio = new SpellAudio(audioCtx);
+    const surfAudio = new SurfAudio(audioCtx);
     const prevSpellActive = [false, false, false, false, false];
     let prevRibbonHeld = false;
     let prevRibbonSplashed = false;
@@ -269,8 +271,10 @@ async function boot() {
         // Milestone polling — after character.update(), before rig/spells.
         tickMilestones(dt, { character, spells, terrain, time });
         
-        // Update wind ambience
+        // Update wind ambience and surf audio
         updateWind(character.speed01, character.surfActive && character.surf > 0.5);
+        const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
+        surfAudio.updateSurf(character.speed01, isSurfingGround);
 
         // Update 3D Audio Listener to match the camera
         const listener = audioCtx.listener;
