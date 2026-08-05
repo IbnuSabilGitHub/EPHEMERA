@@ -360,7 +360,7 @@ export class CharacterController {
 
         // Slope: heading downhill adds speed, uphill scrubs it.
         this.terrain.normalAt(this.position.x, this.position.z, _n);
-        const slopeAssist = -(_n.x * fx + _n.z * fz) * 26;
+        const slopeAssist = (_n.x * fx + _n.z * fz) * 26;
 
         // Thrust is now intentional. If you don't hold W, you coast on momentum.
         let thrust = slopeAssist;
