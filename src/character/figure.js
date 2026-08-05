@@ -264,8 +264,10 @@ export class Figure {
         // Vertical bob: the pelvis drops through each stance and rises over the
         // supporting leg, twice per stride. Suppressed while surfing, where the
         // stance is a static crouch.
+        // Add more 'squash and stretch' feeling to the gait
+        const bobAmp = 0.035 + 0.05 * run;
         const bobWant =
-            (1 - surf) * (-0.028 * run * (0.5 - 0.5 * Math.cos(4 * Math.PI * ch.gaitPhase)));
+            (1 - surf) * (-bobAmp * (0.5 - 0.5 * Math.cos(4 * Math.PI * ch.gaitPhase)));
         this.bob = damp(this.bob, bobWant, 18, h);
 
         // Crouch: a little at running speed, a lot on the board.

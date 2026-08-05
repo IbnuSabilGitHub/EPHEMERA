@@ -333,10 +333,14 @@ async function boot() {
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
         figure.update(dt);
-        
         if (figure.stepsThisFrame > 0) {
             for (let i = 0; i < figure.stepsThisFrame; i++) {
                 playFootstep(character.speed, character.position.x, character.position.y, character.position.z);
+                
+                // Snow kicks: kick up a small powder spray on running strides
+                if (character.speed > 3.0 && character.surf <= 0.1) {
+                    spray.emitLandingDust(character.position, 0.15);
+                }
             }
         }
 
