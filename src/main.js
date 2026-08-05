@@ -41,6 +41,7 @@ import { initFootstep, playFootstep } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
 import { initMusic, updateMusic } from "./audio/music.js";
+import { initWeather, updateWeather, getWeatherIntensity, forceWeather } from "./core/weatherSystem.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 
@@ -243,6 +244,7 @@ async function boot() {
     // Only now: the spell meshes had to be standing *through* those frames for
     // their render pipelines to exist. See `WaterBody.warmUp`.
     spells.finishWarmUp();
+    initWeather(terrain, spray);
 
     // ------------------------------------------------------------- run loop
     let prev = performance.now();
@@ -276,8 +278,15 @@ async function boot() {
         // Milestone polling — after character.update(), before rig/spells.
         tickMilestones(dt, { character, spells, terrain, time });
         
+        // Update weather system (dynamic snowfall + overcast).
+        if (input.weatherPressed) {
+            forceWeather(getWeatherIntensity() < 0.5);
+        }
+        updateWeather(dt, character);
+        const weatherIntensity = getWeatherIntensity();
+
         // Update wind ambience and surf audio
-        updateWind(character.speed01, character.surfActive && character.surf > 0.5);
+        updateWind(character.speed01, character.surfActive && character.surf > 0.5, weatherIntensity);
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
         surfAudio.updateSurf(character.speed01, isSurfingGround);
 

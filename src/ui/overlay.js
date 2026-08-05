@@ -203,6 +203,7 @@ export class Overlay {
             <div class="control-row"><span class="control-key">1 – 5</span><span class="control-desc">Spell</span></div>
             <div class="control-row"><span class="control-key">Space</span><span class="control-desc">Lompat</span></div>
             <div class="control-row"><span class="control-key">RMB</span><span class="control-desc">Snow Surf</span></div>
+            <div class="control-row"><span class="control-key">P</span><span class="control-desc">Toggle Cuaca Badai</span></div>
             <div class="control-row"><span class="control-key">H</span><span class="control-desc">Toggle HUD</span></div>
             <div class="control-row"><span class="control-key">F1 / \`</span><span class="control-desc">Overlay ini</span></div>
         `;

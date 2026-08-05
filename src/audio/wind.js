@@ -64,8 +64,9 @@ export function initWind(audioCtx) {
  * Called per frame to modulate wind parameters based on gameplay.
  * @param {number} speed01 
  * @param {boolean} isSurfing 
+ * @param {number} weatherIntensity 0 (clear) to 1 (storm)
  */
-export function updateWind(speed01, isSurfing) {
+export function updateWind(speed01, isSurfing, weatherIntensity = 0) {
     if (!_audioCtx || !_masterGain) return;
 
     const now = _audioCtx.currentTime;
@@ -80,15 +81,16 @@ export function updateWind(speed01, isSurfing) {
     const gustBase = Math.max(0, gustPhase - 1.2); // Only non-zero during peaks
     const gustMult = (1.0 - speed01); // Only active when stationary or slow
 
-    // Modulate parameters based on speed and state
-    let targetGain = (0.02 + gustBase * 0.04 * gustMult) + speed01 * 0.2; 
-    let targetFreq = (400 + gustBase * 400 * gustMult) + speed01 * 600;
-    let bandpassFreq = 400 + howlOffset + (gustBase * 250 * gustMult); 
+    // Modulate parameters based on speed, state, and weather
+    // Massive increase in howling and volume during a storm
+    let targetGain = (0.02 + gustBase * 0.04 * gustMult) + speed01 * 0.2 + weatherIntensity * 0.45; 
+    let targetFreq = (400 + gustBase * 400 * gustMult) + speed01 * 600 + weatherIntensity * 1200;
+    let bandpassFreq = 400 + howlOffset + (gustBase * 250 * gustMult) + weatherIntensity * 800; 
 
     if (isSurfing) {
-        targetGain = 0.1 + speed01 * 0.4;
-        targetFreq = 800 + speed01 * 1200;
-        bandpassFreq = 600 + howlOffset * 1.5;
+        targetGain = 0.1 + speed01 * 0.4 + weatherIntensity * 0.45;
+        targetFreq = 800 + speed01 * 1200 + weatherIntensity * 1200;
+        bandpassFreq = 600 + howlOffset * 1.5 + weatherIntensity * 800;
     }
     
     targetGain *= _volumeWind;
