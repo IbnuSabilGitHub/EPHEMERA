@@ -497,11 +497,23 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // a glint is a specular highlight from a crystal facet that the shading
     // normal does not represent.
     if (uniforms.glintIntensity > 0.001 && rockExposed < 0.5) {
-        let g = snowGlints(
-            world.xz, N, V, L, footprint,
-            uniforms.glintIntensity, uniforms.glintGrazing
-        );
-        color += sunRadiance * g * shadow * (1.0 - iceAmount * 0.6) * 0.55;
+        // T17: Prismatic Sparkle Field
+        // 3 offset sampling for chromatic aberration on ice crystals
+        let glintUV = world.xz;
+        let glintUV_r = glintUV + vec2f(0.002, 0.0);
+        let glintUV_b = glintUV - vec2f(0.002, 0.0);
+        
+        let glintR = snowGlints(glintUV_r, N, V, L, footprint, uniforms.glintIntensity, uniforms.glintGrazing);
+        let glintG = snowGlints(glintUV,   N, V, L, footprint, uniforms.glintIntensity, uniforms.glintGrazing);
+        let glintB = snowGlints(glintUV_b, N, V, L, footprint, uniforms.glintIntensity, uniforms.glintGrazing);
+
+        let prismaticGlint = vec3f(glintR, glintG, glintB);
+        // Gate: hanya aktif saat sunElevation rendah (sunDir.y kecil)
+        let prismaticFactor = smoothstep(0.3, 0.1, uniforms.sunDir.y);
+        
+        let finalGlint = mix(vec3f(glintG), prismaticGlint, prismaticFactor);
+        
+        color += sunRadiance * finalGlint * shadow * (1.0 - iceAmount * 0.6) * 0.55;
     }
 
     // ---- occlusion, applied last and to everything -------------------------
