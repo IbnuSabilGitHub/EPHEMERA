@@ -572,14 +572,16 @@ export class SurfWake {
             }
         }
 
+        // -----------------------------------------------------------------
         // A separate, slower stream of fine powder hanging low over the trench.
-        // The lip spray is all ballistic and gone in a second; this is the part
-        // that leaves the trail looking like it is still smoking.
-        const driftPerMetre = 7 * S.wakeSpray;
+        // Modified for game-feel: Instead of many tiny dots, we emit fewer but 
+        // much larger "mist" clouds. This looks more voluminous and satisfying 
+        // while reducing the number of particles the CPU has to simulate.
+        const driftPerMetre = 1.2 * S.wakeSpray; // Reduced rate for larger particles
         let drift = (this._driftOwed * driftPerMetre) | 0;
         if (drift > 0) {
             this._driftOwed -= drift / driftPerMetre;
-            if (drift > 14) drift = 14;
+            if (drift > 4) drift = 4; // Cap max emission per frame
             const dspan = Math.min(n - 3, 22);
             for (let k = 0; k < drift; k++) {
                 const jf = 2 + Math.random() * dspan;
@@ -593,17 +595,18 @@ export class SurfWake {
                 const lat = (Math.random() - 0.5) * 1.6;
                 sp.emit(
                     this._x[i] + (this._x[i2] - this._x[i]) * t + rx * lat,
-                    this._y[i] + (this._y[i2] - this._y[i]) * t + 0.08 + Math.random() * 0.35,
+                    this._y[i] + (this._y[i2] - this._y[i]) * t + 0.15 + Math.random() * 0.45,
                     this._z[i] + (this._z[i2] - this._z[i]) * t + rz * lat,
-                    (Math.random() - 0.5) * 1.1,
-                    0.25 + Math.random() * 0.9,
-                    (Math.random() - 0.5) * 1.1,
-                    0.026 + Math.random() * 0.036,
-                    1.5 + Math.random() * 1.6,
+                    (Math.random() - 0.5) * 0.5,
+                    0.1 + Math.random() * 0.4,
+                    (Math.random() - 0.5) * 0.5,
+                    // SIZE: Massive size for mist (0.6 to 1.4 meters)
+                    0.6 + Math.random() * 0.8,
+                    // LIFE: Hangs in the air
+                    2.0 + Math.random() * 1.5,
                     0,
-                    // High drag: this stream is meant to hang over the trench
-                    // and drift, not to fly.
-                    4.5
+                    // High drag: this stream is meant to hang over the trench and drift
+                    3.0
                 );
             }
         }
