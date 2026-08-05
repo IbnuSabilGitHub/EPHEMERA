@@ -298,7 +298,7 @@ async function boot() {
         // Update ambient and surf audio
         updateAmbient(weatherIntensity, character.speed01, character.surfActive && character.surf > 0.5, dt);
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
-        surfAudio.updateSurf(character.speed01, isSurfingGround);
+        surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround);
 
         // Update 3D Audio Listener to match the camera
         const listener = audioCtx.listener;

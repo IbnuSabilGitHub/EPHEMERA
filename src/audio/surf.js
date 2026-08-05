@@ -37,6 +37,16 @@ export class SurfAudio {
         this.hissGain = this.ctx.createGain();
         this.hissGain.gain.value = 0; // Controlled by speed
 
+        // --- LAYER 3: Ice Scrape (Sharp carving) ---
+        // Highpass filter for the sharp, icy scraping sound
+        this.scrapeFilter = this.ctx.createBiquadFilter();
+        this.scrapeFilter.type = "highpass";
+        this.scrapeFilter.frequency.value = 3500;
+        this.scrapeFilter.Q.value = 1.2;
+
+        this.scrapeGain = this.ctx.createGain();
+        this.scrapeGain.gain.value = 0; // Controlled by carve load
+
         // --- LFO: Subtle Texture / Micro-bumps (Board chatter) ---
         // Instead of harsh tremolo, we use a very soft amplitude modulation 
         // to make the rumble feel like it's sliding over uneven snow.
@@ -54,9 +64,10 @@ export class SurfAudio {
         this.chatterLfoGain.connect(this.chatterNode.gain);
 
         // --- Routing ---
-        // Noise feeds into both Rumble and Hiss filters
+        // Noise feeds into filters
         this.noise.connect(this.rumbleFilter);
         this.noise.connect(this.hissFilter);
+        this.noise.connect(this.scrapeFilter);
 
         // Rumble goes through chatter (uneven ground) -> master
         this.rumbleFilter.connect(this.chatterNode);
@@ -66,6 +77,10 @@ export class SurfAudio {
         // Hiss is mostly smooth spray, goes straight to master
         this.hissFilter.connect(this.hissGain);
         this.hissGain.connect(this.masterVolume);
+
+        // Scrape goes straight to master
+        this.scrapeFilter.connect(this.scrapeGain);
+        this.scrapeGain.connect(this.masterVolume);
 
         this._started = false;
         this._wasSurfing = false;
@@ -106,9 +121,10 @@ export class SurfAudio {
     /**
      * Updates the surf audio based on character state.
      * @param {number} speed01 - Character speed normalized (0.0 to 1.0)
+     * @param {number} carve - Character carving amount (-1.0 to 1.0)
      * @param {boolean} isSurfing - Whether the character is currently surfing and grounded
      */
-    updateSurf(speed01, isSurfing) {
+    updateSurf(speed01, carve, isSurfing) {
         if (!this.ctx) return;
         
         if (this.ctx.state === 'running' && !this._started) {
@@ -126,6 +142,9 @@ export class SurfAudio {
             const targetRumble = speed01 * 0.45;
             // Hiss comes in strongly only at higher speeds (powdery spray)
             const targetHiss = Math.pow(speed01, 1.5) * 0.35; 
+            // Scrape comes in when carving hard
+            const carveMagnitude = Math.abs(carve);
+            const targetScrape = carveMagnitude * speed01 * 0.6; // High pitch scrape on sharp turns
 
             if (!this._wasSurfing) {
                 // Smooth fade in
@@ -136,9 +155,14 @@ export class SurfAudio {
                 this.hissGain.gain.cancelScheduledValues(now);
                 this.hissGain.gain.setValueAtTime(this.hissGain.gain.value, now);
                 this.hissGain.gain.linearRampToValueAtTime(targetHiss, now + 0.4);
+                
+                this.scrapeGain.gain.cancelScheduledValues(now);
+                this.scrapeGain.gain.setValueAtTime(this.scrapeGain.gain.value, now);
+                this.scrapeGain.gain.linearRampToValueAtTime(targetScrape, now + 0.4);
             } else {
                 this.rumbleGain.gain.setTargetAtTime(targetRumble, now, 0.1);
                 this.hissGain.gain.setTargetAtTime(targetHiss, now, 0.1);
+                this.scrapeGain.gain.setTargetAtTime(targetScrape, now, 0.1);
             }
             
             // As speed increases, the board presses harder and creates higher frequencies
@@ -157,17 +181,21 @@ export class SurfAudio {
             if (this._wasSurfing) {
                 this.rumbleGain.gain.cancelScheduledValues(now);
                 this.hissGain.gain.cancelScheduledValues(now);
+                this.scrapeGain.gain.cancelScheduledValues(now);
                 
                 this.rumbleGain.gain.setValueAtTime(this.rumbleGain.gain.value, now);
                 this.hissGain.gain.setValueAtTime(this.hissGain.gain.value, now);
+                this.scrapeGain.gain.setValueAtTime(this.scrapeGain.gain.value, now);
                 
                 this.rumbleGain.gain.linearRampToValueAtTime(0, now + 0.2);
                 this.hissGain.gain.linearRampToValueAtTime(0, now + 0.3);
+                this.scrapeGain.gain.linearRampToValueAtTime(0, now + 0.2);
                 
                 this.chatterLfoGain.gain.setTargetAtTime(0, now, 0.2);
             } else {
                 this.rumbleGain.gain.setTargetAtTime(0, now, 0.1);
                 this.hissGain.gain.setTargetAtTime(0, now, 0.1);
+                this.scrapeGain.gain.setTargetAtTime(0, now, 0.1);
             }
         }
 
