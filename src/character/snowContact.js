@@ -39,11 +39,13 @@ export class SnowContact {
      * @param {import("../terrain/deformation.js").DeformationField} field
      * @param {import("./figure.js").Figure} [figure] posed skeleton, if built
      * @param {import("../vfx/particles.js").SprayField} [spray]
+     * @param {import("../vfx/particles.js").SublimationEmitter} [sublimation]
      */
-    constructor(character, field, figure, spray) {
+    constructor(character, field, figure, spray, sublimation) {
         this.character = character;
         this.field = field;
         this.spray = spray || null;
+        this.sublimation = sublimation || null;
         /**
          * The posed figure, when there is one.
          *
@@ -99,11 +101,12 @@ export class SnowContact {
             // landingImpact ranges from ~0.46 (normal jump) to 1.0 (huge fall).
             // squaring it makes the curve steeper so regular jumps aren't massive.
             const impactSq = ch.landingImpact * ch.landingImpact;
+            const depth = 0.15 + 0.60 * impactSq;
             
             f.brush(
                 ch.position.x, ch.position.z,
                 0.20 + 0.35 * impactSq,        // width
-                0.15 + 0.60 * impactSq,        // depth
+                depth,                         // depth
                 0.10 + 0.25 * impactSq,        // rim
                 0.9,
                 0,
@@ -112,6 +115,9 @@ export class SnowContact {
                 1.0
             );
             this._kick(ch.position.x, ch.position.y, ch.position.z, 0.4 + impactSq * 1.5, true);
+            if (this.sublimation) {
+                this.sublimation.addTrack(ch.position.x, ch.position.y, ch.position.z, depth);
+            }
         }
 
         if (!ch.grounded) return;
@@ -277,11 +283,12 @@ export class SnowContact {
         const lean = ch.carve;
         const gx = ch.position.x + rx * lean * 0.12;
         const gz = ch.position.z + rz * lean * 0.12;
+        const depth = 1.20 * k; // deep — a run should be visible from across the field
 
         f.brush(
             gx, gz,
             SURF_WIDTH * (1 + 0.35 * fast),
-            1.20 * k,   // deep — a run should be visible from across the field
+            depth,      
             0.30 * k,
             4.0 * k,    // the board packs the trench floor hard
             0,
@@ -289,6 +296,10 @@ export class SnowContact {
             SURF_ELONG,
             0.55        // the board's edge is cleaner than a boot's
         );
+
+        if (this.sublimation) {
+            this.sublimation.addTrack(gx, ch.position.y, gz, depth);
+        }
 
         // --- thrown mass -----------------------------------------------------
         // The outside of the turn takes most of it, and the outside of a *right*

@@ -23,7 +23,7 @@ import { CameraRig } from "./core/camera.js";
 import { CharacterController } from "./character/controller.js";
 import { Character } from "./character/character.js";
 import { SnowContact } from "./character/snowContact.js";
-import { SprayField } from "./vfx/particles.js";
+import { SprayField, SublimationEmitter } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { SpellSystem } from "./spells/spellSystem.js";
 import { Overlay } from "./ui/overlay.js";
@@ -148,8 +148,10 @@ async function boot() {
     // Airborne snow: footfall kick now, the surf plume and spell spray later.
     const spray = new SprayField(scene, terrain, sky, shadows);
 
+    const sublimation = new SublimationEmitter(spray, sky);
+
     // Feet and the surf groove write into the terrain state buffer through here.
-    const contact = new SnowContact(character, terrain.deform, figure.figure, spray);
+    const contact = new SnowContact(character, terrain.deform, figure.figure, spray, sublimation);
 
     // The breaking wave, its bow crest and the plume it sheds.
     const wake = new SurfWake(scene, sky, shadows, character, spray, terrain);
@@ -444,6 +446,7 @@ async function boot() {
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
+        sublimation.update(dt, character.position);
         spray.update(dt, rig.camera.position);
         const tVfx = performance.now();
 

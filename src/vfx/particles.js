@@ -31,6 +31,7 @@ import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
+import { getWeatherIntensity } from "../core/weatherSystem.js";
 
 /**
  * Pool size. A hard cap, not a target — an emission is simply dropped when it is
@@ -363,3 +364,117 @@ function buildQuadMesh(scene) {
 }
 
 export { CAPACITY as SPRAY_CAPACITY };
+
+/**
+ * Emits slow-moving mist from deep, fresh snow tracks under correct weather conditions.
+ */
+export class SublimationEmitter {
+    /**
+     * @param {SprayField} spray
+     * @param {import("../render/sky.js").Sky} sky
+     */
+    constructor(spray, sky) {
+        this.spray = spray;
+        this.sky = sky;
+        
+        this.maxTracks = 100;
+        this.tracks = new Float32Array(this.maxTracks * 4); // x, y, z, age
+        this.trackIndex = 0;
+        
+        this.activeMistCount = 0;
+        this.timeSinceLastEmit = 0;
+    }
+
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} depth 
+     */
+    addTrack(x, y, z, depth) {
+        if (depth > 0.4) {
+            const idx = this.trackIndex * 4;
+            this.tracks[idx] = x;
+            this.tracks[idx + 1] = y;
+            this.tracks[idx + 2] = z;
+            this.tracks[idx + 3] = 0; // age = 0
+            
+            this.trackIndex = (this.trackIndex + 1) % this.maxTracks;
+        }
+    }
+
+    /**
+     * @param {number} dt 
+     * @param {{x: number, y: number, z: number}} characterPos
+     */
+    update(dt, characterPos) {
+        // Age tracks and count active valid tracks
+        let validTrackIndices = [];
+        for (let i = 0; i < this.maxTracks; i++) {
+            const idx = i * 4;
+            if (this.tracks[idx + 3] < 10.0) { // Valid if younger than 10s
+                this.tracks[idx + 3] += dt;
+                validTrackIndices.push(i);
+            }
+        }
+
+        // Mist conditions
+        const sunElevationRad = 20 * Math.PI / 180;
+        if (this.sky.sunElevation > sunElevationRad) return;
+        if (getWeatherIntensity() > 0.2) return;
+        
+        // Decrement our estimate of active particles
+        // Assumes lifetime ~3 seconds average. 
+        this.activeMistCount = Math.max(0, this.activeMistCount - (this.activeMistCount / 3.0) * dt);
+
+        if (validTrackIndices.length === 0) return;
+        
+        this.timeSinceLastEmit += dt;
+        // Limit emission to not exceed 200 particles
+        // 200 particles / 3s lifetime = ~66 particles/sec max rate
+        const maxEmitRate = 60;
+        const targetEmits = Math.floor(this.timeSinceLastEmit * maxEmitRate);
+        
+        if (targetEmits > 0) {
+            this.timeSinceLastEmit -= targetEmits / maxEmitRate;
+            
+            // Sample up to 10 points per frame to spawn mist
+            const sampleCount = Math.min(10, targetEmits);
+            
+            for (let i = 0; i < sampleCount; i++) {
+                if (this.activeMistCount >= 200) break;
+
+                const rIdx = validTrackIndices[Math.floor(Math.random() * validTrackIndices.length)];
+                const baseIdx = rIdx * 4;
+                
+                const tx = this.tracks[baseIdx];
+                const ty = this.tracks[baseIdx + 1];
+                const tz = this.tracks[baseIdx + 2];
+                
+                // Distance to character check (limit to ~15m radius)
+                const dx = tx - characterPos.x;
+                const dz = tz - characterPos.z;
+                if (dx * dx + dz * dz > 225) continue;
+
+                // Random offsets for particle
+                const px = tx + (Math.random() - 0.5) * 0.4;
+                const pz = tz + (Math.random() - 0.5) * 0.4;
+                const py = ty + 0.05 + Math.random() * 0.05;
+
+                // Very slow upwards velocity with slight wind drift
+                const wa = (this.spray.sky ? this.spray.sky.windAngle : 0); // Wind is handled by SprayField update
+                const vx = (Math.random() - 0.5) * 0.05; 
+                const vy = 0.1 + Math.random() * 0.2;
+                const vz = (Math.random() - 0.5) * 0.05;
+
+                const size = 0.02 + Math.random() * 0.03;
+                const life = 2.0 + Math.random() * 2.0;
+                const kind = 0; // Powder, translucent
+                const drag = 1.0; 
+
+                this.spray.emit(px, py, pz, vx, vy, vz, size, life, kind, drag);
+                this.activeMistCount++;
+            }
+        }
+    }
+}
