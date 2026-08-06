@@ -31,7 +31,6 @@ import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
-import { getWeatherIntensity } from "../core/weatherSystem.js";
 
 /**
  * Pool size. A hard cap, not a target — an emission is simply dropped when it is
@@ -421,7 +420,6 @@ export class SublimationEmitter {
         // Mist conditions
         const sunElevationRad = 20 * Math.PI / 180;
         if (this.sky.sunElevation > sunElevationRad) return;
-        if (getWeatherIntensity() > 0.2) return;
         
         // Decrement our estimate of active particles
         // Assumes lifetime ~3 seconds average. 

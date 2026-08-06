@@ -25,7 +25,6 @@ import { S } from "../core/settings.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { bakeOnce, whenReady, bindMatrixArray } from "../core/gpuUtil.js";
-import { getWeatherIntensity } from "../core/weatherSystem.js";
 
 const DETAIL_RES = 1024;
 
@@ -294,7 +293,7 @@ export class Terrain {
         m.setFloat("u_time", time);
         m.setFloat("u_isNight", this.sky.nightMode ? 1.0 : 0.0);
         m.setVector3("u_moonDir", this.sky.moonDir);
-        m.setFloat("u_windIntensity", getWeatherIntensity());
+        m.setFloat("u_windIntensity", 0.0);
         m.setFloat("macroAmp", S.macroHeightScale);
         m.setFloat("sastrugiAmp", S.sastrugiStrength);
 

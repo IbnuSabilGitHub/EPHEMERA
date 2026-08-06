@@ -42,14 +42,12 @@
  *
  *  update(windLevel, playerSpeed, isSurfing, dt) dipanggil tiap frame.
  *
- *  windLevel   0..1  — intensitas angin global (bisa datang dari weather event)
  *  playerSpeed 0..1  — kecepatan pemain (menambah "rush" di layer C)
  *  isSurfing   bool  — saat surf, tambah low whoosh dan boost sibilance
  *
  * ─── PARAMETER YANG BISA DIUBAH (F1 overlay) ─────────────────────────────────
  *  setWindVolume(0..1)    — volume master angin
- *  setWindLevel(0..1)     — override intensitas angin manual (dari weather system)
- *  triggerGust()          — paksa gust sekarang (dari weather event)
+ *  triggerGust()          — paksa gust sekarang
  *
  */
 
@@ -311,14 +309,15 @@ export function initAmbient(audioCtx) {
 /**
  * Called every frame from main.js.
  *
- * @param {number} windLevel    0..1  — current wind intensity
  * @param {number} playerSpeed  0..1  — normalized player speed
  * @param {boolean} isSurfing   — is the player currently surfing?
  * @param {number} dt           — delta time in seconds
  */
-export function updateAmbient(windLevel, playerSpeed, isSurfing, dt) {
+export function updateAmbient(playerSpeed, isSurfing, dt) {
     if (!_ctx || _ctx.state !== 'running') return;
     const now = _ctx.currentTime;
+    
+    const windLevel = 0.25; // default wind intensity without weather system
 
     // ── Smooth inputs (avoid zipper noise on rapid changes) ─────────────
     // Wind: slow smooth (1.5s to reach target) — weather changes gradually
@@ -412,7 +411,7 @@ export function updateAmbient(windLevel, playerSpeed, isSurfing, dt) {
 }
 
 /**
- * Trigger a wind gust immediately. Can be called by weather event system.
+ * Trigger a wind gust immediately.
  * @param {number} intensity  0..1
  */
 export function triggerGust(intensity = 0.6) {
