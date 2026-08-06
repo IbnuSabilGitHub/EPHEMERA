@@ -74,10 +74,14 @@ export function initInput(canvas, hooks) {
             input.surf = true;
             input.snowSurfPressed = true;
         }
+        if (e.button === 0) {
+            input.spellHeld2 = true;
+        }
     });
 
     document.addEventListener("mouseup", (e) => {
         if (e.button === 2) input.surf = false;
+        if (e.button === 0) input.spellHeld2 = false;
     });
 
     document.addEventListener(
@@ -111,13 +115,11 @@ export function initInput(canvas, hooks) {
         const n = SPELL_KEYS[e.code];
         if (n) {
             input.spellPressed = n;
-            if (n === 2) input.spellHeld2 = true;
         }
     });
 
     window.addEventListener("keyup", (e) => {
         keys[e.code] = false;
-        if (SPELL_KEYS[e.code] === 2) input.spellHeld2 = false;
     });
 
     window.addEventListener("blur", () => {
@@ -129,7 +131,6 @@ export function initInput(canvas, hooks) {
 
 const SPELL_KEYS = {
     Digit1: 1,
-    Digit2: 2,
     Digit3: 3,
     Digit4: 4,
     Digit5: 5,
