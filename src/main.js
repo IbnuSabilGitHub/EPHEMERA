@@ -351,8 +351,16 @@ async function boot() {
         // writes are in the staging array when the simulation pass runs.
         spells.update(dt, rig.camera.position);
 
+        if (spells.ribbon.justSplashed) {
+            hitStopTimer = 0.05; // 50ms freeze frame for satisfying ribbon impact
+            spells.ribbon.justSplashed = false;
+        }
+
         for (let i = 0; i < spells.spells.length; i++) {
-            const isActive = spells.spells[i].active;
+            let isActive = spells.spells[i].active;
+            if (i === 3) {
+                isActive = spells.crystallize.isGrowing();
+            }
             const spell = spells.spells[i];
             
             // Extract position for 3D Panner
@@ -398,6 +406,35 @@ async function boot() {
                 } else if (!spell.held && prevRibbonHeld) {
                     spellAudio.throwRibbon(px, py, pz);
                     prevRibbonHeld = false;
+                }
+
+                if (spell.held && character.surfActive && character.grounded) {
+                    // Emit extra water/snow spray at the character's feet to represent water lubrication
+                    const sp = spells.ctx.spray;
+                    if (sp) {
+                        const px = character.position.x;
+                        const py = character.position.y;
+                        const pz = character.position.z;
+                        const fx = Math.sin(character.facing);
+                        const fz = Math.cos(character.facing);
+                        // Emit behind the player
+                        const total = Math.random() < 0.4 ? 2 : 1;
+                        for (let k = 0; k < total; k++) {
+                            const isDrop = Math.random() < 0.6;
+                            sp.emit(
+                                px - fx * 0.4 + (Math.random() - 0.5) * 0.3,
+                                py + 0.05,
+                                pz - fz * 0.4 + (Math.random() - 0.5) * 0.3,
+                                -fx * character.speed * 0.2 + (Math.random() - 0.5) * 1.5,
+                                1.5 + Math.random() * 2.0,
+                                -fz * character.speed * 0.2 + (Math.random() - 0.5) * 1.5,
+                                isDrop ? 0.020 + Math.random() * 0.034 : 0.055 + Math.random() * 0.095,
+                                0.4 + Math.random() * 0.4,
+                                isDrop ? 1 : 0, // 1 = droplet, 0 = powder/mist
+                                isDrop ? 0.6 : 2.2
+                            );
+                        }
+                    }
                 }
 
                 if (spell._splashed && !prevRibbonSplashed) {

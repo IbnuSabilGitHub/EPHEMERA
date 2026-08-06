@@ -206,6 +206,9 @@ export class CharacterController {
          * @private
          */
         this._landLockout = 0;
+
+        /** Whether the Ribbon spell is currently being held. */
+        this.ribbonHeld = false;
     }
 
     /**
@@ -392,10 +395,15 @@ export class CharacterController {
         // Friction & Aerodynamic Drag System
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            // Snow kinetic friction is slightly higher when not actively pushing (coasting)
-            const baseFriction = (input.moveZ > 0) ? 0.9 : 2.5;
+            // Water lubrication: holding ribbon while surfing reduces drag and friction
+            const lubricated = this.ribbonHeld && this.surfActive;
+            const baseFriction = (input.moveZ > 0)
+                ? (lubricated ? 0.45 : 0.9)
+                : (lubricated ? 1.2 : 2.5);
+            const dragCoeff = lubricated ? SURF_DRAG * 0.70 : SURF_DRAG;
+
             // Quadratic drag -> terminal velocity
-            const drag = SURF_DRAG * s * s * 0.02 + baseFriction;
+            const drag = dragCoeff * s * s * 0.02 + baseFriction;
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;
             this.velocity.z *= k;

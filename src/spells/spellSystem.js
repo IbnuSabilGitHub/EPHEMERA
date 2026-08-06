@@ -173,14 +173,19 @@ export class SpellSystem {
 
         // The casting stance eases in while anything is up and out again after.
         // Nothing about it is a switch.
+        const crystalliseCasting = this.crystallize.active && (this.crystallize.state === 2 || this.crystallize.state === 3);
         const casting =
-            this.ribbon.active || this._time - this._lastCast < 0.55 ? 1 : 0;
+            this.ribbon.active ||
+            (this._time - this._lastCast < 0.55) ||
+            crystalliseCasting
+            ? 1 : 0;
         this.castBlend = expDamp(this.castBlend, casting, casting ? 7.0 : 3.2, dt);
         const ch = this.ctx.controller;
         ch.cast = this.castBlend;
         ch.castAimX = this.aim.x;
         ch.castAimY = this.aim.y;
         ch.castAimZ = this.aim.z;
+        ch.ribbonHeld = this.ribbon.held;
 
         // Everything outside the spell system that answers a spell light, after
         // the last declaration and before anything renders.
@@ -193,6 +198,12 @@ export class SpellSystem {
     }
 
     _dispatch() {
+        // If Crystallise is active and in armed (1) or aiming (2) state, isolate inputs
+        if (this.crystallize.active && (this.crystallize.state === 1 || this.crystallize.state === 2)) {
+            this.crystallize.handleInput();
+            return;
+        }
+
         // Ribbon is a hold, so it is polled rather than edge-triggered.
         // `debugRibbon` lets the console hold it without synthesising a key
         // event — the poll would otherwise release it on the very next frame.
@@ -223,7 +234,9 @@ export class SpellSystem {
             return;
         }
 
-        this._lastCast = this._time;
+        if (key !== 4) {
+            this._lastCast = this._time;
+        }
 
         if (key === 1) {
             // Flat aim: the crescent runs along the ground, so a camera pointed
@@ -235,26 +248,18 @@ export class SpellSystem {
         }
 
         if (key === 3 || key === 4) {
-            // Both are placed where the player is looking. The ray starts at the
-            // eye, so what the spell hits is exactly what is under the centre of
-            // the screen — which is the only targeting rule that needs no
-            // explanation and no reticle.
-            //
-            // Capped at 22 m of ray, not the 40 the terrain could answer for.
-            // Looking out across a dune field the first surface the ray meets is
-            // often forty metres away on the next ridge, and a Bloom that goes
-            // off over there is an effect the player has to squint at. Beyond the
-            // cap the spell lands at the cap distance instead, which is always
-            // in front of them and always at a size worth looking at.
-            const eye = rig.camera.position;
-            aimPoint(
-                _aim, ctx.terrain,
-                eye.x, eye.y, eye.z,
-                this.aim.x, this.aim.y, this.aim.z,
-                22, 13
-            );
-            if (key === 3) this.bloom.trigger(_aim[0], _aim[1], _aim[2]);
-            else this.crystallize.trigger(_aim[0], _aim[1], _aim[2]);
+            if (key === 3) {
+                const eye = rig.camera.position;
+                aimPoint(
+                    _aim, ctx.terrain,
+                    eye.x, eye.y, eye.z,
+                    this.aim.x, this.aim.y, this.aim.z,
+                    22, 13
+                );
+                this.bloom.trigger(_aim[0], _aim[1], _aim[2]);
+            } else {
+                this.crystallize.trigger();
+            }
             return;
         }
 

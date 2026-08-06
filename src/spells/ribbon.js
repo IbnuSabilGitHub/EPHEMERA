@@ -20,7 +20,7 @@
  */
 
 import { PROFILE_TUBE, STRAND_COLS } from "./waterBody.js";
-import { clamp01, clampRange, smooth01, expDamp, transport } from "./bending.js";
+import { clamp01, clampRange, smooth01, expDamp, transport, groundRay } from "./bending.js";
 
 /** Live spine samples. Capped by the strand table's width. */
 const SAMPLES = 46;
@@ -37,7 +37,7 @@ const TAIL_LIFE = 1.25;
  * seen end-on is nine metres of nothing. Twenty-one metres a second is still
  * plainly fast and stays broadside long enough to be watched.
  */
-const THROW_SPEED = 21;
+const THROW_SPEED = 32; // Increased from 21 for faster, snappier attack
 /**
  * How fast the head turns onto the aim after release, 1/s.
  *
@@ -47,7 +47,7 @@ const THROW_SPEED = 21;
  * of a second to come round, so it leaves on a curve and the tail carries the
  * swing it was in on its way out.
  */
-const THROW_STEER = 5.5;
+const THROW_STEER = 9.0; // Increased from 5.5 for quicker alignment
 /** Tube radius at the fat part of the body, metres. */
 const RADIUS = 0.205;
 
@@ -117,6 +117,7 @@ export class Ribbon {
         this._splashed = false;
         this._throwT = 0;
         this._tx = 0; this._ty = 0; this._tz = 1;
+        this.justSplashed = false;
     }
 
     /** Called on the frame the key goes down. */
@@ -154,10 +155,13 @@ export class Ribbon {
         // Slightly above the aim: a thrown body has to arc, and starting it dead
         // flat means it only ever falls.
         this._tx = f.x;
-        this._ty = f.y + 0.18;
+        this._ty = f.y + 0.08; // Reduced arc height from 0.18 for flatter and more direct projectile trajectory
         this._tz = f.z;
         const l = Math.hypot(this._tx, this._ty, this._tz) || 1;
         this._tx /= l; this._ty /= l; this._tz /= l;
+
+        // Camera kick on throw/release
+        this.ctx.rig.addTrauma(0.06);
 
         this._burst();
     }
@@ -255,29 +259,34 @@ export class Ribbon {
         // the camera is looking through, so it always reads as a figure-eight
         // rather than as a shape seen edge-on.
         //
-        // The pattern sits high enough that the bottom lobe only *occasionally*
-        // reaches the snow rather than dragging through it every cycle. Scoring
-        // on every pass turns a trace into a ploughed furrow, and a ribbon
-        // permanently in contact with the surface stops reading as something
-        // held in the air.
-        //
-        // Two extra harmonics, both incommensurate with the fundamental and with
-        // each other. A pure 2:1 Lissajous closes on itself every cycle, so the
-        // tip retraces the identical path forever and the ribbon lies on top of
-        // its own previous pass, which reads as a flat repeating sign. The
-        // harmonics make the pattern precess: recognisably a figure-eight, never
-        // twice the same one.
-        const a = Math.sin(this._phase) * 1.70
-                + Math.sin(this._phase * 0.41 + 1.7) * 0.44;
-        const b = Math.sin(this._phase * 2 + 0.4) * 0.92
-                + Math.sin(this._phase * 0.73 + 0.2) * 0.26;
+        // Reduced Lissajous amplitude to stay closer to crosshair/aim direction
+        // so that aiming is easier, while still maintaining some organic motion.
+        const a = (Math.sin(this._phase) * 1.70
+                + Math.sin(this._phase * 0.41 + 1.7) * 0.44) * 0.20;
+        const b = (Math.sin(this._phase * 2 + 0.4) * 0.92
+                + Math.sin(this._phase * 0.73 + 0.2) * 0.26) * 0.20;
 
         const f = rig.forward;
         const r = rig.right;
         const u = rig.up;
 
+        // Dynamic reach based on camera raycast onto terrain.
+        // This makes aiming at specific spots on the ground/snow extremely natural and intuitive.
+        const eye = rig.camera.position;
+        const hitDist = groundRay(ctx.terrain, eye.x, eye.y, eye.z, f.x, f.y, f.z, 22);
+        let reach = 2.5;
+        if (hitDist > 0) {
+            const hitX = eye.x + f.x * hitDist;
+            const hitY = eye.y + f.y * hitDist;
+            const hitZ = eye.z + f.z * hitDist;
+            const dx = hitX - hx;
+            const dy = hitY - hy;
+            const dz = hitZ - hz;
+            const handToHit = Math.hypot(dx, dy, dz);
+            reach = clampRange(handToHit, 1.8, 7.5);
+        }
+
         // Reach out along the aim, then swing.
-        const reach = 2.5;
         const tx = hx + f.x * reach + r.x * a + u.x * b;
         const ty = hy + f.y * reach + r.y * a + u.y * b + 0.34;
         const tz = hz + f.z * reach + r.z * a + u.z * b;
@@ -287,8 +296,9 @@ export class Ribbon {
         // and then turning hard at the ends, which squares off the loops.
         // Momentum should round the path, not corner it: track the smooth
         // Lissajous closely and let the spine's own length carry the lag.
-        const k = 210;         // spring
-        const c = 2 * Math.sqrt(k) * 0.92;
+        // k and c increased to make it follow the cursor more responsively.
+        const k = 340;         // spring
+        const c = 2 * Math.sqrt(k) * 0.90;
         this._vx += (k * (tx - this.tipX) - c * this._vx) * h;
         this._vy += (k * (ty - this.tipY) - c * this._vy) * h;
         this._vz += (k * (tz - this.tipZ) - c * this._vz) * h;
@@ -454,7 +464,7 @@ export class Ribbon {
 
         const spray = ctx.spray;
         if (spray) {
-            const total = ((280 + 190 * (1 - steep)) * ctx.sprayScale) | 0;
+            const total = ((350 + 250 * (1 - steep)) * ctx.sprayScale) | 0; // Increased particle density
             for (let k = 0; k < total; k++) {
                 const a = Math.random() * Math.PI * 2;
                 const ca = Math.cos(a);
@@ -480,8 +490,8 @@ export class Ribbon {
         // The mark. Shallower than a Bloom crater and much wetter: this is water
         // landing, so it packs and glazes far more than it displaces.
         ctx.deform.brush(
-            x, z, 0.62,
-            0.16, 0.13, 1.0, 0.85,
+            x, z, 0.85, // Increased radius from 0.62 to 0.85
+            0.24, 0.13, 1.0, 0.85, // Increased depth from 0.16 to 0.24
             Math.atan2(iz, ix), 1.35, 1.0
         );
         for (let i = 0; i < 3; i++) {
@@ -489,12 +499,13 @@ export class Ribbon {
             const d = 0.55 + Math.random() * 0.65;
             ctx.deform.brush(
                 x + Math.cos(a) * d, z + Math.sin(a) * d,
-                0.30 + Math.random() * 0.22,
-                0.05, 0.07, 0.6, 0.5, a, 1.3, 1.0
+                0.40 + Math.random() * 0.22, // Increased radius slightly
+                0.08, 0.07, 0.6, 0.5, a, 1.3, 1.0 // Increased depth slightly
             );
         }
 
-        ctx.rig.addTrauma(0.09);
+        ctx.rig.addTrauma(0.18); // Increased from 0.09
+        this.justSplashed = true; // Flag for hit-stop detection in main.js
     }
 
     /**
