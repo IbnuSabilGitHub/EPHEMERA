@@ -22,7 +22,7 @@ export const input = {
     sprint: false, // shift
     jumpPressed: false, // Space key impulse
     hudPressed: false, // H key impulse
-    nightModePressed: false, // N key impulse
+    snowSurfPressed: false,  // RMB impulse
 
     /** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
     spellPressed: 0,
@@ -70,7 +70,10 @@ export function initInput(canvas, hooks) {
 
     document.addEventListener("mousedown", (e) => {
         if (!input.locked) return;
-        if (e.button === 2) input.surf = true;
+        if (e.button === 2) {
+            input.surf = true;
+            input.snowSurfPressed = true;
+        }
     });
 
     document.addEventListener("mouseup", (e) => {
@@ -103,10 +106,6 @@ export function initInput(canvas, hooks) {
 
         if (e.code === "KeyH") {
             input.hudPressed = true;
-        }
-
-        if (e.code === "KeyN") {
-            input.nightModePressed = true;
         }
 
         const n = SPELL_KEYS[e.code];
@@ -165,10 +164,9 @@ export function endFrame() {
     input.spellPressed = 0;
     input.jumpPressed = false;
     input.hudPressed = false;
-    input.nightModePressed = false;
+    input.snowSurfPressed = false;
 }
 
 export function isDown(code) {
     return !!keys[code];
 }
-
