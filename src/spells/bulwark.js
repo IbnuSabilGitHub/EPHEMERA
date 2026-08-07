@@ -13,9 +13,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { S } from "../core/settings.js";
 import { SPELL_LIGHT_UNIFORMS } from "./spellLights.js";
 import { input } from "../core/input.js";
-import { aimPoint } from "./bending.js";
-
-const _aim = new Float32Array(3);
+import { groundRay } from "./bending.js";
 
 const MAX_DURATION = 10.0;
 const SHARD_COUNT = 3;
@@ -296,12 +294,19 @@ export class Bulwark {
         this.startY[targetIdx] = mesh.position.y;
         this.startZ[targetIdx] = mesh.position.z;
 
-        // Target aiming calculation
+        // Target aiming calculation (support sky aiming without flattening)
         const eye = this.ctx.rig.camera.position;
-        aimPoint(_aim, this.ctx.terrain, eye.x, eye.y, eye.z, f.x, f.y, f.z, 55, 30);
-        this.targetX[targetIdx] = _aim[0];
-        this.targetY[targetIdx] = _aim[1];
-        this.targetZ[targetIdx] = _aim[2];
+        const hitT = groundRay(this.ctx.terrain, eye.x, eye.y, eye.z, f.x, f.y, f.z, 55);
+        if (hitT > 0) {
+            this.targetX[targetIdx] = eye.x + f.x * hitT;
+            this.targetY[targetIdx] = eye.y + f.y * hitT;
+            this.targetZ[targetIdx] = eye.z + f.z * hitT;
+        } else {
+            // Fallback for sky: fly 50 meters straight along the camera ray
+            this.targetX[targetIdx] = eye.x + f.x * 50.0;
+            this.targetY[targetIdx] = eye.y + f.y * 50.0;
+            this.targetZ[targetIdx] = eye.z + f.z * 50.0;
+        }
 
         // Control point rises 4.5m straight up for rocket curve
         this.ctrlX[targetIdx] = this.startX[targetIdx];
