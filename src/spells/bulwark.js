@@ -101,9 +101,6 @@ export class Bulwark {
             this.shards[i].isVisible = true;
             this.shards[i].scaling.set(1, 1, 1);
         }
-
-        const dot = document.getElementById("aim-dot");
-        if (dot) dot.classList.add("show");
     }
 
     /** @param {number} dt */
@@ -366,9 +363,6 @@ export class Bulwark {
             this.shardStates[i] = STATE_INACTIVE;
             this.shards[i].isVisible = false;
         }
-
-        const dot = document.getElementById("aim-dot");
-        if (dot) dot.classList.remove("show");
     }
 
     cancel() {
