@@ -28,6 +28,7 @@ import { SpellLights } from "./spellLights.js";
 import { WaterBody } from "./waterBody.js";
 import { CrystalField } from "./crystals.js";
 import { Sweep } from "./sweep.js";
+import { Bulwark } from "./bulwark.js";
 import { Ribbon } from "./ribbon.js";
 import { Bloom } from "./bloom.js";
 import { Crystallize } from "./crystallize.js";
@@ -84,15 +85,17 @@ export class SpellSystem {
             time: 0,
             sprayScale: 1,
             handPosition: (which, out, off) => this._handPosition(which, out, off),
+            spells: this,
         };
 
         this.sweep = new Sweep(this.ctx);
-        this.ribbon = new Ribbon(this.ctx);
+        this.bulwark = new Bulwark(this.ctx);
         this.bloom = new Bloom(this.ctx);
         this.crystallize = new Crystallize(this.ctx);
         this.vortex = new Vortex(this.ctx);
+        this.ribbon = new Ribbon(this.ctx);
 
-        this.spells = [this.sweep, this.ribbon, this.bloom, this.crystallize, this.vortex];
+        this.spells = [this.sweep, this.bulwark, this.bloom, this.crystallize, this.vortex, this.ribbon];
 
         /**
          * Materials outside the spell system that shade with the spell lights.
@@ -186,6 +189,7 @@ export class SpellSystem {
         ch.castAimY = this.aim.y;
         ch.castAimZ = this.aim.z;
         ch.ribbonHeld = this.ribbon.held;
+        ch.bulwarkActive = this.bulwark.active;
 
         // Everything outside the spell system that answers a spell light, after
         // the last declaration and before anything renders.
@@ -207,9 +211,11 @@ export class SpellSystem {
         // Ribbon is a hold, so it is polled rather than edge-triggered.
         // `debugRibbon` lets the console hold it without synthesising a key
         // event — the poll would otherwise release it on the very next frame.
-        this.holdRibbon(input.spellHeld2 || this.debugRibbon);
+        // Suppressed while Bulwark is active.
+        const suppressRibbon = this.bulwark.active;
+        this.holdRibbon(!suppressRibbon && (input.spellHeld2 || this.debugRibbon));
         const key = input.spellPressed;
-        if (key && key !== 2) this.cast(key);
+        if (key) this.cast(key);
     }
 
     /**
@@ -230,7 +236,7 @@ export class SpellSystem {
         }
 
         if (key === 2) {
-            this.holdRibbon(true);
+            this.bulwark.trigger();
             return;
         }
 

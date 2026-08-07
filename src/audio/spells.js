@@ -82,31 +82,33 @@ export class SpellAudio {
         if (!this.ctx) return;
         this._ensureCtx();
         const now = this.ctx.currentTime;
-
+ 
         // Bersihkan spell selain Ribbon (karena Ribbon punya state internal)
-        if (index !== 1 && this.loops.has(index)) {
+        if (index !== 5 && this.loops.has(index)) {
             this.stopSpell(index, x, y, z);
         }
-
+ 
         switch (index) {
             case 0: this._startSweep(now, x, y, z); break;
-            case 1: this._startRibbon(now, x, y, z); break;
+            case 1: this._startBulwark(now, x, y, z); break;
             case 2: this._startBloom(now, x, y, z); break;
             case 3: this._startCrystallize(now, x, y, z); break;
             case 4: this._startVortex(now, x, y, z); break;
+            case 5: this._startRibbon(now, x, y, z); break;
         }
     }
-
+ 
     stopSpell(index, x = 0, y = 0, z = 0) {
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
-
+ 
         switch (index) {
             case 0: this._stopSweep(now, x, y, z); break;
-            case 1: this.dissipateRibbon(x, y, z); break;
+            case 1: this._stopBulwark(now); break;
             case 2: this._stopBloom(now, x, y, z); break;
             case 3: this._stopCrystallize(now, x, y, z); break;
             case 4: this._stopVortex(now); break;
+            case 5: this.dissipateRibbon(x, y, z); break;
         }
     }
 
@@ -115,8 +117,8 @@ export class SpellAudio {
     // ------------------------------------------------------------- 
     _startRibbon(now, x, y, z) {
         // MEKANIK RECALL: Jika air sedang terbang, tarik kembali!
-        if (this.loops.has(1)) {
-            const oldLoop = this.loops.get(1);
+        if (this.loops.has(5)) {
+            const oldLoop = this.loops.get(5);
             if (oldLoop.state === 'thrown') {
                 // Suara "Snap Back" (air ditarik kembali membelah udara)
                 const recallOsc = this.ctx.createOscillator();
@@ -194,7 +196,7 @@ export class SpellAudio {
         lfoChurn.start(now);
         lfoDrift.start(now);
 
-        this.loops.set(1, { 
+        this.loops.set(5, { 
             state: 'held', 
             noise, 
             filter: baseFilter, // Reference untuk stop/thrown state
@@ -210,7 +212,7 @@ export class SpellAudio {
         const now = this.ctx.currentTime;
 
         // --- STATE: THROWN (FISIKA JARAK) ---
-        const loop = this.loops.get(1);
+        const loop = this.loops.get(5);
         if (loop && loop.state === 'held') {
             loop.state = 'thrown';
 
@@ -251,7 +253,7 @@ export class SpellAudio {
         const now = this.ctx.currentTime;
         
         let pX = x, pY = y, pZ = z;
-        const loop = this.loops.get(1);
+        const loop = this.loops.get(5);
         if (loop && loop.panner) {
             // Jika ada panner lama, kita bisa pakai posisinya, tapi koordinat baru lebih akurat
         }
@@ -323,7 +325,7 @@ export class SpellAudio {
         this._ensureCtx();
         const now = this.ctx.currentTime;
         
-        const loop = this.loops.get(1);
+        const loop = this.loops.get(5);
         if (loop) {
             // Fizzle out pelan-pelan
             loop.filter.frequency.linearRampToValueAtTime(100, now + 0.4);
@@ -332,7 +334,7 @@ export class SpellAudio {
             
             loop.noise.stop(now + 0.4);
             loop.lfos.forEach(lfo => lfo.stop(now + 0.4));
-            this.loops.delete(1);
+            this.loops.delete(5);
         }
 
         // --- NEW SFX: EVAPORATE / FIZZLE (Air menguap/menyusut hilang) ---
@@ -360,14 +362,14 @@ export class SpellAudio {
     }
 
     _killRibbonLoop(now, delay = 0) {
-        const loop = this.loops.get(1);
+        const loop = this.loops.get(5);
         if (loop) {
             const stopTime = now + delay;
             loop.gain.gain.cancelScheduledValues(now);
             loop.gain.gain.linearRampToValueAtTime(0.01, stopTime); 
             loop.noise.stop(stopTime);
-            loop.lfos.forEach(lfo => lfo.stop(stopTime));
-            this.loops.delete(1);
+            loop.lfos.forEach(o => o.stop(stopTime));
+            this.loops.delete(5);
         }
     }
 
@@ -400,6 +402,52 @@ export class SpellAudio {
         noise.connect(filter).connect(gain).connect(panner);
         noise.start(now);
         noise.stop(now + 0.6);
+    }
+
+    // ------------------------------------------------------------- 
+    // SPELL 2: BULWARK (GLACIAL SHIELD)
+    // ------------------------------------------------------------- 
+    _startBulwark(now, x, y, z) {
+        // High crystalline chime rise
+        const osc = this.ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.exponentialRampToValueAtTime(1200, now + 0.35);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.5, now + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
+        osc.connect(gain).connect(panner);
+        osc.start(now);
+        osc.stop(now + 0.35);
+
+        // Subtly add a quick white noise puff to simulate snow freezing rapidly
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this._createNoiseBuffer(0.25);
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = 2.0;
+        filter.frequency.value = 1500;
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.3, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+        noise.connect(filter).connect(noiseGain).connect(panner);
+        noise.start(now);
+        noise.stop(now + 0.25);
+    }
+
+    _stopBulwark(now) {
+        // No loop to stop
     }
 
     // ------------------------------------------------------------- SWEEP
@@ -678,5 +726,29 @@ export class SpellAudio {
             loop.oscs.forEach(o => o.stop(now + 1.0));
             this.loops.delete(4);
         }
+    }
+
+    playShardHit(x, y, z) {
+        if (!this.ctx) return;
+        this._ensureCtx();
+        const now = this.ctx.currentTime;
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
+        const osc = this.ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(3000, now);
+        osc.frequency.exponentialRampToValueAtTime(1000, now + 0.1);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+
+        osc.connect(gain).connect(panner);
+        osc.start(now);
+        osc.stop(now + 0.1);
     }
 }

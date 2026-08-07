@@ -194,9 +194,10 @@ async function boot() {
     initAmbient(audioCtx);
     initFootstep(audioCtx);
     const spellAudio = new SpellAudio(audioCtx);
+    spells.audio = spellAudio;
     const surfAudio = new SurfAudio(audioCtx);
     overlay.attach({ spellAudio, surfAudio });
-    const prevSpellActive = [false, false, false, false, false];
+    const prevSpellActive = [false, false, false, false, false, false];
     let prevRibbonHeld = false;
     let prevRibbonSplashed = false;
     let lastWhooshTime = 0;
@@ -355,6 +356,10 @@ async function boot() {
             hitStopTimer = 0.05; // 50ms freeze frame for satisfying ribbon impact
             spells.ribbon.justSplashed = false;
         }
+        if (spells.bulwark.justHit) {
+            hitStopTimer = 0.03; // 30ms freeze frame for satisfying shard impact
+            spells.bulwark.justHit = false;
+        }
 
         for (let i = 0; i < spells.spells.length; i++) {
             let isActive = spells.spells[i].active;
@@ -369,10 +374,10 @@ async function boot() {
                 px = spell.ox + spell.dx * spell.reach;
                 py = character.position.y;
                 pz = spell.oz + spell.dz * spell.reach;
-            } else if (i === 1) { // Ribbon
-                px = spell.tipX;
-                py = spell.tipY;
-                pz = spell.tipZ;
+            } else if (i === 1) { // Bulwark
+                px = character.position.x;
+                py = character.position.y;
+                pz = character.position.z;
             } else if (i === 2 || i === 3) { // Bloom & Crystallize
                 px = spell.x;
                 py = spell.y;
@@ -381,28 +386,32 @@ async function boot() {
                 px = spell.x;
                 py = character.position.y + 2.0;
                 pz = spell.z;
+            } else if (i === 5) { // Ribbon
+                px = spell.tipX;
+                py = spell.tipY;
+                pz = spell.tipZ;
             }
 
             if (isActive && !prevSpellActive[i]) {
                 spellAudio.startSpell(i, px, py, pz);
                 prevSpellActive[i] = true;
-                if (i === 1) {
+                if (i === 5) {
                     prevRibbonHeld = true;
                     prevRibbonSplashed = false;
                 }
             } else if (!isActive && prevSpellActive[i]) {
                 spellAudio.stopSpell(i, px, py, pz);
                 prevSpellActive[i] = false;
-                if (i === 1) {
+                if (i === 5) {
                     prevRibbonHeld = false;
                     prevRibbonSplashed = false;
                 }
             }
 
-            if (isActive && i === 1) {
+            if (isActive && i === 5) {
                 if (spell.held && !prevRibbonHeld) {
                     prevRibbonHeld = true;
-                    spellAudio.startSpell(1, px, py, pz);
+                    spellAudio.startSpell(5, px, py, pz);
                 } else if (!spell.held && prevRibbonHeld) {
                     spellAudio.throwRibbon(px, py, pz);
                     prevRibbonHeld = false;
