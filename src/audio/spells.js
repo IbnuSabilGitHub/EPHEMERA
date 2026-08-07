@@ -90,7 +90,7 @@ export class SpellAudio {
  
         switch (index) {
             case 0: this._startSweep(now, x, y, z); break;
-            case 1: this._startBulwark(now, x, y, z); break;
+            case 1: this._startGlacialShards(now, x, y, z); break;
             case 2: this._startBloom(now, x, y, z); break;
             case 3: this._startCrystallize(now, x, y, z); break;
             case 4: this._startVortex(now, x, y, z); break;
@@ -104,7 +104,7 @@ export class SpellAudio {
  
         switch (index) {
             case 0: this._stopSweep(now, x, y, z); break;
-            case 1: this._stopBulwark(now); break;
+            case 1: this._stopGlacialShards(now); break;
             case 2: this._stopBloom(now, x, y, z); break;
             case 3: this._stopCrystallize(now, x, y, z); break;
             case 4: this._stopVortex(now); break;
@@ -405,18 +405,18 @@ export class SpellAudio {
     }
 
     // ------------------------------------------------------------- 
-    // SPELL 2: BULWARK (GLACIAL SHIELD)
+    // SPELL 2: GLACIAL SHARDS
     // ------------------------------------------------------------- 
-    _startBulwark(now, x, y, z) {
-        // High crystalline chime rise
+    _startGlacialShards(now, x, y, z) {
+        // High crystalline ice chime rise
         const osc = this.ctx.createOscillator();
         osc.type = "triangle";
-        osc.frequency.setValueAtTime(300, now);
-        osc.frequency.exponentialRampToValueAtTime(1200, now + 0.35);
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(1400, now + 0.35);
 
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.5, now + 0.05);
+        gain.gain.linearRampToValueAtTime(0.55, now + 0.05);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
 
         const panner = this._createPanner();
@@ -429,16 +429,16 @@ export class SpellAudio {
         osc.start(now);
         osc.stop(now + 0.35);
 
-        // Subtly add a quick white noise puff to simulate snow freezing rapidly
+        // Subtly add a quick white noise puff to simulate ice forming rapidly
         const noise = this.ctx.createBufferSource();
         noise.buffer = this._createNoiseBuffer(0.25);
         const filter = this.ctx.createBiquadFilter();
         filter.type = "bandpass";
-        filter.Q.value = 2.0;
-        filter.frequency.value = 1500;
+        filter.Q.value = 3.5;
+        filter.frequency.value = 1600;
 
         const noiseGain = this.ctx.createGain();
-        noiseGain.gain.setValueAtTime(0.3, now);
+        noiseGain.gain.setValueAtTime(0.35, now);
         noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
 
         noise.connect(filter).connect(noiseGain).connect(panner);
@@ -446,7 +446,7 @@ export class SpellAudio {
         noise.stop(now + 0.25);
     }
 
-    _stopBulwark(now) {
+    _stopGlacialShards(now) {
         // No loop to stop
     }
 
@@ -728,6 +728,45 @@ export class SpellAudio {
         }
     }
 
+    playShardWhoosh(x, y, z) {
+        if (!this.ctx) return;
+        this._ensureCtx();
+        const now = this.ctx.currentTime;
+        const panner = this._createPanner();
+        panner.positionX.value = x;
+        panner.positionY.value = y;
+        panner.positionZ.value = z;
+        panner.connect(this.masterVolume);
+
+        // A high-pitched clean "shink" whoosh of ice cutting the air
+        const osc = this.ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(800, now);
+        osc.frequency.exponentialRampToValueAtTime(3200, now + 0.35);
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this._createNoiseBuffer(0.35);
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = 8.0;
+        filter.frequency.setValueAtTime(2200, now);
+        filter.frequency.exponentialRampToValueAtTime(6200, now + 0.35);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.4, now + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+        osc.connect(gain);
+        noise.connect(filter).connect(gain);
+        gain.connect(panner);
+
+        osc.start(now);
+        noise.start(now);
+        osc.stop(now + 0.35);
+        noise.stop(now + 0.35);
+    }
+
     playShardHit(x, y, z) {
         if (!this.ctx) return;
         this._ensureCtx();
@@ -738,17 +777,49 @@ export class SpellAudio {
         panner.positionZ.value = z;
         panner.connect(this.masterVolume);
 
-        const osc = this.ctx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(3000, now);
-        osc.frequency.exponentialRampToValueAtTime(1000, now + 0.1);
+        // Low thump/impact (snow/dirt deformation sound)
+        const thump = this.ctx.createOscillator();
+        thump.type = "triangle";
+        thump.frequency.setValueAtTime(160, now);
+        thump.frequency.exponentialRampToValueAtTime(40, now + 0.12);
 
-        const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        const thumpGain = this.ctx.createGain();
+        thumpGain.gain.setValueAtTime(0.45, now);
+        thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        thump.connect(thumpGain).connect(panner);
+        thump.start(now);
+        thump.stop(now + 0.12);
 
-        osc.connect(gain).connect(panner);
-        osc.start(now);
-        osc.stop(now + 0.1);
+        // 4 randomized high-pitch crystal chimes for the ice shatter impact particles
+        for (let i = 0; i < 4; i++) {
+            const osc = this.ctx.createOscillator();
+            osc.type = "sine";
+            // High-frequency crystal shatters
+            osc.frequency.setValueAtTime(2000 + Math.random() * 2500, now);
+            osc.frequency.exponentialRampToValueAtTime(300 + Math.random() * 200, now + 0.15 + Math.random() * 0.1);
+
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15 + Math.random() * 0.1);
+
+            osc.connect(gain).connect(panner);
+            osc.start(now);
+            osc.stop(now + 0.25);
+        }
+
+        // Noise burst for the snow puff/shatter
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this._createNoiseBuffer(0.2);
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "highpass";
+        filter.frequency.value = 1000;
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.4, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+        noise.connect(filter).connect(noiseGain).connect(panner);
+        noise.start(now);
+        noise.stop(now + 0.2);
     }
 }

@@ -1,5 +1,5 @@
 /**
- * Spell 2 — Glacial Bulwark.
+ * Spell 2 — Glacial Shards.
  *
  * Spawns 3 orbiting refractive ice shards that act as projectile ammo.
  * The player can fire them one by one at high velocity using LMB.
@@ -15,14 +15,13 @@ import { SPELL_LIGHT_UNIFORMS } from "./spellLights.js";
 import { input } from "../core/input.js";
 import { groundRay } from "./bending.js";
 
-const MAX_DURATION = 10.0;
 const SHARD_COUNT = 3;
 
 const STATE_INACTIVE = 0;
 const STATE_ORBITING = 1;
 const STATE_FLYING = 2;
 
-export class Bulwark {
+export class GlacialShards {
     /** @param {import("./spellSystem.js").SpellContext} ctx */
     constructor(ctx) {
         this.ctx = ctx;
@@ -49,7 +48,7 @@ export class Bulwark {
         // Build 3D assets
         const scene = this.ctx.crystals.scene;
         this.mat = new ShaderMaterial(
-            "bulwarkShardMat", scene,
+            "glacialShardMat", scene,
             { vertex: "proj", fragment: "proj" },
             {
                 attributes: ["position"],
@@ -73,7 +72,7 @@ export class Bulwark {
 
         for (let i = 0; i < SHARD_COUNT; i++) {
             const mesh = createCrystalSpikeMesh(scene);
-            mesh.name = "bulwarkShard_" + i;
+            mesh.name = "glacialShard_" + i;
             mesh.material = this.mat;
             mesh.isVisible = false;
             this.shards.push(mesh);
@@ -105,12 +104,6 @@ export class Bulwark {
     update(dt) {
         if (!this.active) return;
         this.t += dt;
-
-        // Auto expire if we exceed maximum active duration
-        if (this.t >= MAX_DURATION) {
-            this._end();
-            return;
-        }
 
         const ch = this.ctx.controller;
         const x = ch.position.x;
@@ -155,7 +148,9 @@ export class Bulwark {
 
                 this.flightProgress[i] += dt * this.flightSpeed[i];
                 if (this.flightProgress[i] >= 1.0) {
-                    this._triggerImpact(i, this.targetY[i]);
+                    // Quietly disappear at max range / sky aim limit
+                    this.shardStates[i] = STATE_INACTIVE;
+                    mesh.isVisible = false;
                 } else {
                     const u = this.flightProgress[i];
                     const mt = 1 - u;
@@ -194,6 +189,12 @@ export class Bulwark {
                             (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8,
                             0.015, 0.25, 1, 0.4
                         );
+                    }
+
+                    // Check collision with ground
+                    const groundY = this.ctx.terrain.heightAt(mesh.position.x, mesh.position.z);
+                    if (mesh.position.y <= groundY) {
+                        this._triggerImpact(i, groundY);
                     }
                 }
             } else {
@@ -278,7 +279,7 @@ export class Bulwark {
         // Apply visual squash and stretch needle shape
         mesh.scaling.set(0.4, 2.2, 0.4);
 
-        // Firing Recoil/Knockback force (reduced for control stability)
+        // Firing Recoil/Knockback force
         const ch = this.ctx.controller;
         ch.velocity.x -= f.x * 2.8;
         ch.velocity.z -= f.z * 2.8;
@@ -322,9 +323,9 @@ export class Bulwark {
         this.flightProgress[targetIdx] = 0;
         this.flightSpeed[targetIdx] = 1.0 / duration;
 
-        // Play procedural launch audio
+        // Play procedural launch audio (updated signature name)
         if (this.ctx.spells.audio) {
-            this.ctx.spells.audio.playWhoosh(mesh.position.x, mesh.position.y, mesh.position.z);
+            this.ctx.spells.audio.playShardWhoosh(mesh.position.x, mesh.position.y, mesh.position.z);
         }
     }
 

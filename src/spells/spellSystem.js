@@ -28,7 +28,7 @@ import { SpellLights } from "./spellLights.js";
 import { WaterBody } from "./waterBody.js";
 import { CrystalField } from "./crystals.js";
 import { Sweep } from "./sweep.js";
-import { Bulwark } from "./bulwark.js";
+import { GlacialShards } from "./glacialShards.js";
 import { Ribbon } from "./ribbon.js";
 import { Bloom } from "./bloom.js";
 import { Crystallize } from "./crystallize.js";
@@ -89,13 +89,13 @@ export class SpellSystem {
         };
 
         this.sweep = new Sweep(this.ctx);
-        this.bulwark = new Bulwark(this.ctx);
+        this.glacialShards = new GlacialShards(this.ctx);
         this.bloom = new Bloom(this.ctx);
         this.crystallize = new Crystallize(this.ctx);
         this.vortex = new Vortex(this.ctx);
         this.ribbon = new Ribbon(this.ctx);
 
-        this.spells = [this.sweep, this.bulwark, this.bloom, this.crystallize, this.vortex, this.ribbon];
+        this.spells = [this.sweep, this.glacialShards, this.bloom, this.crystallize, this.vortex, this.ribbon];
 
         /**
          * Materials outside the spell system that shade with the spell lights.
@@ -189,7 +189,7 @@ export class SpellSystem {
         ch.castAimY = this.aim.y;
         ch.castAimZ = this.aim.z;
         ch.ribbonHeld = this.ribbon.held;
-        ch.bulwarkActive = this.bulwark.active;
+        ch.glacialShardsActive = this.glacialShards.active;
 
         // Everything outside the spell system that answers a spell light, after
         // the last declaration and before anything renders.
@@ -202,6 +202,12 @@ export class SpellSystem {
     }
 
     _dispatch() {
+        // If Glacial Shards is active, block all other inputs (Sweep, Bloom, Crystallize, Vortex, Ribbon)
+        if (this.glacialShards.active) {
+            // Note: Firing shards is handled inside glacialShards.update() via input.spellHeld2 (LMB)
+            return;
+        }
+
         // If Crystallise is active and in armed (1) or aiming (2) state, isolate inputs
         if (this.crystallize.active && (this.crystallize.state === 1 || this.crystallize.state === 2)) {
             this.crystallize.handleInput();
@@ -211,8 +217,8 @@ export class SpellSystem {
         // Ribbon is a hold, so it is polled rather than edge-triggered.
         // `debugRibbon` lets the console hold it without synthesising a key
         // event — the poll would otherwise release it on the very next frame.
-        // Suppressed while Bulwark is active.
-        const suppressRibbon = this.bulwark.active;
+        // Suppressed while Glacial Shards is active.
+        const suppressRibbon = this.glacialShards.active;
         this.holdRibbon(!suppressRibbon && (input.spellHeld2 || this.debugRibbon));
         const key = input.spellPressed;
         if (key) this.cast(key);
@@ -236,7 +242,7 @@ export class SpellSystem {
         }
 
         if (key === 2) {
-            this.bulwark.trigger();
+            this.glacialShards.trigger();
             return;
         }
 

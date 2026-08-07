@@ -395,8 +395,8 @@ export class CharacterController {
         // Friction & Aerodynamic Drag System
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            // Lubrication: holding ribbon or having active bulwark while surfing reduces drag and friction
-            const lubricated = (this.ribbonHeld || this.bulwarkActive) && this.surfActive;
+            // Lubrication: holding ribbon or having active glacial shards while surfing reduces drag and friction
+            const lubricated = (this.ribbonHeld || this.glacialShardsActive) && this.surfActive;
             const baseFriction = (input.moveZ > 0)
                 ? (lubricated ? 0.45 : 0.9)
                 : (lubricated ? 1.2 : 2.5);

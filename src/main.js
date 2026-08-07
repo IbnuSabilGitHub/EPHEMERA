@@ -356,9 +356,9 @@ async function boot() {
             hitStopTimer = 0.05; // 50ms freeze frame for satisfying ribbon impact
             spells.ribbon.justSplashed = false;
         }
-        if (spells.bulwark.justHit) {
+        if (spells.glacialShards.justHit) {
             hitStopTimer = 0.03; // 30ms freeze frame for satisfying shard impact
-            spells.bulwark.justHit = false;
+            spells.glacialShards.justHit = false;
         }
 
         for (let i = 0; i < spells.spells.length; i++) {
@@ -374,7 +374,7 @@ async function boot() {
                 px = spell.ox + spell.dx * spell.reach;
                 py = character.position.y;
                 pz = spell.oz + spell.dz * spell.reach;
-            } else if (i === 1) { // Bulwark
+            } else if (i === 1) { // GlacialShards
                 px = character.position.x;
                 py = character.position.y;
                 pz = character.position.z;
