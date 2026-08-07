@@ -68,7 +68,7 @@ export class SpellAudio {
         return buffer;
     }
 
-    updatePosition(index, x, y, z) {
+    updatePosition(index, x, y, z, speed = 0, ammo = 3) {
         if (!this.ctx) return;
         const loop = this.loops.get(index);
         if (loop && loop.panner) {
@@ -444,6 +444,24 @@ export class SpellAudio {
         noise.connect(filter).connect(noiseGain).connect(panner);
         noise.start(now);
         noise.stop(now + 0.25);
+
+        // Tiny randomized ice crackles (glass snaps) on activation
+        for (let i = 0; i < 3; i++) {
+            const crack = this.ctx.createOscillator();
+            crack.type = "sine";
+            crack.frequency.setValueAtTime(2500 + Math.random() * 1500, now);
+            
+            const crackGain = this.ctx.createGain();
+            const delay = 0.05 + Math.random() * 0.2;
+            const startT = now + delay;
+            crackGain.gain.setValueAtTime(0, startT);
+            crackGain.gain.linearRampToValueAtTime(0.12, startT + 0.002);
+            crackGain.gain.exponentialRampToValueAtTime(0.001, startT + 0.05);
+
+            crack.connect(crackGain).connect(panner);
+            crack.start(startT);
+            crack.stop(startT + 0.06);
+        }
     }
 
     _stopGlacialShards(now) {
@@ -738,33 +756,44 @@ export class SpellAudio {
         panner.positionZ.value = z;
         panner.connect(this.masterVolume);
 
-        // A high-pitched clean "shink" whoosh of ice cutting the air
+        // High glass whistling slide (ice spike cutting air)
         const osc = this.ctx.createOscillator();
         osc.type = "sine";
-        osc.frequency.setValueAtTime(800, now);
-        osc.frequency.exponentialRampToValueAtTime(3200, now + 0.35);
+        osc.frequency.setValueAtTime(1500, now);
+        osc.frequency.exponentialRampToValueAtTime(4500, now + 0.28);
+
+        // Triangle chime "ping" on launch
+        const ping = this.ctx.createOscillator();
+        ping.type = "triangle";
+        ping.frequency.setValueAtTime(3000, now);
+        ping.frequency.exponentialRampToValueAtTime(800, now + 0.1);
 
         const noise = this.ctx.createBufferSource();
-        noise.buffer = this._createNoiseBuffer(0.35);
+        noise.buffer = this._createNoiseBuffer(0.28);
         const filter = this.ctx.createBiquadFilter();
-        filter.type = "bandpass";
-        filter.Q.value = 8.0;
-        filter.frequency.setValueAtTime(2200, now);
-        filter.frequency.exponentialRampToValueAtTime(6200, now + 0.35);
+        filter.type = "highpass";
+        filter.frequency.setValueAtTime(2500, now);
 
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.4, now + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        gain.gain.linearRampToValueAtTime(0.55, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+        const pingGain = this.ctx.createGain();
+        pingGain.gain.setValueAtTime(0.35, now);
+        pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.10);
 
         osc.connect(gain);
         noise.connect(filter).connect(gain);
+        ping.connect(pingGain).connect(panner);
         gain.connect(panner);
 
         osc.start(now);
+        ping.start(now);
         noise.start(now);
-        osc.stop(now + 0.35);
-        noise.stop(now + 0.35);
+        osc.stop(now + 0.28);
+        ping.stop(now + 0.10);
+        noise.stop(now + 0.28);
     }
 
     playShardHit(x, y, z) {
@@ -777,49 +806,91 @@ export class SpellAudio {
         panner.positionZ.value = z;
         panner.connect(this.masterVolume);
 
-        // Low thump/impact (snow/dirt deformation sound)
-        const thump = this.ctx.createOscillator();
-        thump.type = "triangle";
-        thump.frequency.setValueAtTime(160, now);
-        thump.frequency.exponentialRampToValueAtTime(40, now + 0.12);
+        // 1. Initial sharp glass crash snap (highpass noise with very fast attack)
+        const snap = this.ctx.createBufferSource();
+        snap.buffer = this._createNoiseBuffer(0.3);
+        const snapFilter = this.ctx.createBiquadFilter();
+        snapFilter.type = "highpass";
+        snapFilter.frequency.setValueAtTime(4500, now);
 
-        const thumpGain = this.ctx.createGain();
-        thumpGain.gain.setValueAtTime(0.45, now);
-        thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        thump.connect(thumpGain).connect(panner);
-        thump.start(now);
-        thump.stop(now + 0.12);
+        const snapGain = this.ctx.createGain();
+        snapGain.gain.setValueAtTime(0, now);
+        snapGain.gain.linearRampToValueAtTime(0.95, now + 0.003); // Instant crash
+        snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
 
-        // 4 randomized high-pitch crystal chimes for the ice shatter impact particles
-        for (let i = 0; i < 4; i++) {
+        snap.connect(snapFilter).connect(snapGain).connect(panner);
+        snap.start(now);
+        snap.stop(now + 0.18);
+
+        // 2. High-pass metallic glass shards ring (resonance)
+        const ringOsc = this.ctx.createOscillator();
+        ringOsc.type = "triangle";
+        ringOsc.frequency.setValueAtTime(3200, now);
+        ringOsc.frequency.linearRampToValueAtTime(2800, now + 0.12);
+        
+        const ringGain = this.ctx.createGain();
+        ringGain.gain.setValueAtTime(0.4, now);
+        ringGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        
+        ringOsc.connect(ringGain).connect(panner);
+        ringOsc.start(now);
+        ringOsc.stop(now + 0.12);
+
+        // 3. Staggered glass fragments tinkle/chimes (15 shards)
+        const SHARDS = 15;
+        for (let i = 0; i < SHARDS; i++) {
             const osc = this.ctx.createOscillator();
-            osc.type = "sine";
-            // High-frequency crystal shatters
-            osc.frequency.setValueAtTime(2000 + Math.random() * 2500, now);
-            osc.frequency.exponentialRampToValueAtTime(300 + Math.random() * 200, now + 0.15 + Math.random() * 0.1);
+            // Mix sine (bell chimes) and triangle (glass ring)
+            osc.type = Math.random() > 0.45 ? "sine" : "triangle";
+            
+            // Random glass frequencies
+            const freq = 2200 + Math.random() * 5000;
+            osc.frequency.setValueAtTime(freq, now);
+            // Pitch sliding downward to simulate physical fragments falling
+            osc.frequency.exponentialRampToValueAtTime(freq * 0.12, now + 0.08 + Math.random() * 0.22);
 
-            const gain = this.ctx.createGain();
-            gain.gain.setValueAtTime(0.3, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15 + Math.random() * 0.1);
+            const gainNode = this.ctx.createGain();
+            const delay = Math.pow(Math.random(), 1.5) * 0.18;
+            const startTime = now + delay;
+            const duration = 0.08 + Math.random() * 0.22;
 
-            osc.connect(gain).connect(panner);
-            osc.start(now);
-            osc.stop(now + 0.25);
+            gainNode.gain.setValueAtTime(0, startTime);
+            gainNode.gain.linearRampToValueAtTime(0.35 + Math.random() * 0.2, startTime + 0.004);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+            osc.connect(gainNode).connect(panner);
+            osc.start(startTime);
+            osc.stop(startTime + duration + 0.05);
         }
 
-        // Noise burst for the snow puff/shatter
-        const noise = this.ctx.createBufferSource();
-        noise.buffer = this._createNoiseBuffer(0.2);
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = "highpass";
-        filter.frequency.value = 1000;
+        // 4. Low impact thump for body weight
+        const thump = this.ctx.createOscillator();
+        thump.type = "sine";
+        thump.frequency.setValueAtTime(140, now);
+        thump.frequency.exponentialRampToValueAtTime(25, now + 0.16);
 
-        const noiseGain = this.ctx.createGain();
-        noiseGain.gain.setValueAtTime(0.4, now);
-        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        const thumpGain = this.ctx.createGain();
+        thumpGain.gain.setValueAtTime(0, now);
+        thumpGain.gain.linearRampToValueAtTime(0.45, now + 0.008);
+        thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 
-        noise.connect(filter).connect(noiseGain).connect(panner);
-        noise.start(now);
-        noise.stop(now + 0.2);
+        thump.connect(thumpGain).connect(panner);
+        thump.start(now);
+        thump.stop(now + 0.16);
+
+        // 5. High frequency snow/glass dust hiss
+        const dust = this.ctx.createBufferSource();
+        dust.buffer = this._createNoiseBuffer(0.25);
+        const dustFilter = this.ctx.createBiquadFilter();
+        dustFilter.type = "highpass";
+        dustFilter.frequency.setValueAtTime(3500, now);
+
+        const dustGain = this.ctx.createGain();
+        dustGain.gain.setValueAtTime(0.3, now);
+        dustGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+        dust.connect(dustFilter).connect(dustGain).connect(panner);
+        dust.start(now);
+        dust.stop(now + 0.25);
     }
 }

@@ -29,8 +29,8 @@ export class GlacialShards {
         this.t = 0;
         this.ammo = 0;
         this.prevLmb = false;
-        this.orbitSpeedBoost = 0;
         this.justHit = false;
+        this.cooldown = 0;
         this.shards = [];
         this.shardStates = new Int32Array(SHARD_COUNT);
         this.startX = new Float32Array(SHARD_COUNT);
@@ -44,6 +44,7 @@ export class GlacialShards {
         this.targetZ = new Float32Array(SHARD_COUNT);
         this.flightProgress = new Float32Array(SHARD_COUNT);
         this.flightSpeed = new Float32Array(SHARD_COUNT);
+        this.hasGroundTarget = new Uint8Array(SHARD_COUNT);
 
         // Build 3D assets
         const scene = this.ctx.crystals.scene;
@@ -83,8 +84,8 @@ export class GlacialShards {
         const ch = this.ctx.controller;
         const f = this.ctx.deform;
 
-        // Paint ice glaze on activation for slick locomotion
-        f.brush(ch.position.x, ch.position.z, 3.2, 0.08, 0.16, 0.45, 0.9, 0, 1.2, 1.0);
+        // Paint ice glaze on activation for slick locomotion (pure glaze, no deformation)
+        f.brush(ch.position.x, ch.position.z, 3.2, 0.0, 0.0, 0.0, 0.9, 0, 1.2, 1.0);
 
         this.t = 0;
         this.ammo = SHARD_COUNT;
@@ -92,11 +93,13 @@ export class GlacialShards {
         this.prevLmb = input.spellHeld2;
         this.orbitSpeedBoost = 0;
         this.justHit = false;
+        this.cooldown = 0;
 
         for (let i = 0; i < SHARD_COUNT; i++) {
             this.shardStates[i] = STATE_ORBITING;
             this.shards[i].isVisible = true;
             this.shards[i].scaling.set(1, 1, 1);
+            this.hasGroundTarget[i] = 0;
         }
     }
 
@@ -110,12 +113,20 @@ export class GlacialShards {
         const y = ch.position.y + 0.7; // Waist/chest height
         const z = ch.position.z;
 
+        if (this.cooldown > 0) {
+            this.cooldown -= dt;
+        }
+
+        // Paint ice glaze continuously under the character while shards are active for slick locomotion (pure glaze, no deformation)
+        this.ctx.deform.brush(x, z, 3.2, 0.0, 0.0, 0.0, 0.9, 0, 1.2, 1.0);
+
         // Firing inputs edge-detection
         const lmbPressed = input.spellHeld2 && !this.prevLmb;
         this.prevLmb = input.spellHeld2;
 
-        if (lmbPressed && this.ammo > 0) {
+        if (lmbPressed && this.ammo > 0 && this.cooldown <= 0) {
             this._fireShard();
+            this.cooldown = 0.25; // 250ms fire cooldown to prevent spamming
         }
 
         // Orbit speed boost decay (Excites orbiting shards on fire)
@@ -148,9 +159,15 @@ export class GlacialShards {
 
                 this.flightProgress[i] += dt * this.flightSpeed[i];
                 if (this.flightProgress[i] >= 1.0) {
-                    // Quietly disappear at max range / sky aim limit
-                    this.shardStates[i] = STATE_INACTIVE;
-                    mesh.isVisible = false;
+                    if (this.hasGroundTarget[i]) {
+                        // Explicitly trigger impact at target position
+                        mesh.position.set(this.targetX[i], this.targetY[i], this.targetZ[i]);
+                        this._triggerImpact(i, this.targetY[i]);
+                    } else {
+                        // Quietly disappear at max range / sky aim limit
+                        this.shardStates[i] = STATE_INACTIVE;
+                        mesh.isVisible = false;
+                    }
                 } else {
                     const u = this.flightProgress[i];
                     const mt = 1 - u;
@@ -182,17 +199,41 @@ export class GlacialShards {
                     mesh.scaling.y = Math.max(1.0, mesh.scaling.y - dt * 8.0);
                     mesh.scaling.z = Math.min(1.0, mesh.scaling.z + dt * 4.0);
 
-                    // Spawn light trail particles
+                    // Spawn dense sparkling trail particles
                     if (this.ctx.spray) {
-                        this.ctx.spray.emit(
-                            mesh.position.x, mesh.position.y, mesh.position.z,
-                            (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8,
-                            0.015, 0.25, 1, 0.4
-                        );
+                        for (let k = 0; k < 3; k++) {
+                            this.ctx.spray.emit(
+                                mesh.position.x + (Math.random() - 0.5) * 0.15,
+                                mesh.position.y + (Math.random() - 0.5) * 0.15,
+                                mesh.position.z + (Math.random() - 0.5) * 0.15,
+                                (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4,
+                                0.025 + Math.random() * 0.02,
+                                0.45 + Math.random() * 0.3,
+                                1, // ice/crystal texture
+                                0.85 // opacity
+                            );
+                        }
                     }
+
+                    // Attach bright glowing light to the flying projectile for path illumination and high visibility
+                    this.ctx.lights.add(mesh.position.x, mesh.position.y, mesh.position.z, 4.5, 0.45, 0.85, 1.0, 2.5);
 
                     // Check collision with ground
                     const groundY = this.ctx.terrain.heightAt(mesh.position.x, mesh.position.z);
+                    
+                    // Apply dynamic ground trail/carving when skimming the surface
+                    const distToGround = mesh.position.y - groundY;
+                    if (distToGround < 2.0 && distToGround > -0.5) {
+                        const closeness = 1.0 - Math.max(0, distToGround / 2.0);
+                        const radius = 0.5 + closeness * 0.5;
+                        const depth = 0.02 + closeness * 0.05;
+                        this.ctx.deform.brush(
+                            mesh.position.x, mesh.position.z,
+                            radius, depth, 0.12, 0.45,
+                            0.9 * closeness, 0, 0.8 * closeness, 0.5 * closeness
+                        );
+                    }
+
                     if (mesh.position.y <= groundY) {
                         this._triggerImpact(i, groundY);
                     }
@@ -276,13 +317,21 @@ export class GlacialShards {
 
         const f = this.ctx.rig.forward;
 
-        // Apply visual squash and stretch needle shape
-        mesh.scaling.set(0.4, 2.2, 0.4);
+        // Apply visual squash and stretch needle shape (slightly larger for visibility)
+        mesh.scaling.set(0.5, 2.0, 0.5);
 
         // Firing Recoil/Knockback force
         const ch = this.ctx.controller;
         ch.velocity.x -= f.x * 2.8;
         ch.velocity.z -= f.z * 2.8;
+        
+        // Recoil vertical lift if airborne (rocket jump / vertical stall)
+        if (!ch.grounded) {
+            const upwardBoost = -f.y * 3.5 + 1.0;
+            if (upwardBoost > 0) {
+                ch.velocityY = Math.max(ch.velocityY, Math.min(6.5, ch.velocityY + upwardBoost));
+            }
+        }
 
         // Shards excitation speed boost
         this.orbitSpeedBoost = 6.0;
@@ -295,33 +344,61 @@ export class GlacialShards {
         this.startY[targetIdx] = mesh.position.y;
         this.startZ[targetIdx] = mesh.position.z;
 
-        // Target aiming calculation (support sky aiming without flattening)
+        // Target aiming calculation (increased max distance to 110m for longer range)
         const eye = this.ctx.rig.camera.position;
-        const hitT = groundRay(this.ctx.terrain, eye.x, eye.y, eye.z, f.x, f.y, f.z, 55);
+        const hitT = groundRay(this.ctx.terrain, eye.x, eye.y, eye.z, f.x, f.y, f.z, 110);
         if (hitT > 0) {
             this.targetX[targetIdx] = eye.x + f.x * hitT;
             this.targetY[targetIdx] = eye.y + f.y * hitT;
             this.targetZ[targetIdx] = eye.z + f.z * hitT;
+            this.hasGroundTarget[targetIdx] = 1;
         } else {
-            // Fallback for sky: fly 50 meters straight along the camera ray
-            this.targetX[targetIdx] = eye.x + f.x * 50.0;
-            this.targetY[targetIdx] = eye.y + f.y * 50.0;
-            this.targetZ[targetIdx] = eye.z + f.z * 50.0;
+            // Fallback for sky: fly 100 meters straight along the camera ray
+            this.targetX[targetIdx] = eye.x + f.x * 100.0;
+            this.targetY[targetIdx] = eye.y + f.y * 100.0;
+            this.targetZ[targetIdx] = eye.z + f.z * 100.0;
+            this.hasGroundTarget[targetIdx] = 0;
         }
 
-        // Control point rises 4.5m straight up for rocket curve
-        this.ctrlX[targetIdx] = this.startX[targetIdx];
-        this.ctrlY[targetIdx] = this.startY[targetIdx] + 4.5;
-        this.ctrlZ[targetIdx] = this.startZ[targetIdx];
+        // Swarm arcing logic using right-vector offsets
+        const right = this.ctx.rig.right;
+        const midX = (this.startX[targetIdx] + this.targetX[targetIdx]) * 0.5;
+        const midY = (this.startY[targetIdx] + this.targetY[targetIdx]) * 0.5;
+        const midZ = (this.startZ[targetIdx] + this.targetZ[targetIdx]) * 0.5;
 
-        // Total flight duration scales with distance
+        let sideOffset = 0;
+        if (targetIdx === 0) sideOffset = -1.5;
+        else if (targetIdx === 2) sideOffset = 1.5;
+
+        this.ctrlX[targetIdx] = midX + right.x * sideOffset;
+        this.ctrlY[targetIdx] = midY + 3.0 + (targetIdx === 1 ? 1.5 : 0.0);
+        this.ctrlZ[targetIdx] = midZ + right.z * sideOffset;
+
+        // Total flight duration scales with distance (snappier flight speed)
         const dx = this.targetX[targetIdx] - this.startX[targetIdx];
         const dz = this.targetZ[targetIdx] - this.startZ[targetIdx];
         const dist = Math.hypot(dx, dz);
-        const duration = Math.max(0.45, Math.min(1.1, dist / 22.0));
+        const duration = Math.max(0.15, Math.min(0.85, dist / 45.0));
         
         this.flightProgress[targetIdx] = 0;
         this.flightSpeed[targetIdx] = 1.0 / duration;
+
+        // Muzzle blast/mist particles on launch
+        if (this.ctx.spray) {
+            for (let k = 0; k < 8; k++) {
+                const vx = f.x * 4.0 + (Math.random() - 0.5) * 1.5;
+                const vy = f.y * 4.0 + (Math.random() - 0.5) * 1.5;
+                const vz = f.z * 4.0 + (Math.random() - 0.5) * 1.5;
+                this.ctx.spray.emit(
+                    mesh.position.x, mesh.position.y, mesh.position.z,
+                    vx, vy, vz,
+                    0.01 + Math.random() * 0.015,
+                    0.3 + Math.random() * 0.3,
+                    0, // mist texture
+                    0.5 // opacity
+                );
+            }
+        }
 
         // Play procedural launch audio (updated signature name)
         if (this.ctx.spells.audio) {
@@ -338,20 +415,27 @@ export class GlacialShards {
         // Camera shake thud (clamped to prevent rapid spam build-up)
         this.ctx.rig.trauma = Math.min(0.35, this.ctx.rig.trauma + 0.12);
 
-        // Dent/deform the ground
+        // Dent/deform the ground (boosted visual footprint)
         const f = this.ctx.deform;
-        f.brush(mesh.position.x, mesh.position.z, 1.0, 0.12, 0.18, 0.5, 0.9, 0, 1.0, 1.0);
+        f.brush(mesh.position.x, mesh.position.z, 1.8, 0.25, 0.35, 0.8, 0.95, 0, 1.5, 1.0);
 
-        // Particle burst
+        // Richer particle burst
         if (this.ctx.spray) {
-            for (let k = 0; k < 12; k++) {
+            for (let k = 0; k < 24; k++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1.5 + Math.random() * 3.5;
+                const vx = Math.cos(angle) * speed + (Math.random() - 0.5) * 0.5;
+                const vy = 2.0 + Math.random() * 4.0;
+                const vz = Math.sin(angle) * speed + (Math.random() - 0.5) * 0.5;
+                const size = 0.02 + Math.random() * 0.045;
+                const life = 0.5 + Math.random() * 0.6;
                 this.ctx.spray.emit(
                     mesh.position.x, groundY + 0.05, mesh.position.z,
-                    (Math.random() - 0.5) * 3.5, 1.2 + Math.random() * 2.0, (Math.random() - 0.5) * 3.5,
-                    0.02 + Math.random() * 0.02,
-                    0.4 + Math.random() * 0.3,
-                    1,
-                    0.4
+                    vx, vy, vz,
+                    size,
+                    life,
+                    1, // ice/crystal texture
+                    0.6 // opacity
                 );
             }
         }
@@ -400,8 +484,8 @@ function createCrystalSpikeMesh(scene) {
     const positions = [];
     const indices = [];
 
-    const H = 0.50; // Total height
-    const R = 0.045; // Radius of mid sections
+    const H = 0.65; // Total height (reduced to prevent snow clipping)
+    const R = 0.06; // Radius of mid sections (reduced to prevent snow clipping)
 
     // 0: Bottom apex
     positions.push(0, -H * 0.5, 0);

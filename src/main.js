@@ -464,7 +464,7 @@ async function boot() {
             }
 
             if (isActive) {
-                spellAudio.updatePosition(i, px, py, pz);
+                spellAudio.updatePosition(i, px, py, pz, character.speed, spells.glacialShards.ammo);
             }
         }
 
