@@ -161,6 +161,15 @@ export const SKINS = {
     }
 };
 
+/** Preset garment/outfit configurations */
+export const OUTFITS = {
+    archmage: { robe: true, mantle: true, fur: true },
+    battlemage: { robe: true, mantle: false, fur: true },
+    wanderer: { robe: true, mantle: true, fur: false },
+    scholar: { robe: true, mantle: false, fur: false },
+    minimal: { robe: false, mantle: false, fur: false },
+};
+
 export class Character {
     /**
      * @param {import("@babylonjs/core/scene").Scene} scene
@@ -194,6 +203,7 @@ export class Character {
             this._panelParams[i * 4] = row;
             this._panelParams[i * 4 + 1] = p.cols;
             this._panelParams[i * 4 + 2] = p.rows;
+            this._panelParams[i * 4 + 3] = 1.0;
             row += p.rows;
         }
         if (row > TEX_H) throw new Error("transform texture too short for the panels");
@@ -257,12 +267,18 @@ export class Character {
         this._needSettle = true;
 
         this._visible = true;
+        this._furActive = true;
         this.setVisible(S.showCharacter !== false);
 
         if (S.characterSkin) {
             this.setSkin(S.characterSkin);
         }
         this._unsubSkin = onChange("characterSkin", (skin) => this.setSkin(skin));
+
+        if (S.characterOutfit) {
+            this.setOutfit(S.characterOutfit);
+        }
+        this._unsubOutfit = onChange("characterOutfit", (outfit) => this.setOutfit(outfit));
     }
 
     /**
@@ -277,6 +293,19 @@ export class Character {
             }
         }
         _furCol.set(skin.furColor[0], skin.furColor[1], skin.furColor[2]);
+    }
+
+    /**
+     * Switch character outfit preset by enabling/disabling garment layers.
+     * @param {string} outfitName - "archmage" | "battlemage" | "wanderer" | "scholar" | "minimal"
+     */
+    setOutfit(outfitName) {
+        const o = OUTFITS[outfitName] || OUTFITS.archmage;
+        this._furActive = o.fur;
+        // Panel 0 = robe, Panel 1 = mantle
+        if (this.panels.length > 0) this._panelParams[0 * 4 + 3] = o.robe ? 1.0 : 0.0;
+        if (this.panels.length > 1) this._panelParams[1 * 4 + 3] = o.mantle ? 1.0 : 0.0;
+        this.furMesh.isVisible = this._visible && this._furActive;
     }
 
     /**
@@ -415,7 +444,7 @@ export class Character {
         this._visible = !!v;
         this.bodyMesh.isVisible = this._visible;
         this.clothMesh.isVisible = this._visible;
-        this.furMesh.isVisible = this._visible;
+        this.furMesh.isVisible = this._visible && (this._furActive !== false);
     }
 
     /**
@@ -601,6 +630,7 @@ export class Character {
 
     dispose() {
         this._unsubSkin?.();
+        this._unsubOutfit?.();
         this.bodyMesh.dispose();
         this.clothMesh.dispose();
         this.furMesh.dispose();

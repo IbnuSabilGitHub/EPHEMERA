@@ -64,6 +64,7 @@ export class ControlHints {
             <div class="hint-item"><span class="hint-key">Space</span><span class="hint-desc">Lompat</span></div>
             <div class="hint-item"><span class="hint-key">1-6</span><span class="hint-desc">Spell</span></div>
             <div class="hint-item"><span class="hint-key">K</span><span class="hint-desc">Ganti Skin</span></div>
+            <div class="hint-item"><span class="hint-key">L</span><span class="hint-desc">Ganti Pakaian</span></div>
             <div class="hint-item"><span class="hint-key">H</span><span class="hint-desc">Sembunyikan HUD</span></div>
         `;
         document.body.appendChild(el);

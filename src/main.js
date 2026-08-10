@@ -280,6 +280,14 @@ async function boot() {
             notif.show("Skin Equipped: " + nextSkin.toUpperCase());
         }
 
+        if (input.outfitPressed) {
+            const outfitList = ["archmage", "battlemage", "wanderer", "scholar", "minimal"];
+            const idx = outfitList.indexOf(S.characterOutfit);
+            const nextOutfit = outfitList[(idx + 1) % outfitList.length];
+            set("characterOutfit", nextOutfit);
+            notif.show("Outfit Equipped: " + nextOutfit.toUpperCase());
+        }
+
 
         // Per-system CPU timing. Babylon's WebGPU timestamp queries are
         // whole-frame, so the GPU row is a total and these are not subdivisions

@@ -29,6 +29,10 @@ varying vViewDist: f32;
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
     let pp = uniforms.panelParams[i32(vertexInputs.position.z)];
+    if (pp.w < 0.5) {
+        vertexOutputs.position = vec4f(2.0, 2.0, 2.0, 1.0);
+        return vertexOutputs;
+    }
     let s = sampleCloth(
         charTex, i32(pp.x), i32(pp.y), i32(pp.z),
         vertexInputs.position.x, vertexInputs.position.y
