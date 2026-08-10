@@ -23,7 +23,7 @@ import { Vector2, Vector3, Vector4, Color3 } from "@babylonjs/core/Maths/math";
 import { Figure, BONE_COUNT } from "./figure.js";
 import { makePanels, ClothSolver } from "./cloth.js";
 import { buildBody, buildFur, buildClothMesh } from "./build.js";
-import { S } from "../core/settings.js";
+import { S, onChange } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
@@ -91,6 +91,75 @@ const PARAMS = [
 const _droop = new Vector3();
 const _screen = new Vector2();
 const _furCol = new Color3(0.74, 0.755, 0.795);
+
+/** Preset color palettes for character skin switching */
+export const SKINS = {
+    ice: {
+        palette: [
+            [0.030, 0.048, 0.125, 0.80], // 0 robe, deep indigo
+            [0.075, 0.105, 0.185, 0.74], // 1 mantle, blue-grey
+            [0.230, 0.225, 0.205, 0.82], // 2 collar lining, warm pale
+            [0.048, 0.033, 0.024, 0.60], // 3 leather
+            [0.135, 0.095, 0.072, 0.85], // 4 skin, deep in shade
+            [0.120, 0.195, 0.310, 0.70], // 5 trim / scarf, pale blue
+            [0.700, 0.720, 0.760, 0.85], // 6 fur
+            [0.100, 0.100, 0.100, 0.80], // 7 spare
+        ],
+        furColor: [0.74, 0.755, 0.795]
+    },
+    fire: {
+        palette: [
+            [0.150, 0.022, 0.015, 0.75], // 0 robe, crimson red
+            [0.210, 0.075, 0.018, 0.70], // 1 mantle, burnt orange
+            [0.280, 0.180, 0.050, 0.80], // 2 collar, warm gold
+            [0.020, 0.012, 0.012, 0.50], // 3 leather, obsidian black
+            [0.135, 0.095, 0.072, 0.85], // 4 skin
+            [0.250, 0.090, 0.020, 0.65], // 5 trim, ember orange
+            [0.800, 0.250, 0.050, 0.85], // 6 fur
+            [0.100, 0.100, 0.100, 0.80], // 7 spare
+        ],
+        furColor: [0.85, 0.32, 0.08]
+    },
+    void: {
+        palette: [
+            [0.030, 0.012, 0.060, 0.85], // 0 robe, dark purple
+            [0.012, 0.006, 0.022, 0.90], // 1 mantle, void black
+            [0.160, 0.050, 0.220, 0.75], // 2 collar, neon violet
+            [0.022, 0.016, 0.028, 0.60], // 3 leather, dark violet
+            [0.135, 0.095, 0.072, 0.85], // 4 skin
+            [0.220, 0.020, 0.260, 0.50], // 5 trim, bright magenta
+            [0.500, 0.100, 0.600, 0.85], // 6 fur
+            [0.100, 0.100, 0.100, 0.80], // 7 spare
+        ],
+        furColor: [0.38, 0.06, 0.48]
+    },
+    nature: {
+        palette: [
+            [0.020, 0.075, 0.030, 0.78], // 0 robe, forest green
+            [0.045, 0.115, 0.050, 0.72], // 1 mantle, moss green
+            [0.240, 0.210, 0.140, 0.80], // 2 collar, pale amber
+            [0.050, 0.032, 0.018, 0.55], // 3 leather, rich brown
+            [0.135, 0.095, 0.072, 0.85], // 4 skin
+            [0.180, 0.220, 0.080, 0.68], // 5 trim, emerald gold
+            [0.600, 0.680, 0.450, 0.85], // 6 fur
+            [0.100, 0.100, 0.100, 0.80], // 7 spare
+        ],
+        furColor: [0.45, 0.62, 0.35]
+    },
+    gold: {
+        palette: [
+            [0.280, 0.270, 0.250, 0.82], // 0 robe, royal white
+            [0.220, 0.190, 0.120, 0.70], // 1 mantle, pale gold
+            [0.320, 0.280, 0.160, 0.85], // 2 collar, bright gold
+            [0.060, 0.045, 0.025, 0.50], // 3 leather, warm tan
+            [0.135, 0.095, 0.072, 0.85], // 4 skin
+            [0.300, 0.240, 0.080, 0.60], // 5 trim, polished gold
+            [0.850, 0.780, 0.550, 0.85], // 6 fur
+            [0.100, 0.100, 0.100, 0.80], // 7 spare
+        ],
+        furColor: [0.85, 0.75, 0.45]
+    }
+};
 
 export class Character {
     /**
@@ -189,6 +258,25 @@ export class Character {
 
         this._visible = true;
         this.setVisible(S.showCharacter !== false);
+
+        if (S.characterSkin) {
+            this.setSkin(S.characterSkin);
+        }
+        this._unsubSkin = onChange("characterSkin", (skin) => this.setSkin(skin));
+    }
+
+    /**
+     * Switch character skin preset by updating the material palette arrays.
+     * @param {string} skinName - "ice" | "fire" | "void" | "nature" | "gold"
+     */
+    setSkin(skinName) {
+        const skin = SKINS[skinName] || SKINS.ice;
+        for (let i = 0; i < 8; i++) {
+            for (let k = 0; k < 4; k++) {
+                this._matAlbedo[i * 4 + k] = skin.palette[i][k];
+            }
+        }
+        _furCol.set(skin.furColor[0], skin.furColor[1], skin.furColor[2]);
     }
 
     /**
@@ -512,6 +600,7 @@ export class Character {
     }
 
     dispose() {
+        this._unsubSkin?.();
         this.bodyMesh.dispose();
         this.clothMesh.dispose();
         this.furMesh.dispose();

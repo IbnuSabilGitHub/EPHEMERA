@@ -14,7 +14,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { Vector3, Color3, Color4 } from "@babylonjs/core/Maths/math";
 
 import { registerShaders } from "./shaders/registry.js";
-import { S, onChange } from "./core/settings.js";
+import { S, set, onChange } from "./core/settings.js";
 import {
     sample, checkSpike, stats, mark, installDrawCounter, endFrameDraws,
 } from "./core/perf.js";
@@ -270,6 +270,14 @@ async function boot() {
             hudVisible = !hudVisible;
             notif.setVisible(hudVisible);
             hints.setVisible(hudVisible);
+        }
+
+        if (input.skinPressed) {
+            const skinList = ["ice", "fire", "void", "nature", "gold"];
+            const idx = skinList.indexOf(S.characterSkin);
+            const nextSkin = skinList[(idx + 1) % skinList.length];
+            set("characterSkin", nextSkin);
+            notif.show("Skin Equipped: " + nextSkin.toUpperCase());
         }
 
 

@@ -22,6 +22,7 @@ export const input = {
     sprint: false, // shift
     jumpPressed: false, // Space key impulse
     hudPressed: false, // H key impulse
+    skinPressed: false, // K key impulse
     snowSurfPressed: false,  // RMB impulse
 
     /** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
@@ -112,6 +113,10 @@ export function initInput(canvas, hooks) {
             input.hudPressed = true;
         }
 
+        if (e.code === "KeyK") {
+            input.skinPressed = true;
+        }
+
         const n = SPELL_KEYS[e.code];
         if (n) {
             input.spellPressed = n;
@@ -167,6 +172,7 @@ export function endFrame() {
     input.spellPressed = 0;
     input.jumpPressed = false;
     input.hudPressed = false;
+    input.skinPressed = false;
     input.snowSurfPressed = false;
 }
 

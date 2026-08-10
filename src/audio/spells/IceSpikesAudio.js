@@ -74,39 +74,50 @@ export class IceSpikesAudio {
 
         const intensity = Math.max(0.1, Math.min(1.0, scale));
 
-        // 1. Crystal Ping (high frequency glass-like ring)
+        // 1. Glass Shatter / Crystal Ping (Multiple high frequencies for glass breaking)
+        const baseFreq = 2500 + (1 - intensity) * 1500 + Math.random() * 500;
+        
         const pingOsc = this.ctx.createOscillator();
         pingOsc.type = "sine";
-        // Frequency increases slightly for smaller/thinner spikes, lower for larger ones
-        const baseFreq = 1600 + (1 - intensity) * 1200 + Math.random() * 200;
         pingOsc.frequency.setValueAtTime(baseFreq, now);
-        pingOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, now + 0.25);
+        pingOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.6, now + 0.2);
+
+        // Secondary ping for complex glass shatter resonance
+        const ping2 = this.ctx.createOscillator();
+        ping2.type = "triangle";
+        ping2.frequency.setValueAtTime(baseFreq * 1.45, now);
+        ping2.frequency.exponentialRampToValueAtTime(baseFreq * 1.1, now + 0.15);
 
         const pingGain = this.ctx.createGain();
         pingGain.gain.setValueAtTime(0, now);
-        pingGain.gain.linearRampToValueAtTime(0.12 * intensity, now + 0.005);
-        pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22 + intensity * 0.15);
+        pingGain.gain.linearRampToValueAtTime(0.18 * intensity, now + 0.005);
+        pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18 + intensity * 0.1);
 
-        pingOsc.connect(pingGain).connect(panner);
+        pingOsc.connect(pingGain);
+        ping2.connect(pingGain);
+        pingGain.connect(panner);
+        
         pingOsc.start(now);
-        pingOsc.stop(now + 0.4);
+        pingOsc.stop(now + 0.3);
+        ping2.start(now);
+        ping2.stop(now + 0.25);
 
-        // 2. Ice Crack (high-pass filtered white noise burst)
+        // 2. Ice Crack (Sharper high-pass filtered white noise burst for cracking glass)
         const crackSource = this.ctx.createBufferSource();
-        crackSource.buffer = AudioUtils.createNoiseBuffer(this.ctx, 0.25);
+        crackSource.buffer = AudioUtils.createNoiseBuffer(this.ctx, 0.3);
 
         const crackFilter = this.ctx.createBiquadFilter();
         crackFilter.type = "highpass";
-        crackFilter.frequency.value = 3500;
+        crackFilter.frequency.value = 4500; // Higher cutoff for sharper glass breaking sound
 
         const crackGain = this.ctx.createGain();
         crackGain.gain.setValueAtTime(0, now);
-        crackGain.gain.linearRampToValueAtTime(0.4 * intensity, now + 0.008);
-        crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        crackGain.gain.linearRampToValueAtTime(0.7 * intensity, now + 0.005); // Faster, louder attack
+        crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
 
         crackSource.connect(crackFilter).connect(crackGain).connect(panner);
         crackSource.start(now);
-        crackSource.stop(now + 0.2);
+        crackSource.stop(now + 0.25);
 
         // 3. Eruption Thud (low-mid impact)
         const thudOsc = this.ctx.createOscillator();

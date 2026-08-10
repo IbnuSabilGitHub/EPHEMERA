@@ -102,6 +102,7 @@ export const S = {
     // --------------------------------------------------------------- systems
     showTerrain: true,
     showCharacter: true,
+    characterSkin: "ice", // "ice" | "fire" | "void" | "nature" | "gold"
     showWake: true,
     showLightShafts: true,
     wireframe: false,
@@ -202,6 +203,7 @@ export const SCHEMA = [
         items: [
             { k: "showTerrain", l: "Terrain", t: "b" },
             { k: "showCharacter", l: "Character", t: "b" },
+            { k: "characterSkin", l: "Skin", t: "e", opts: ["ice", "fire", "void", "nature", "gold"] },
             { k: "wireframe", l: "Wireframe", t: "b" },
             { k: "freezeTime", l: "Freeze time", t: "b" },
             { k: "resolutionScale", l: "Resolution", t: "f", min: 0.5, max: 1.5, step: 0.05 },
