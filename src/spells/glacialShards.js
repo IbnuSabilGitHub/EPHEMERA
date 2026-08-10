@@ -175,6 +175,9 @@ export class GlacialShards {
                     const c1 = 2 * mt * u;
                     const c2 = u * u;
 
+                    const oldPx = mesh.position.x;
+                    const oldPz = mesh.position.z;
+
                     const px = c0 * this.startX[i] + c1 * this.ctrlX[i] + c2 * this.targetX[i];
                     const py = c0 * this.startY[i] + c1 * this.ctrlY[i] + c2 * this.targetY[i];
                     const pz = c0 * this.startZ[i] + c1 * this.ctrlZ[i] + c2 * this.targetZ[i];
@@ -227,11 +230,25 @@ export class GlacialShards {
                         const closeness = 1.0 - Math.max(0, distToGround / 2.0);
                         const radius = 0.5 + closeness * 0.5;
                         const depth = 0.02 + closeness * 0.05;
-                        this.ctx.deform.brush(
-                            mesh.position.x, mesh.position.z,
-                            radius, depth, 0.12, 0.45,
-                            0.9 * closeness, 0, 0.8 * closeness, 0.5 * closeness
-                        );
+                        
+                        const dx = mesh.position.x - oldPx;
+                        const dz = mesh.position.z - oldPz;
+                        const dist = Math.hypot(dx, dz);
+                        
+                        // Interpolate stamps to ensure a continuous trail
+                        const step = radius * 0.5;
+                        const steps = Math.max(1, Math.ceil(dist / step));
+                        
+                        for (let s = 1; s <= steps; s++) {
+                            const f = s / steps;
+                            const sx = oldPx + dx * f;
+                            const sz = oldPz + dz * f;
+                            this.ctx.deform.brush(
+                                sx, sz,
+                                radius, depth, 0.12, 0.45,
+                                0.9 * closeness, 0, 0.8 * closeness, 0.5 * closeness
+                            );
+                        }
                     }
 
                     if (mesh.position.y <= groundY) {
