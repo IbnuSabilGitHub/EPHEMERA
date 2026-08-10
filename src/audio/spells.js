@@ -11,6 +11,7 @@ import { CrystalBloomAudio } from "./spells/CrystalBloomAudio.js";
 import { CrystallizeAudio } from "./spells/CrystallizeAudio.js";
 import { VortexAudio } from "./spells/VortexAudio.js";
 import { RibbonAudio } from "./spells/RibbonAudio.js";
+import { IceSpikesAudio } from "./spells/IceSpikesAudio.js";
 
 export class SpellAudio {
     /**
@@ -32,6 +33,7 @@ export class SpellAudio {
         this.crystallize = new CrystallizeAudio(this.ctx, this.masterVolume);
         this.vortex = new VortexAudio(this.ctx, this.masterVolume);
         this.ribbon = new RibbonAudio(this.ctx, this.masterVolume);
+        this.iceSpikes = new IceSpikesAudio(this.ctx, this.masterVolume);
 
         this.spells = [
             this.sweep,           // 0
@@ -39,7 +41,8 @@ export class SpellAudio {
             this.bloom,           // 2
             this.crystallize,     // 3
             this.vortex,          // 4
-            this.ribbon           // 5
+            this.ribbon,          // 5
+            this.iceSpikes        // 6
         ];
     }
 
@@ -124,5 +127,9 @@ export class SpellAudio {
     
     playShardHit(x, y, z) { 
         this.glacialShards.playShardHit(x, y, z); 
+    }
+
+    playSpikeErupt(x, y, z, scale) {
+        this.iceSpikes.playSpikeErupt(this.ctx.currentTime, x, y, z, scale);
     }
 }

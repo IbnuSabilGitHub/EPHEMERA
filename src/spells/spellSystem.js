@@ -33,6 +33,7 @@ import { Ribbon } from "./ribbon.js";
 import { Bloom } from "./bloom.js";
 import { Crystallize } from "./crystallize.js";
 import { Vortex } from "./vortex.js";
+import { IceSpikes } from "./iceSpikes.js";
 import { aimPoint, clamp01 } from "./bending.js";
 
 /**
@@ -94,8 +95,9 @@ export class SpellSystem {
         this.crystallize = new Crystallize(this.ctx);
         this.vortex = new Vortex(this.ctx);
         this.ribbon = new Ribbon(this.ctx);
+        this.iceSpikes = new IceSpikes(this.ctx);
 
-        this.spells = [this.sweep, this.glacialShards, this.bloom, this.crystallize, this.vortex, this.ribbon];
+        this.spells = [this.sweep, this.glacialShards, this.bloom, this.crystallize, this.vortex, this.ribbon, this.iceSpikes];
 
         /**
          * Materials outside the spell system that shade with the spell lights.
@@ -278,6 +280,12 @@ export class SpellSystem {
         if (key === 5) {
             this.vortex.trigger();
             rig.addTrauma(0.10);
+            return;
+        }
+
+        if (key === 6) {
+            const fl = Math.hypot(this.aim.x, this.aim.z) || 1;
+            this.iceSpikes.trigger(this.aim.x / fl, this.aim.z / fl);
         }
     }
 

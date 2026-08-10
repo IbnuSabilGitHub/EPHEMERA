@@ -135,6 +135,7 @@ const SPELL_KEYS = {
     Digit3: 3,
     Digit4: 4,
     Digit5: 5,
+    Digit6: 6,
 };
 
 /** Resolve held keys into movement axes. Called once per frame before update. */

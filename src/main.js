@@ -197,7 +197,7 @@ async function boot() {
     spells.audio = spellAudio;
     const surfAudio = new SurfAudio(audioCtx);
     overlay.attach({ spellAudio, surfAudio });
-    const prevSpellActive = [false, false, false, false, false, false];
+    const prevSpellActive = [false, false, false, false, false, false, false];
     let prevRibbonHeld = false;
     let prevRibbonSplashed = false;
     let lastWhooshTime = 0;
@@ -360,6 +360,10 @@ async function boot() {
             hitStopTimer = 0.03; // 30ms freeze frame for satisfying shard impact
             spells.glacialShards.justHit = false;
         }
+        if (spells.iceSpikes.justHit) {
+            hitStopTimer = 0.04; // 40ms freeze frame for satisfying ice spike impact
+            spells.iceSpikes.justHit = false;
+        }
 
         for (let i = 0; i < spells.spells.length; i++) {
             let isActive = spells.spells[i].active;
@@ -390,6 +394,10 @@ async function boot() {
                 px = spell.tipX;
                 py = spell.tipY;
                 pz = spell.tipZ;
+            } else if (i === 6) { // IceSpikes
+                px = spell.x;
+                py = spell.y;
+                pz = spell.z;
             }
 
             if (isActive && !prevSpellActive[i]) {

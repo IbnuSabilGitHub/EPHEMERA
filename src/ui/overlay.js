@@ -198,7 +198,7 @@ export class Overlay {
         ctrlList.innerHTML = `
             <div class="control-row"><span class="control-key">W A S D</span><span class="control-desc">Bergerak</span></div>
             <div class="control-row"><span class="control-key">Shift</span><span class="control-desc">Sprint</span></div>
-            <div class="control-row"><span class="control-key">1, 3 – 5</span><span class="control-desc">Spell</span></div>
+            <div class="control-row"><span class="control-key">1, 3 – 6</span><span class="control-desc">Spell</span></div>
             <div class="control-row"><span class="control-key">LMB</span><span class="control-desc">Ribbon</span></div>
             <div class="control-row"><span class="control-key">Space</span><span class="control-desc">Lompat</span></div>
             <div class="control-row"><span class="control-key">RMB</span><span class="control-desc">Snow Surf</span></div>
