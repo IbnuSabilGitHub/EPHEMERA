@@ -1,5 +1,5 @@
-import { createMainMenuHTML, initMainMenuEvents } from "./components/mainMenu.js";
-import { createPauseMenuHTML, initPauseMenuEvents } from "./components/pauseMenu.js";
+import { createMainMenu } from "./components/mainMenu.js";
+import { createPauseMenu } from "./components/pauseMenu.js";
 import { getGameState, onStateChange, GAME_STATES } from "../core/gameState.js";
 
 export class MenuSystem {
@@ -13,22 +13,15 @@ export class MenuSystem {
         document.body.appendChild(this.container);
 
         this.render();
-        this.initEvents();
         this.syncState(getGameState());
 
         onStateChange((state) => this.syncState(state));
     }
 
     render() {
-        this.container.innerHTML = `
-            ${createMainMenuHTML()}
-            ${createPauseMenuHTML()}
-        `;
-    }
-
-    initEvents() {
-        initMainMenuEvents(this.container, this.canvas);
-        initPauseMenuEvents(this.container);
+        this.container.innerHTML = "";
+        this.container.appendChild(createMainMenu(this.canvas));
+        this.container.appendChild(createPauseMenu());
     }
 
     /**

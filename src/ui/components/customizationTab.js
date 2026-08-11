@@ -1,4 +1,5 @@
 import { S, set } from "../../core/settings.js";
+import { el } from "../elements/dom.js";
 
 const SKINS = [
     { id: "ice", name: "Glacial Frost", color: "#38bdf8", borderCls: "border-sky-400", bgCls: "bg-sky-400/10", textCls: "text-sky-400", desc: "Crystalline elemental blue radiance" },
@@ -18,140 +19,99 @@ const OUTFITS = [
 
 /**
  * Render Character & Cloth Customization Tab Content.
- * @returns {string} HTML content
+ * @returns {HTMLElement} The customization tab element
  */
-export function renderCustomizationTab() {
-    const activeSkinId = S.characterSkin || "ice";
-    const activeOutfitId = S.characterOutfit || "archmage";
+export function createCustomizationTab() {
+    const container = el('div', { class: 'flex flex-col gap-10' });
 
-    return `
-        <div class="menu-tab-pane hidden" id="tab-customization">
-            <div class="flex flex-col gap-10">
-                
-                <div class="flex flex-col gap-4">
-                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">01. Character Outfit</h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-5 gap-px bg-white/10 border border-white/10">
-                        ${OUTFITS.map(
-                            (o) => {
-                                const isActive = o.id === activeOutfitId;
-                                return `
-                                    <button class="group bg-[#030508] p-5 flex flex-col items-start justify-between cursor-pointer transition-all focus:outline-none focus:ring-1 focus:ring-inset focus:ring-sky-400 hover:bg-white/[0.02] border border-transparent ${
-                                        isActive ? 'border-sky-400 bg-sky-400/5' : ''
-                                    }" data-outfit="${o.id}">
-                                        <div class="flex flex-col items-start text-left mb-6">
-                                            <span class="text-[9px] font-mono tracking-[0.2em] text-white/30 mb-4 group-hover:text-white/60 transition-colors uppercase">${o.tag}</span>
-                                            <span class="text-[12px] font-mono tracking-[0.1em] text-white mb-2 uppercase">${o.name}</span>
-                                            <span class="text-[9px] font-sans text-white/40 leading-relaxed line-clamp-2 h-[26px]">${o.desc}</span>
-                                        </div>
-                                        <div class="text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border ${
-                                            isActive ? 'text-sky-400 border-sky-400/30 bg-sky-400/10' : 'text-white/20 border-white/10'
-                                        }" data-badge>${isActive ? 'EQUIPPED' : 'SELECT'}</div>
-                                    </button>
-                                `;
-                            }
-                        ).join("")}
-                    </div>
-                </div>
+    // --- Outfits ---
+    const outfitGrid = el('div', { class: 'grid grid-cols-1 sm:grid-cols-5 gap-px bg-white/10 border border-white/10' });
+    const outfitCards = {};
 
-                <div class="flex flex-col gap-4">
-                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">02. Elemental Aura</h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-5 gap-px bg-white/10 border border-white/10">
-                        ${SKINS.map(
-                            (s) => {
-                                const isActive = s.id === activeSkinId;
-                                return `
-                                    <button class="group bg-[#030508] p-5 flex flex-col items-start justify-between cursor-pointer transition-all focus:outline-none focus:ring-1 focus:ring-inset focus:ring-white/50 hover:bg-white/[0.02] border border-transparent ${
-                                        isActive ? s.borderCls + ' ' + s.bgCls : ''
-                                    }" data-skin="${s.id}">
-                                        <div class="flex flex-col items-start text-left mb-6">
-                                            <div class="w-full h-1 mb-4 opacity-50 group-hover:opacity-100 transition-opacity" style="background-color: ${s.color};"></div>
-                                            <span class="text-[12px] font-mono tracking-[0.1em] mb-2 uppercase ${isActive ? s.textCls : 'text-white'}">${s.name}</span>
-                                            <span class="text-[9px] font-sans text-white/40 leading-relaxed line-clamp-2 h-[26px]">${s.desc}</span>
-                                        </div>
-                                        <div class="text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border ${
-                                            isActive ? s.textCls + ' ' + s.borderCls : 'text-white/20 border-white/10'
-                                        }" data-badge>${isActive ? 'EQUIPPED' : 'SELECT'}</div>
-                                    </button>
-                                `;
-                            }
-                        ).join("")}
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-/**
- * Bind click events for outfit and skin cards.
- * @param {HTMLElement} container
- */
-export function bindCustomizationTab(container) {
-    const outfitCards = container.querySelectorAll("[data-outfit]");
-    outfitCards.forEach((card) => {
-        card.addEventListener("click", () => {
-            const outfitId = card.dataset.outfit;
-            if (outfitId) {
-                set("characterOutfit", outfitId);
-                outfitCards.forEach((c) => {
-                    c.classList.remove("border-sky-400", "bg-sky-400/5");
-                    const badge = c.querySelector("[data-badge]");
-                    if (badge) {
-                        badge.textContent = "SELECT";
-                        badge.className = "text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border text-white/20 border-white/10";
-                    }
-                });
-                card.classList.add("border-sky-400", "bg-sky-400/5");
-                const badge = card.querySelector("[data-badge]");
-                if (badge) {
-                    badge.textContent = "EQUIPPED";
-                    badge.className = "text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border text-sky-400 border-sky-400/30 bg-sky-400/10";
-                }
-            }
+    const updateOutfits = () => {
+        const activeId = S.characterOutfit || "archmage";
+        Object.keys(outfitCards).forEach(id => {
+            const { btn, badge } = outfitCards[id];
+            const isActive = (id === activeId);
+            
+            btn.className = `group bg-[#030508] p-5 flex flex-col items-start justify-between cursor-pointer transition-all focus:outline-none focus:ring-1 focus:ring-inset focus:ring-sky-400 hover:bg-white/[0.02] border border-transparent ${isActive ? 'border-sky-400 bg-sky-400/5' : ''}`;
+            badge.className = `text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border ${isActive ? 'text-sky-400 border-sky-400/30 bg-sky-400/10' : 'text-white/20 border-white/10'}`;
+            badge.textContent = isActive ? 'EQUIPPED' : 'SELECT';
         });
-    });
+    };
 
-    const skinCards = container.querySelectorAll("[data-skin]");
-    skinCards.forEach((card) => {
-        card.addEventListener("click", () => {
-            const skinId = card.dataset.skin;
-            if (skinId) {
-                set("characterSkin", skinId);
-                
-                skinCards.forEach((c) => {
-                    const id = c.dataset.skin;
-                    const sk = SKINS.find(s => s.id === id);
-                    if (sk) {
-                        c.classList.remove(sk.borderCls, sk.bgCls);
-                        const title = c.querySelector("span:nth-of-type(1)");
-                        if (title) {
-                            title.classList.remove(sk.textCls);
-                            title.classList.add("text-white");
-                        }
-                    }
-                    const badge = c.querySelector("[data-badge]");
-                    if (badge) {
-                        badge.textContent = "SELECT";
-                        badge.className = "text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border text-white/20 border-white/10";
-                    }
-                });
-
-                const activeSkin = SKINS.find(s => s.id === skinId);
-                if (activeSkin) {
-                    card.classList.add(activeSkin.borderCls, activeSkin.bgCls);
-                    const title = card.querySelector("span:nth-of-type(1)");
-                    if (title) {
-                        title.classList.add(activeSkin.textCls);
-                        title.classList.remove("text-white");
-                    }
-                    const badge = card.querySelector("[data-badge]");
-                    if (badge) {
-                        badge.textContent = "EQUIPPED";
-                        badge.className = `text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border ${activeSkin.textCls} ${activeSkin.borderCls}`;
-                    }
-                }
+    OUTFITS.forEach(o => {
+        const badge = el('div', { 'data-badge': '' });
+        const btn = el('button', {
+            onClick: () => {
+                set('characterOutfit', o.id);
+                updateOutfits();
             }
-        });
+        },
+            el('div', { class: 'flex flex-col items-start text-left mb-6' },
+                el('span', { class: 'text-[9px] font-mono tracking-[0.2em] text-white/30 mb-4 group-hover:text-white/60 transition-colors uppercase' }, o.tag),
+                el('span', { class: 'text-[12px] font-mono tracking-[0.1em] text-white mb-2 uppercase' }, o.name),
+                el('span', { class: 'text-[9px] font-sans text-white/40 leading-relaxed line-clamp-2 h-[26px]' }, o.desc)
+            ),
+            badge
+        );
+        outfitCards[o.id] = { btn, badge };
+        outfitGrid.appendChild(btn);
     });
-}
+    updateOutfits();
 
+    const outfitSection = el('div', { class: 'flex flex-col gap-4' },
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '01. Character Outfit'),
+        outfitGrid
+    );
+    container.appendChild(outfitSection);
+
+    // --- Skins ---
+    const skinGrid = el('div', { class: 'grid grid-cols-1 sm:grid-cols-5 gap-px bg-white/10 border border-white/10' });
+    const skinCards = {};
+
+    const updateSkins = () => {
+        const activeId = S.characterSkin || "ice";
+        Object.keys(skinCards).forEach(id => {
+            const { btn, badge, nameEl, def } = skinCards[id];
+            const isActive = (id === activeId);
+
+            btn.className = `group bg-[#030508] p-5 flex flex-col items-start justify-between cursor-pointer transition-all focus:outline-none focus:ring-1 focus:ring-inset focus:ring-white/50 hover:bg-white/[0.02] border border-transparent ${isActive ? def.borderCls + ' ' + def.bgCls : ''}`;
+            nameEl.className = `text-[12px] font-mono tracking-[0.1em] mb-2 uppercase ${isActive ? def.textCls : 'text-white'}`;
+            badge.className = `text-[9px] font-mono tracking-[0.2em] px-2 py-1 uppercase transition-colors border ${isActive ? def.textCls + ' ' + def.borderCls : 'text-white/20 border-white/10'}`;
+            badge.textContent = isActive ? 'EQUIPPED' : 'SELECT';
+        });
+    };
+
+    SKINS.forEach(s => {
+        const badge = el('div', { 'data-badge': '' });
+        const nameEl = el('span', {}, s.name);
+        const colorBar = el('div', { class: 'w-full h-1 mb-4 opacity-50 group-hover:opacity-100 transition-opacity' });
+        colorBar.style.backgroundColor = s.color;
+
+        const btn = el('button', {
+            onClick: () => {
+                set('characterSkin', s.id);
+                updateSkins();
+            }
+        },
+            el('div', { class: 'flex flex-col items-start text-left mb-6' },
+                colorBar,
+                nameEl,
+                el('span', { class: 'text-[9px] font-sans text-white/40 leading-relaxed line-clamp-2 h-[26px]' }, s.desc)
+            ),
+            badge
+        );
+        skinCards[s.id] = { btn, badge, nameEl, def: s };
+        skinGrid.appendChild(btn);
+    });
+    updateSkins();
+
+    const skinSection = el('div', { class: 'flex flex-col gap-4' },
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '02. Elemental Aura'),
+        skinGrid
+    );
+    container.appendChild(skinSection);
+
+    return container;
+}

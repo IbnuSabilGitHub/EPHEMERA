@@ -6,22 +6,30 @@
  */
 
 import { getProgress, setHintsShown } from "../core/progress.js";
+import { el } from "./elements/dom.js";
 
 export class ControlHints {
     constructor() {
-        const el = document.createElement("div");
-        el.id = "control-hints";
-        el.innerHTML = `
-            <div class="hint-item"><span class="hint-key">WASD</span><span class="hint-desc">Bergerak</span></div>
-            <div class="hint-item"><span class="hint-key">RMB</span><span class="hint-desc">Surf</span></div>
-            <div class="hint-item"><span class="hint-key">Space</span><span class="hint-desc">Lompat</span></div>
-            <div class="hint-item"><span class="hint-key">1-6</span><span class="hint-desc">Spell</span></div>
-            <div class="hint-item"><span class="hint-key">K</span><span class="hint-desc">Ganti Skin</span></div>
-            <div class="hint-item"><span class="hint-key">L</span><span class="hint-desc">Ganti Pakaian</span></div>
-            <div class="hint-item"><span class="hint-key">H</span><span class="hint-desc">Sembunyikan HUD</span></div>
-        `;
-        document.body.appendChild(el);
-        this.el = el;
+        const hintItems = [
+            { key: "WASD", desc: "Bergerak" },
+            { key: "RMB", desc: "Surf" },
+            { key: "Space", desc: "Lompat" },
+            { key: "1-6", desc: "Spell" },
+            { key: "Esc", desc: "Menu / Settings" },
+            { key: "H", desc: "Sembunyikan HUD" }
+        ];
+
+        this.el = el('div', { 
+            id: 'control-hints',
+            class: 'fixed bottom-10 left-1/2 -translate-x-1/2 z-50 pointer-events-none font-sans text-[11px] text-white/65 bg-[#080c13]/50 border border-sky-400/10 backdrop-blur-md rounded-md px-4 py-2.5 flex gap-4 opacity-0 transition-opacity duration-1000 shadow-[0_4px_20px_rgba(0,0,0,0.3)]'
+        },
+            ...hintItems.map(h => el('div', { class: 'flex gap-1.5 items-baseline' },
+                el('span', { class: 'font-mono text-sky-400 font-semibold' }, h.key),
+                el('span', { class: 'text-white/70' }, h.desc)
+            ))
+        );
+
+        document.body.appendChild(this.el);
         this.visible = false;
         this.hudVisible = true;
         this.timeoutId = null;
@@ -40,7 +48,8 @@ export class ControlHints {
         this.visible = true;
         // Trigger browser reflow before adding class for transition
         void this.el.offsetWidth;
-        this.el.classList.add("show");
+        this.el.classList.add("opacity-100");
+        this.el.classList.remove("opacity-0");
 
         // Set automatic fade-out after 10 seconds
         this.timeoutId = setTimeout(() => {
@@ -51,7 +60,8 @@ export class ControlHints {
     fade() {
         if (!this.visible) return;
         this.visible = false;
-        this.el.classList.remove("show");
+        this.el.classList.remove("opacity-100");
+        this.el.classList.add("opacity-0");
         setHintsShown(true);
 
         // Remove element from DOM after transition completes
@@ -69,9 +79,9 @@ export class ControlHints {
     setVisible(v) {
         this.hudVisible = v;
         if (v) {
-            this.el.classList.remove("hidden-hud");
+            this.el.classList.remove("!hidden");
         } else {
-            this.el.classList.add("hidden-hud");
+            this.el.classList.add("!hidden");
         }
     }
 }

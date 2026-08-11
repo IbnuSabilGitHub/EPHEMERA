@@ -18,6 +18,39 @@
     from { opacity: 0; transform: translate3d(0, 14px, 0); }
     to   { opacity: 1; transform: none; }
 }
+/* Reusable UI Components */
+@layer components {
+    .btn-menu {
+        @apply relative bg-transparent text-white/50 font-mono flex items-center cursor-pointer transition-all duration-300 text-left hover:text-white focus:text-white focus:outline-none focus:ring-1 focus:ring-white/50 focus:ring-offset-8 focus:ring-offset-[#030508];
+    }
+    
+    .btn-preset {
+        @apply flex-1 py-4 px-4 text-[11px] font-mono tracking-[0.2em] cursor-pointer transition-all duration-200 border-r border-white/10 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-white/50 bg-transparent text-white/40 hover:bg-white/5 hover:text-white/60;
+    }
+    .btn-preset.active {
+        @apply bg-white/10 text-white font-semibold;
+    }
+
+    .slider-track {
+        @apply w-full h-[1px] bg-white/20 appearance-none outline-none cursor-pointer focus:bg-white/40 focus:ring-1 focus:ring-white/50 focus:ring-offset-8 focus:ring-offset-[#030508];
+    }
+    .slider-track::-webkit-slider-thumb {
+        @apply appearance-none w-1 h-3 bg-white hover:bg-sky-400 hover:h-4 hover:w-2 transition-all duration-200 cursor-grab active:cursor-grabbing;
+    }
+
+    .toggle-base {
+        @apply w-12 h-6 bg-white/10 relative cursor-pointer transition-colors border border-transparent focus:outline-none focus:ring-1 focus:ring-white/50 focus:ring-offset-4 focus:ring-offset-[#030508];
+    }
+    .toggle-base::after {
+        @apply content-[''] absolute top-0 left-0 w-4 h-[22px] bg-white/30 transition-all duration-300;
+    }
+    .toggle-base.on {
+        @apply bg-sky-400/20 border-sky-400/50;
+    }
+    .toggle-base.on::after {
+        @apply translate-x-8 bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.5)];
+    }
+}
 
 /* F1 Overlay Brutalist Redesign */
 #ov {
@@ -155,61 +188,6 @@
 #ov .milestone-title-row .status-done {
     @apply text-sky-400;
 }
-#ov .milestone-title-row .status-todo {
-    @apply text-white/40;
-}
-#ov .milestone-desc {
-    @apply text-white/40 text-[9px] font-sans leading-relaxed mt-1;
-}
-#ov .milestone-progress-row {
-    @apply flex items-center gap-2 mt-1.5 font-mono text-[9px];
-}
-#ov .milestone-bar {
-    @apply text-sky-400/70 tracking-widest;
-}
-#ov .milestone-pct {
-    @apply text-white min-w-[28px] text-right;
-}
-#ov .controls-list {
-    @apply flex flex-col gap-1;
-}
-#ov .control-row {
-    @apply flex justify-between py-1.5 border-b border-white/5;
-}
-#ov .control-key {
-    @apply text-sky-400 font-mono tracking-[0.1em] uppercase;
-}
-#ov .control-desc {
-    @apply text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right;
-}
 
-/* Control Hints HUD */
-#control-hints {
-    @apply fixed bottom-10 left-1/2 -translate-x-1/2 z-50 pointer-events-none font-sans text-[11px] text-white/65 bg-[#080c13]/50 border border-sky-400/10 backdrop-blur-md rounded-md px-4 py-2.5 flex gap-4 opacity-0 transition-opacity duration-1000 shadow-[0_4px_20px_rgba(0,0,0,0.3)];
-}
-#control-hints.show {
-    @apply opacity-100;
-}
-#control-hints.hidden-hud {
-    @apply !hidden;
-}
-#control-hints .hint-item {
-    @apply flex gap-1.5 items-baseline;
-}
-#control-hints .hint-key {
-    @apply font-mono text-sky-400 font-semibold;
-}
-#control-hints .hint-desc {
-    @apply text-white/70;
-}
 
-/* Milestone Notification HUD */
-#milestone-notif-container {
-    @apply fixed top-[60px] left-1/2 -translate-x-1/2 z-[90] pointer-events-none font-sans text-[13px] font-light tracking-[0.15em] text-white/75 uppercase text-center opacity-0 transition-opacity duration-500 whitespace-nowrap drop-shadow-[0_1px_8px_rgba(0,0,0,0.6)];
-}
-#milestone-notif-container.show {
-    @apply opacity-100;
-}
-#milestone-notif-container.hidden-hud {
-    @apply !hidden;
-}
+

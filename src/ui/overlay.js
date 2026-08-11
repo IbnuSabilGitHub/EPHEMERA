@@ -1,307 +1,129 @@
 /**
- * Settings + performance overlay. Hidden by default, toggled with F1 / backtick.
+ * Performance & Debug overlay. Hidden by default, toggled with F1 / backtick.
  *
- * This is the only UI in the demo. It is built once from `SCHEMA`; the readouts
- * refresh on a 4 Hz timer rather than per frame, because formatting numbers into
- * strings 90 times a second is steady garbage for no benefit. The frame graph
- * redraws at 20 Hz — fast enough to watch a hitch appear, cheap enough to
- * ignore.
+ * This overlay is exclusively for technical debugging (FPS, frame graph, camera state).
+ * Game settings and milestones have been moved to the ESC Pause Menu.
  */
 
-import { S, SCHEMA, set, applyPreset } from "../core/settings.js";
 import { stats, systemMs, FrameGraph, spikes, resetSpikes } from "../core/perf.js";
-import { getMilestoneStates } from "../core/milestoneTracker.js";
-import { setSFXVolume } from "../audio/footstep.js";
-import { getProgress, saveAudioSettings } from "../core/progress.js";
+import { el } from "./elements/dom.js";
+
+const RAD = 180 / Math.PI;
+
+function fmt2(v) {
+    const s = v.toFixed(2);
+    return v < 0 ? s : " " + s;
+}
+
+function wrapDeg(d) {
+    d %= 360;
+    return d < 0 ? d + 360 : d;
+}
+
+function signDeg(d) {
+    return (d >= 0 ? "+" : "") + d.toFixed(1) + "°";
+}
+
+function fmtK(n) {
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(0) + "k";
+    return String(n);
+}
 
 export class Overlay {
     /**
      * @param {{ rig?: import("../core/camera.js").CameraRig,
      *           character?: import("../character/controller.js").CharacterController }} [refs]
-     *   Live systems the debug readouts sample. Optional so the overlay can be
-     *   constructed before they exist; see `attach()`.
      */
     constructor(refs) {
-        const el = document.createElement("div");
-        el.id = "ov";
-        document.body.appendChild(el);
-        this.el = el;
-
-        this.visible = false;
-
-        // --------------------------------------------------------- header
-        const hdr = document.createElement("div");
-        hdr.className = "hdr";
-        hdr.innerHTML = "<b>SNOWFLOW</b><i>F1 to close</i>";
-        el.appendChild(hdr);
-
-        // --------------------------------------------------------- tabs
-        const tabs = document.createElement("div");
-        tabs.className = "tabs";
-        el.appendChild(tabs);
-
-        const btnSettings = document.createElement("button");
-        btnSettings.className = "tab-btn active";
-        btnSettings.textContent = "SETTINGS";
-        tabs.appendChild(btnSettings);
-
-        const btnMilestones = document.createElement("button");
-        btnMilestones.className = "tab-btn";
-        btnMilestones.textContent = "MILESTONES";
-        tabs.appendChild(btnMilestones);
-
-        const settingsTab = document.createElement("div");
-        settingsTab.className = "tab-content active";
-        el.appendChild(settingsTab);
-        this.settingsTabEl = settingsTab;
-
-        const milestonesTab = document.createElement("div");
-        milestonesTab.className = "tab-content";
-        el.appendChild(milestonesTab);
-        this.milestonesTabEl = milestonesTab;
-
-        btnSettings.onclick = () => {
-            btnSettings.classList.add("active");
-            btnMilestones.classList.remove("active");
-            settingsTab.classList.add("active");
-            milestonesTab.classList.remove("active");
-        };
-
-        btnMilestones.onclick = () => {
-            btnMilestones.classList.add("active");
-            btnSettings.classList.remove("active");
-            milestonesTab.classList.add("active");
-            settingsTab.classList.remove("active");
-            this._refreshMilestones();
-        };
-
-        // ----------------------------------------------------- frame graph
-        const cv = document.createElement("canvas");
-        cv.width = 304;
-        cv.height = 66;
-        settingsTab.appendChild(cv);
-        this.graph = new FrameGraph(cv);
-
-        // --------------------------------------------------------- numbers
-        const nums = document.createElement("div");
-        nums.className = "nums";
-        settingsTab.appendChild(nums);
-
-        /** @type {Record<string, HTMLElement>} */
-        this.readouts = {};
-        this._mkNum(nums, "fps", "fps");
-        this._mkNum(nums, "fpsLow", "1% low");
-        this._mkNum(nums, "median", "median");
-        this._mkNum(nums, "p99", "99th");
-        this._mkNum(nums, "gpu", "gpu ms");
-        this._mkNum(nums, "draws", "draws");
-        this._mkNum(nums, "tris", "tris");
-        this._mkNum(nums, "spikes", "spikes");
-        this._mkNum(nums, "res", "res");
-
-        // ---------------------------------------------------- frame budget
-        const bh = document.createElement("h2");
-        bh.textContent = "Frame budget";
-        settingsTab.appendChild(bh);
-        const budget = document.createElement("div");
-        budget.className = "nums budget";
-        settingsTab.appendChild(budget);
-        this.budgetEl = budget;
-        /** @type {Map<string, HTMLElement>} */
-        this.budgetRows = new Map();
-
-        // --------------------------------------------------------- camera
-        // Debug readout for framing a view and reproducing it later: everything
-        // the pose line below needs, in the units the rig actually stores.
         this.rig = refs?.rig ?? null;
         this.character = refs?.character ?? null;
-        this.spellAudio = refs?.spellAudio ?? null;
-        this.surfAudio = refs?.surfAudio ?? null;
-
-        const ch = document.createElement("h2");
-        ch.textContent = "Camera";
-        settingsTab.appendChild(ch);
-        const cam = document.createElement("div");
-        cam.className = "nums one cam";
-        settingsTab.appendChild(cam);
-        this._mkNum(cam, "camPos", "eye");
-        this._mkNum(cam, "camAng", "yaw / pitch");
-        this._mkNum(cam, "camArm", "arm / fov");
-        this._mkNum(cam, "chrPos", "player");
-        this._mkNum(cam, "chrMot", "speed / facing");
-
-        const pose = document.createElement("div");
-        pose.className = "pose";
-        pose.textContent = "—";
-        settingsTab.appendChild(pose);
-        this.poseEl = pose;
-
-        const pb = document.createElement("div");
-        pb.className = "presets";
-        settingsTab.appendChild(pb);
-        const copy = document.createElement("button");
-        copy.textContent = "copy pose";
-        copy.onclick = () => this._copyPose(copy);
-        pb.appendChild(copy);
-
-        // -------------------------------------------------------- presets
-        const ph = document.createElement("h2");
-        ph.textContent = "Quality";
-        settingsTab.appendChild(ph);
-        const pr = document.createElement("div");
-        pr.className = "presets";
-        settingsTab.appendChild(pr);
-        this.presetBtns = {};
-        for (const name of ["ultra", "high", "balanced"]) {
-            const b = document.createElement("button");
-            b.textContent = name;
-            b.onclick = () => {
-                applyPreset(name);
-                this._syncPresets();
-                this._syncWidgets();
-            };
-            pr.appendChild(b);
-            this.presetBtns[name] = b;
-        }
-        this._syncPresets();
-
-        // ------------------------------------------------------- controls
-        /** @type {Array<{k:string, sync:() => void}>} */
-        this.widgets = [];
-        for (let g = 0; g < SCHEMA.length; g++) this._mkGroup(SCHEMA[g]);
-
-        // ---------------------------------------------------- milestones tab
-        const mh = document.createElement("h2");
-        mh.textContent = "Milestones";
-        milestonesTab.appendChild(mh);
-
-        const mList = document.createElement("div");
-        mList.className = "milestone-list";
-        milestonesTab.appendChild(mList);
-        this.mListEl = mList;
-
-        // Cached number formatting so the 4 Hz refresh reuses one buffer path.
-        this._lastText = Object.create(null);
+        this.visible = false;
+        this.readouts = {};
+        this.budgetRows = new Map();
         this._acc = 0;
         this._graphAcc = 0;
         this._camAcc = 0;
         this._pose = "";
+
+        this._buildUI();
     }
 
-    /**
-     * Late-bind the systems the camera readout samples.
-     * @param {{ rig?: any, character?: any }} refs
-     */
     attach(refs) {
         if (refs.rig) this.rig = refs.rig;
         if (refs.character) this.character = refs.character;
-        if (refs.spellAudio) this.spellAudio = refs.spellAudio;
-        if (refs.surfAudio) this.surfAudio = refs.surfAudio;
     }
-
 
     _mkNum(parent, key, label) {
-        const d = document.createElement("div");
-        d.className = "num";
-        const a = document.createElement("span");
-        a.textContent = label;
-        const b = document.createElement("span");
-        b.textContent = "—";
-        d.appendChild(a);
-        d.appendChild(b);
-        parent.appendChild(d);
-        this.readouts[key] = b;
-        this.readouts[key + "_row"] = d;
+        const valEl = el('span', {}, '—');
+        const row = el('div', { class: 'flex justify-between font-mono text-[10px] tracking-wider py-1 border-b border-white/5' },
+            el('span', { class: 'text-white/40' }, label),
+            valEl
+        );
+        parent.appendChild(row);
+        this.readouts[key] = valEl;
+        this.readouts[key + "_row"] = row;
     }
 
-    _mkGroup(group) {
-        const h = document.createElement("h2");
-        h.textContent = group.group;
-        this.settingsTabEl.appendChild(h);
+    _buildUI() {
+        this.graphCanvas = el('canvas', { width: 304, height: 66, class: 'w-full mb-4 opacity-80' });
+        this.graph = new FrameGraph(this.graphCanvas);
 
-        for (let i = 0; i < group.items.length; i++) {
-            const it = group.items[i];
-            const row = document.createElement("div");
-            row.className = "row";
-            const lab = document.createElement("label");
-            lab.textContent = it.l;
-            row.appendChild(lab);
+        const statsContainer = el('div', { class: 'flex flex-col mb-6' });
+        this._mkNum(statsContainer, "fps", "fps");
+        this._mkNum(statsContainer, "fpsLow", "1% low");
+        this._mkNum(statsContainer, "median", "median");
+        this._mkNum(statsContainer, "p99", "99th");
+        this._mkNum(statsContainer, "gpu", "gpu ms");
+        this._mkNum(statsContainer, "draws", "draws");
+        this._mkNum(statsContainer, "tris", "tris");
+        this._mkNum(statsContainer, "spikes", "spikes");
+        this._mkNum(statsContainer, "res", "res");
 
-            if (it.t === "f") {
-                const r = document.createElement("input");
-                r.type = "range";
-                r.min = String(it.min);
-                r.max = String(it.max);
-                r.step = String(it.step);
-                r.value = String(S[it.k]);
-                const v = document.createElement("span");
-                v.className = "val";
-                v.textContent = fmtNum(S[it.k], it.step);
-                r.oninput = () => {
-                    const n = parseFloat(r.value);
-                    set(it.k, n);
-                    v.textContent = fmtNum(n, it.step);
-                };
-                row.appendChild(r);
-                row.appendChild(v);
-                this.widgets.push({
-                    k: it.k,
-                    sync: () => {
-                        r.value = String(S[it.k]);
-                        v.textContent = fmtNum(S[it.k], it.step);
-                    },
-                });
-            } else if (it.t === "b") {
-                const wrap = document.createElement("div");
-                wrap.className = "tog";
-                const sw = document.createElement("div");
-                sw.className = "sw" + (S[it.k] ? " on" : "");
-                sw.onclick = () => {
-                    const n = !S[it.k];
-                    set(it.k, n);
-                    sw.classList.toggle("on", n);
-                };
-                wrap.appendChild(sw);
-                row.appendChild(wrap);
-                row.appendChild(sw);
-                this.widgets.push({
-                    k: it.k,
-                    sync: () => sw.classList.toggle("on", !!S[it.k]),
-                });
-            } else if (it.t === "e") {
-                const sel = document.createElement("select");
-                for (let o = 0; o < it.opts.length; o++) {
-                    const op = document.createElement("option");
-                    op.value = it.opts[o];
-                    op.textContent = it.opts[o];
-                    sel.appendChild(op);
-                }
-                sel.value = String(S[it.k]);
-                sel.onchange = () => set(it.k, sel.value);
-                row.appendChild(sel);
-                this.widgets.push({ k: it.k, sync: () => (sel.value = String(S[it.k])) });
-            }
+        this.budgetEl = el('div', { class: 'flex flex-col mb-6' });
+        
+        const camContainer = el('div', { class: 'flex flex-col mb-4' });
+        this._mkNum(camContainer, "camPos", "eye");
+        this._mkNum(camContainer, "camAng", "yaw / pitch");
+        this._mkNum(camContainer, "camArm", "arm / fov");
+        this._mkNum(camContainer, "chrPos", "player");
+        this._mkNum(camContainer, "chrMot", "speed / facing");
 
-            this.settingsTabEl.appendChild(row);
-        }
-    }
+        this.poseEl = el('div', { class: 'font-mono text-[9px] text-white/50 break-all bg-black/40 p-2 rounded border border-white/10 mb-2' }, '—');
+        const copyBtn = el('button', {
+            class: 'w-full py-1 border border-white/20 text-white/70 text-[9px] uppercase tracking-widest hover:border-sky-400 hover:text-sky-400 transition-colors',
+            onClick: (e) => this._copyPose(e.currentTarget)
+        }, 'copy pose');
 
-    _syncPresets() {
-        for (const k in this.presetBtns) {
-            this.presetBtns[k].classList.toggle("on", S.preset === k);
-        }
-    }
+        this.el = el('div', { 
+            id: 'ov',
+            class: 'fixed top-0 right-0 w-[340px] h-full bg-[#030508]/90 backdrop-blur-xl border-l border-white/10 text-white p-5 overflow-y-auto z-50 transform translate-x-full transition-transform duration-300 pointer-events-none'
+        },
+            el('div', { class: 'flex justify-between items-end border-b border-sky-400/50 pb-2 mb-6' },
+                el('span', { class: 'font-mono text-[12px] tracking-[0.2em] font-bold' }, 'DEBUG_SYS'),
+                el('span', { class: 'font-sans text-[9px] text-white/40 uppercase' }, 'F1 to close')
+            ),
+            this.graphCanvas,
+            statsContainer,
+            el('h2', { class: 'font-mono text-[10px] text-sky-400 uppercase tracking-[0.2em] mb-2' }, 'Frame Budget'),
+            this.budgetEl,
+            el('h2', { class: 'font-mono text-[10px] text-sky-400 uppercase tracking-[0.2em] mb-2' }, 'Camera / Rig'),
+            camContainer,
+            this.poseEl,
+            copyBtn
+        );
 
-    _syncWidgets() {
-        for (let i = 0; i < this.widgets.length; i++) this.widgets[i].sync();
+        document.body.appendChild(this.el);
     }
 
     toggle() {
         this.visible = !this.visible;
-        this.el.classList.toggle("show", this.visible);
         if (this.visible) {
-            this._syncWidgets();
-            this._refreshMilestones();
+            this.el.classList.remove('translate-x-full');
+            this.el.classList.add('pointer-events-auto');
+        } else {
+            this.el.classList.add('translate-x-full');
+            this.el.classList.remove('pointer-events-auto');
         }
     }
 
@@ -318,8 +140,6 @@ export class Overlay {
             this.graph.draw();
         }
 
-        // Camera refreshes faster than the perf numbers — at 4 Hz you can't tell
-        // which way you nudged the rig.
         this._camAcc += dtMs;
         if (this._camAcc >= 100) {
             this._camAcc = 0;
@@ -335,19 +155,17 @@ export class Overlay {
         this._txt(r.fpsLow, stats.fpsLow.toFixed(0));
         this._txt(r.median, stats.median.toFixed(2));
         this._txt(r.p99, stats.p99.toFixed(2));
-        // A dash rather than 0.00 when the adapter has no timestamp query: an
-        // unavailable number and a zero one are not the same claim.
         this._txt(r.gpu, stats.gpuMs > 0 ? stats.gpuMs.toFixed(2) : "—");
         this._txt(r.draws, String(stats.drawCalls));
         this._txt(r.tris, fmtK(stats.triangles));
         this._txt(r.spikes, String(spikes.count));
         this._txt(r.res, engine.getRenderWidth() + "x" + engine.getRenderHeight());
 
-        r.fps_row.className = "num" + (stats.fps < 60 ? " bad" : stats.fps < 88 ? " warn" : "");
-        r.fpsLow_row.className = "num" + (stats.fpsLow < 60 ? " bad" : stats.fpsLow < 75 ? " warn" : "");
-        r.spikes_row.className = "num" + (spikes.count > 0 ? " warn" : "");
+        r.fps_row.className = "flex justify-between font-mono text-[10px] tracking-wider py-1 border-b border-white/5 " + (stats.fps < 60 ? "text-red-400" : stats.fps < 88 ? "text-yellow-400" : "text-white");
+        r.fpsLow_row.className = "flex justify-between font-mono text-[10px] tracking-wider py-1 border-b border-white/5 " + (stats.fpsLow < 60 ? "text-red-400" : stats.fpsLow < 75 ? "text-yellow-400" : "text-white");
+        r.spikes_row.className = "flex justify-between font-mono text-[10px] tracking-wider py-1 border-b border-white/5 " + (spikes.count > 0 ? "text-yellow-400" : "text-white");
 
-        // Per-system costs — rows are created lazily and then only mutated.
+        // Per-system costs
         for (const name in systemMs) {
             let row = this.budgetRows.get(name);
             if (!row) {
@@ -359,7 +177,6 @@ export class Overlay {
         }
     }
 
-    // ------------------------------------------------------------- camera
     _updateCamera() {
         const rig = this.rig;
         const r = this.readouts;
@@ -370,26 +187,14 @@ export class Overlay {
 
         const p = rig.camera.position;
         this._txt(r.camPos, fmt2(p.x) + "  " + fmt2(p.y) + "  " + fmt2(p.z));
-        // Yaw wrapped to a compass reading; pitch signed, positive = looking
-        // down, which is the rig's own convention.
-        this._txt(
-            r.camAng,
-            wrapDeg(rig.yaw * RAD).toFixed(1) + "°  " + signDeg(rig.pitch * RAD)
-        );
-        this._txt(
-            r.camArm,
-            rig.distance.toFixed(2) + " m  " + (rig.fov * RAD).toFixed(1) + "° v"
-        );
+        this._txt(r.camAng, wrapDeg(rig.yaw * RAD).toFixed(1) + "°  " + signDeg(rig.pitch * RAD));
+        this._txt(r.camArm, rig.distance.toFixed(2) + " m  " + (rig.fov * RAD).toFixed(1) + "° v");
 
         const c = this.character;
         if (c) {
             const q = c.position;
             this._txt(r.chrPos, fmt2(q.x) + "  " + fmt2(q.y) + "  " + fmt2(q.z));
-            this._txt(
-                r.chrMot,
-                c.speed.toFixed(2) + " m/s  " + wrapDeg(c.facing * RAD).toFixed(0) + "°" +
-                (c.surf > 0.01 ? "  surf " + c.surf.toFixed(2) : "")
-            );
+            this._txt(r.chrMot, c.speed.toFixed(2) + " m/s  " + wrapDeg(c.facing * RAD).toFixed(0) + "°" + (c.surf > 0.01 ? "  surf " + c.surf.toFixed(2) : ""));
         } else {
             this._txt(r.chrPos, "—");
             this._txt(r.chrMot, "—");
@@ -399,22 +204,15 @@ export class Overlay {
         this._txt(this.poseEl, this._pose);
     }
 
-    /** A one-liner that reproduces the current pose. Paste it into the console. */
     _poseScript() {
         const rig = this.rig;
         if (!rig) return "—";
         const c = this.character;
         let s = "const s=SNOWFLOW;";
         if (c) {
-            s +=
-                "s.character.position.set(" +
-                fmt2(c.position.x) + "," + fmt2(c.position.y) + "," + fmt2(c.position.z) +
-                ");s.character.facing=" + c.facing.toFixed(3) + ";";
+            s += "s.character.position.set(" + fmt2(c.position.x) + "," + fmt2(c.position.y) + "," + fmt2(c.position.z) + ");s.character.facing=" + c.facing.toFixed(3) + ";";
         }
-        s +=
-            "s.rig.yaw=" + rig.yaw.toFixed(3) +
-            ";s.rig.pitch=" + rig.pitch.toFixed(3) +
-            ";s.rig.distance=s.rig.distanceTarget=" + rig.distance.toFixed(2) + ";";
+        s += "s.rig.yaw=" + rig.yaw.toFixed(3) + ";s.rig.pitch=" + rig.pitch.toFixed(3) + ";s.rig.distance=s.rig.distanceTarget=" + rig.distance.toFixed(2) + ";";
         return s;
     }
 
@@ -425,8 +223,6 @@ export class Overlay {
             if (!ok) console.log(text);
             setTimeout(() => (btn.textContent = "copy pose"), 1200);
         };
-        // Clipboard access can be refused (no focus, insecure context); the
-        // console fallback still gets the pose out.
         try {
             navigator.clipboard.writeText(text).then(() => done(true), () => done(false));
         } catch {
@@ -434,7 +230,6 @@ export class Overlay {
         }
     }
 
-    /** Only touch the DOM when the string actually changed. */
     _txt(el, s) {
         if (el._v !== s) {
             el._v = s;
@@ -445,120 +240,4 @@ export class Overlay {
     resetSpikes() {
         resetSpikes();
     }
-
-    _refreshMilestones() {
-        if (!this.mListEl) return;
-        this.mListEl.innerHTML = "";
-
-        const states = getMilestoneStates();
-
-        // Sort: completed (done) milestones first, then in-progress.
-        states.sort((a, b) => {
-            if (a.done && !b.done) return -1;
-            if (!a.done && b.done) return 1;
-            return 0;
-        });
-
-        for (let i = 0; i < states.length; i++) {
-            const m = states[i];
-
-            const item = document.createElement("div");
-            item.className = "milestone-item";
-
-            // Title row
-            const titleRow = document.createElement("div");
-            titleRow.className = "milestone-title-row";
-
-            const titleLeft = document.createElement("span");
-            const icon = m.done ? "✓" : "○";
-            const iconClass = m.done ? "status-done" : "status-todo";
-            titleLeft.innerHTML = `<span class="${iconClass}">${icon}</span>&nbsp;&nbsp;${m.label}`;
-            titleRow.appendChild(titleLeft);
-
-            const titleRight = document.createElement("span");
-            if (m.done) {
-                titleRight.className = "status-done";
-                titleRight.textContent = "Selesai";
-            } else {
-                titleRight.className = "status-todo";
-                titleRight.textContent = "";
-            }
-            titleRow.appendChild(titleRight);
-            item.appendChild(titleRow);
-
-            // Description
-            const desc = document.createElement("div");
-            desc.className = "milestone-desc";
-            desc.textContent = m.desc;
-            item.appendChild(desc);
-
-            // Progress bar & percentage (if not done)
-            if (!m.done) {
-                const progRow = document.createElement("div");
-                progRow.className = "milestone-progress-row";
-
-                const barSpan = document.createElement("span");
-                barSpan.className = "milestone-bar";
-                barSpan.textContent = makeProgressBar(m.progress);
-                progRow.appendChild(barSpan);
-
-                const pctSpan = document.createElement("span");
-                pctSpan.className = "milestone-pct";
-                pctSpan.textContent = Math.round(m.progress * 100) + "%";
-                progRow.appendChild(pctSpan);
-
-                item.appendChild(progRow);
-            }
-
-            this.mListEl.appendChild(item);
-        }
-    }
-}
-
-/** Generate a text-based progress bar using block characters. */
-function makeProgressBar(p) {
-    const len = 10;
-    let s = "";
-    for (let i = 0; i < len; i++) {
-        const threshold = (i + 0.5) / len;
-        const fullThreshold = (i + 1) / len;
-        if (p >= fullThreshold) {
-            s += "▓";
-        } else if (p >= threshold) {
-            s += "▒";
-        } else {
-            s += "░";
-        }
-    }
-    return "[" + s + "]";
-}
-
-const RAD = 180 / Math.PI;
-
-/** Fixed-width two-decimal metres, sign-padded so columns don't jitter. */
-function fmt2(v) {
-    const s = v.toFixed(2);
-    return v < 0 ? s : " " + s;
-}
-
-function wrapDeg(d) {
-    d %= 360;
-    return d < 0 ? d + 360 : d;
-}
-
-function signDeg(d) {
-    return (d >= 0 ? "+" : "") + d.toFixed(1) + "°";
-}
-
-function fmtNum(v, step) {
-    if (step >= 1) return v.toFixed(0);
-    if (step >= 0.01) return v.toFixed(2);
-    if (step >= 0.001) return v.toFixed(3);
-    return v.toFixed(4);
-}
-
-function fmtK(n) {
-    if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
-    if (n >= 1e3) return (n / 1e3).toFixed(0) + "k";
-    return String(n);
 }
