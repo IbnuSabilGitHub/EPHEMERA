@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+/* Custom utility & theme layer extensions for SNOWFLOW */
+@theme {
+  --color-ink: #070b12;
+  --color-ink-2: #0d141f;
+  --color-frost: #dbe6f2;
+  --color-frost-dim: #7d8ea3;
+  --color-accent: #8fc4e8;
+}

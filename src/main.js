@@ -5,7 +5,10 @@
  * adapter isn't there we say so once and stop.
  */
 
+import "./index.css";
+
 import { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
+
 // Side-effect import: installs `captureGPUFrameTime` / `getGPUFrameTimeCounter`
 // onto the engine prototype, which is what makes the overlay's GPU row a real
 // GPU number rather than the presentation cadence.
