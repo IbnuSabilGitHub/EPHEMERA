@@ -14,36 +14,6 @@
 
 export class MilestoneNotif {
     constructor() {
-        const style = document.createElement("style");
-        style.textContent = `
-            #milestone-notif-container {
-                position: fixed;
-                top: 60px;
-                left: 50%;
-                transform: translateX(-50%);
-                z-index: 90;
-                pointer-events: none;
-                font-family: ui-sans-serif, "Inter", "Segoe UI", system-ui, sans-serif;
-                font-size: 13px;
-                font-weight: 300;
-                letter-spacing: 0.15em;
-                color: rgba(255, 255, 255, 0.75);
-                text-transform: uppercase;
-                text-align: center;
-                opacity: 0;
-                transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-                white-space: nowrap;
-                text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
-            }
-            #milestone-notif-container.show {
-                opacity: 1;
-            }
-            #milestone-notif-container.hidden-hud {
-                display: none !important;
-            }
-        `;
-        document.head.appendChild(style);
-
         const el = document.createElement("div");
         el.id = "milestone-notif-container";
         document.body.appendChild(el);

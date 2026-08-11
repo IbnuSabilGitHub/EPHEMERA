@@ -6,7 +6,7 @@ import { setGameState, GAME_STATES } from "../../core/gameState.js";
  */
 export function createMainMenuHTML() {
     return `
-        <div id="main-menu" class="fixed inset-0 pointer-events-auto bg-[#030508]/60 backdrop-blur-3xl flex items-end justify-start p-[max(4vw,40px)] transition-all duration-700 z-[92] hidden">
+        <div id="main-menu" class="fixed inset-0 pointer-events-auto bg-[#030508]/60 backdrop-blur-3xl items-end justify-start p-[max(4vw,40px)] transition-all duration-700 z-[92] hidden">
             <div class="w-full max-w-[600px] flex flex-col gap-16 mb-4">
                 <div class="flex flex-col">
                     <h1 class="text-[clamp(42px,7.5vw,96px)] font-serif font-extralight tracking-[0.18em] text-white drop-shadow-[0_0_40px_rgba(255,255,255,0.15)] m-0 leading-none select-none uppercase">SNOWFLOW</h1>

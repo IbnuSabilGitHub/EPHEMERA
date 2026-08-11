@@ -37,10 +37,11 @@ import { DepthPass } from "./render/depthPass.js";
 import { PostChain } from "./post/postChain.js";
 import { whenReady } from "./core/gpuUtil.js";
 import * as loading from "./core/loading.js";
-import { initProgress } from "./core/progress.js";
+import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { initFootstep, playFootstep, playLanding } from "./audio/footstep.js";
+import { setSFXVolumeCallback } from "./ui/components/settingsTab.js";
+import { initFootstep, playFootstep, playLanding, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
@@ -188,6 +189,17 @@ async function boot() {
     const hints = new ControlHints();
     let hudVisible = true;
     initProgress();
+    const progress = getProgress();
+
+    // ----------------------------------------------------------------- hook audio
+    setSFXVolumeCallback((val) => {
+        setSFXVolume(val);
+        if (spellAudio) spellAudio.setVolume(val);
+        if (surfAudio) surfAudio.setVolume(val);
+        progress.settings.volumeSFX = val;
+        saveAudioSettings(val);
+    });
+
     initMilestones({
         onComplete: (label, id) => {
             console.log(`[milestone] ${id}: ${label} ✦`);

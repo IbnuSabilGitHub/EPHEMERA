@@ -14,119 +14,6 @@ import { getMilestoneStates } from "../core/milestoneTracker.js";
 import { setSFXVolume } from "../audio/footstep.js";
 import { getProgress, saveAudioSettings } from "../core/progress.js";
 
-const CSS = `
-#ov {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 80;
-  width: 336px; display: none;
-  font: 400 11px/1.5 ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
-  color: #cddaea;
-  background: rgba(8, 12, 19, 0.86);
-  backdrop-filter: blur(18px) saturate(1.2);
-  border-left: 1px solid rgba(143, 196, 232, 0.14);
-  overflow-y: auto; overscroll-behavior: contain;
-  padding: 14px 16px 40px;
-}
-#ov.show { display: block; }
-#ov::-webkit-scrollbar { width: 8px; }
-#ov::-webkit-scrollbar-thumb { background: rgba(143,196,232,0.16); border-radius: 4px; }
-
-#ov h2 {
-  font-size: 10px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase;
-  color: #6f8296; margin: 20px 0 8px; padding-bottom: 6px;
-  border-bottom: 1px solid rgba(143, 196, 232, 0.10);
-}
-#ov h2:first-child { margin-top: 0; }
-
-#ov .hdr {
-  display: flex; align-items: baseline; justify-content: space-between;
-  margin-bottom: 12px;
-}
-#ov .hdr b { font-size: 11px; font-weight: 600; letter-spacing: 0.3em; color: #e6eff8; }
-#ov .hdr i { font-style: normal; font-size: 9px; letter-spacing: 0.14em; color: #55677a; }
-
-#ov canvas { width: 100%; height: 66px; display: block;
-  background: rgba(0,0,0,0.32); border: 1px solid rgba(143,196,232,0.10); border-radius: 3px; }
-
-#ov .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 8px; }
-#ov .num { display: flex; justify-content: space-between; }
-#ov .num span:first-child { color: #6f8296; }
-#ov .num span:last-child { font-variant-numeric: tabular-nums; color: #dbe6f2; }
-#ov .num.warn span:last-child { color: #e8b04f; }
-#ov .num.bad  span:last-child { color: #e8734f; }
-
-#ov .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
-#ov .row > label { flex: 0 0 108px; color: #8fa3b8; cursor: default; }
-#ov .row > .val { flex: 0 0 46px; text-align: right; font-variant-numeric: tabular-nums; color: #dbe6f2; }
-
-#ov input[type=range] { flex: 1; -webkit-appearance: none; appearance: none;
-  height: 2px; background: rgba(143,196,232,0.18); border-radius: 2px; outline: none; }
-#ov input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none;
-  width: 10px; height: 10px; border-radius: 50%; background: #8fc4e8; cursor: grab;
-  box-shadow: 0 0 8px rgba(143,196,232,0.5); }
-#ov input[type=range]::-webkit-slider-thumb:active { cursor: grabbing; background: #eaf4ff; }
-
-#ov .tog { flex: 1; display: flex; align-items: center; justify-content: flex-end; }
-#ov .sw { width: 26px; height: 14px; border-radius: 7px; background: rgba(143,196,232,0.16);
-  position: relative; cursor: pointer; transition: background 140ms ease; }
-#ov .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px;
-  border-radius: 50%; background: #7d8ea3; transition: transform 140ms cubic-bezier(0.4,0,0.2,1), background 140ms ease; }
-#ov .sw.on { background: rgba(143,196,232,0.34); }
-#ov .sw.on::after { transform: translateX(12px); background: #eaf4ff; }
-
-#ov select { flex: 1; background: rgba(0,0,0,0.35); color: #dbe6f2;
-  border: 1px solid rgba(143,196,232,0.16); border-radius: 3px; padding: 2px 5px;
-  font: inherit; outline: none; cursor: pointer; }
-
-#ov .presets { display: flex; gap: 6px; margin-top: 4px; }
-#ov .presets button { flex: 1; background: rgba(143,196,232,0.07); color: #8fa3b8;
-  border: 1px solid rgba(143,196,232,0.14); border-radius: 3px; padding: 5px 0;
-  font: inherit; letter-spacing: 0.08em; cursor: pointer; transition: all 140ms ease; }
-#ov .presets button:hover { background: rgba(143,196,232,0.14); color: #dbe6f2; }
-#ov .presets button.on { background: rgba(143,196,232,0.22); color: #eaf4ff; border-color: rgba(143,196,232,0.4); }
-
-#ov .budget { margin-top: 4px; }
-#ov .budget .num span:last-child { color: #9fb4c8; }
-
-#ov .nums.one { grid-template-columns: 1fr; gap: 1px; }
-/* white-space: pre so the sign-padding in fmt2 survives — without it the
-   columns shift by a character every time a coordinate crosses zero. */
-#ov .cam .num span:last-child { color: #a9d3ef; letter-spacing: 0.02em; white-space: pre; }
-#ov .pose { margin-top: 7px; padding: 6px 7px; border-radius: 3px;
-  background: rgba(0,0,0,0.34); border: 1px solid rgba(143, 196, 232, 0.10);
-  color: #7f93a8; font-size: 10px; line-height: 1.45; word-break: break-all;
-  user-select: text; cursor: text; }
-
-#ov .tabs {
-  display: flex; gap: 8px; margin-bottom: 12px;
-  border-bottom: 1px solid rgba(143, 196, 232, 0.14); padding-bottom: 8px;
-}
-#ov .tab-btn {
-  flex: 1; background: none; border: none; color: #6f8296;
-  font: inherit; font-size: 10px; letter-spacing: 0.15em; padding: 6px 0;
-  cursor: pointer; text-align: center; transition: color 140ms ease, border-bottom 140ms ease;
-  border-bottom: 2px solid transparent; outline: none;
-}
-#ov .tab-btn:hover { color: #dbe6f2; }
-#ov .tab-btn.active { color: #8fc4e8; border-bottom: 2px solid #8fc4e8; font-weight: 600; }
-#ov .tab-content { display: none; }
-#ov .tab-content.active { display: block; }
-
-#ov .milestone-list { display: flex; flex-direction: column; gap: 14px; }
-#ov .milestone-item { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid rgba(143, 196, 232, 0.08); }
-#ov .milestone-item:last-child { border-bottom: none; }
-#ov .milestone-title-row { display: flex; justify-content: space-between; align-items: baseline; font-weight: 500; font-size: 11px; }
-#ov .milestone-title-row .status-done { color: #8fc4e8; }
-#ov .milestone-title-row .status-todo { color: #6f8296; }
-#ov .milestone-desc { color: #8fa3b8; font-size: 10px; line-height: 1.45; }
-#ov .milestone-progress-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-family: ui-monospace, "SF Mono", monospace; font-size: 10px; }
-#ov .milestone-bar { color: #a9d3ef; letter-spacing: 0.05em; }
-#ov .milestone-pct { color: #dbe6f2; min-width: 28px; text-align: right; }
-#ov .controls-list { display: flex; flex-direction: column; gap: 4px; }
-#ov .control-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(143, 196, 232, 0.08); }
-#ov .control-key { color: #8fc4e8; font-weight: 600; }
-#ov .control-desc { color: #cddaea; text-align: right; }
-`;
-
 export class Overlay {
     /**
      * @param {{ rig?: import("../core/camera.js").CameraRig,
@@ -135,10 +22,6 @@ export class Overlay {
      *   constructed before they exist; see `attach()`.
      */
     constructor(refs) {
-        const style = document.createElement("style");
-        style.textContent = CSS;
-        document.head.appendChild(style);
-
         const el = document.createElement("div");
         el.id = "ov";
         document.body.appendChild(el);
@@ -167,12 +50,6 @@ export class Overlay {
         btnMilestones.textContent = "MILESTONES";
         tabs.appendChild(btnMilestones);
 
-        const btnControls = document.createElement("button");
-        btnControls.className = "tab-btn";
-        btnControls.textContent = "CONTROLS";
-        tabs.appendChild(btnControls);
-
-        // Create Tab contents
         const settingsTab = document.createElement("div");
         settingsTab.className = "tab-content active";
         el.appendChild(settingsTab);
@@ -183,56 +60,19 @@ export class Overlay {
         el.appendChild(milestonesTab);
         this.milestonesTabEl = milestonesTab;
 
-        const controlsTab = document.createElement("div");
-        controlsTab.className = "tab-content";
-        el.appendChild(controlsTab);
-        this.controlsTabEl = controlsTab;
-
-        // Initialize Controls Tab UI
-        const ch2 = document.createElement("h2");
-        ch2.textContent = "Controls";
-        controlsTab.appendChild(ch2);
-
-        const ctrlList = document.createElement("div");
-        ctrlList.className = "controls-list";
-        ctrlList.innerHTML = `
-            <div class="control-row"><span class="control-key">W A S D</span><span class="control-desc">Bergerak</span></div>
-            <div class="control-row"><span class="control-key">Shift</span><span class="control-desc">Sprint</span></div>
-            <div class="control-row"><span class="control-key">1, 3 – 6</span><span class="control-desc">Spell</span></div>
-            <div class="control-row"><span class="control-key">LMB</span><span class="control-desc">Ribbon</span></div>
-            <div class="control-row"><span class="control-key">Space</span><span class="control-desc">Lompat</span></div>
-            <div class="control-row"><span class="control-key">RMB</span><span class="control-desc">Snow Surf</span></div>
-            <div class="control-row"><span class="control-key">H</span><span class="control-desc">Toggle HUD</span></div>
-            <div class="control-row"><span class="control-key">F1 / \`</span><span class="control-desc">Overlay ini</span></div>
-        `;
-        controlsTab.appendChild(ctrlList);
-
         btnSettings.onclick = () => {
             btnSettings.classList.add("active");
             btnMilestones.classList.remove("active");
-            btnControls.classList.remove("active");
             settingsTab.classList.add("active");
             milestonesTab.classList.remove("active");
-            controlsTab.classList.remove("active");
         };
 
         btnMilestones.onclick = () => {
             btnMilestones.classList.add("active");
             btnSettings.classList.remove("active");
-            btnControls.classList.remove("active");
             milestonesTab.classList.add("active");
             settingsTab.classList.remove("active");
-            controlsTab.classList.remove("active");
             this._refreshMilestones();
-        };
-
-        btnControls.onclick = () => {
-            btnControls.classList.add("active");
-            btnSettings.classList.remove("active");
-            btnMilestones.classList.remove("active");
-            controlsTab.classList.add("active");
-            settingsTab.classList.remove("active");
-            milestonesTab.classList.remove("active");
         };
 
         // ----------------------------------------------------- frame graph
@@ -330,9 +170,6 @@ export class Overlay {
         this.widgets = [];
         for (let g = 0; g < SCHEMA.length; g++) this._mkGroup(SCHEMA[g]);
 
-        // ------------------------------------------------------- audio controls
-        this._mkAudioSection();
-
         // ---------------------------------------------------- milestones tab
         const mh = document.createElement("h2");
         mh.textContent = "Milestones";
@@ -362,52 +199,6 @@ export class Overlay {
         if (refs.surfAudio) this.surfAudio = refs.surfAudio;
     }
 
-    _mkAudioSection() {
-        const h = document.createElement("h2");
-        h.textContent = "Audio";
-        this.settingsTabEl.appendChild(h);
-
-        const progress = getProgress();
-        const settings = progress.settings;
-
-        const makeAudioRow = (label, initialVal, onInput) => {
-            const row = document.createElement("div");
-            row.className = "row";
-            const lab = document.createElement("label");
-            lab.textContent = label;
-            row.appendChild(lab);
-
-            const r = document.createElement("input");
-            r.type = "range";
-            r.min = "0";
-            r.max = "1";
-            r.step = "0.05";
-            r.value = String(initialVal);
-
-            const v = document.createElement("span");
-            v.className = "val";
-            v.textContent = Math.round(initialVal * 100) + "%";
-
-            r.oninput = () => {
-                const val = parseFloat(r.value);
-                v.textContent = Math.round(val * 100) + "%";
-                onInput(val);
-            };
-
-            row.appendChild(r);
-            row.appendChild(v);
-            this.settingsTabEl.appendChild(row);
-        };
-
-        // SFX Slider
-        makeAudioRow("SFX", settings.volumeSFX, (val) => {
-            setSFXVolume(val);
-            if (this.spellAudio) this.spellAudio.setVolume(val);
-            if (this.surfAudio) this.surfAudio.setVolume(val);
-            settings.volumeSFX = val;
-            saveAudioSettings(settings.volumeSFX);
-        });
-    }
 
     _mkNum(parent, key, label) {
         const d = document.createElement("div");

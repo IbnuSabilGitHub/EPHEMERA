@@ -9,7 +9,7 @@ import { setGameState, GAME_STATES } from "../../core/gameState.js";
  */
 export function createPauseMenuHTML() {
     return `
-        <div id="pause-modal" class="fixed inset-0 pointer-events-auto bg-[#030508]/80 backdrop-blur-3xl z-[95] transition-opacity duration-500 hidden flex-row">
+        <div id="pause-modal" class="fixed inset-0 pointer-events-auto bg-[#030508]/80 backdrop-blur-3xl z-[95] transition-opacity duration-500 hidden">
             
             <!-- LEFT SIDEBAR: Navigation -->
             <div class="w-[30%] min-w-[320px] max-w-[480px] h-full border-r border-white/10 bg-[#030508]/40 flex flex-col justify-between p-[max(4vw,40px)]">
@@ -58,7 +58,6 @@ export function createPauseMenuHTML() {
                 ${renderSkillTreeTab()}
                 ${renderCustomizationTab()}
                 
-                <button class="absolute top-[max(4vw,40px)] right-[max(4vw,40px)] bg-transparent border-none text-white/30 text-[28px] font-light cursor-pointer hover:text-white transition-colors focus:outline-none z-10" id="btn-pause-close" title="Resume (ESC)">✕</button>
             </div>
         </div>
     `;

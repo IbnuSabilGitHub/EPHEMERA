@@ -42,16 +42,20 @@ export class MenuSystem {
         if (mainMenuEl) {
             if (state === GAME_STATES.MAIN_MENU) {
                 mainMenuEl.classList.remove("hidden");
+                mainMenuEl.classList.add("flex");
             } else {
                 mainMenuEl.classList.add("hidden");
+                mainMenuEl.classList.remove("flex");
             }
         }
 
         if (pauseModalEl) {
             if (state === GAME_STATES.PAUSED) {
                 pauseModalEl.classList.remove("hidden");
+                pauseModalEl.classList.add("flex");
             } else {
                 pauseModalEl.classList.add("hidden");
+                pauseModalEl.classList.remove("flex");
             }
         }
 

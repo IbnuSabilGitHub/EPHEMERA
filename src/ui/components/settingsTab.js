@@ -1,5 +1,11 @@
 import { S, set, applyPreset } from "../../core/settings.js";
 
+let _onSFXVolumeChange = null;
+
+export function setSFXVolumeCallback(cb) {
+    _onSFXVolumeChange = cb;
+}
+
 /**
  * Render the Graphics & Audio Settings Tab Content.
  * @returns {string} HTML content string
@@ -79,6 +85,22 @@ export function renderSettingsTab() {
                     </div>
                 </div>
 
+                <!-- Controls -->
+                <div class="flex flex-col gap-4">
+                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">04. Game Controls</h3>
+                    
+                    <div class="flex flex-col gap-1 py-2">
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">W A S D</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Bergerak</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">Shift</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Sprint</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">1, 3 – 6</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Spell</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">LMB</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Ribbon</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">Space</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Lompat</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">RMB</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Snow Surf</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">H</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Toggle HUD</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-white/5"><span class="text-sky-400 font-mono tracking-[0.1em] uppercase">F1 / \`</span><span class="text-white/70 font-sans text-[10px] uppercase tracking-[0.1em] text-right">Overlay Debug</span></div>
+                    </div>
+                </div>
+
             </div>
         </div>
     `;
@@ -150,19 +172,22 @@ export function bindSettingsTab(container) {
         });
     }
 
-    const bindAudioSlider = (id, labelId) => {
+    const bindAudioSlider = (id, labelId, onChange) => {
         const slider = /** @type {HTMLInputElement} */ (container.querySelector(`#${id}`));
         if (slider) {
             slider.addEventListener("input", (e) => {
                 const val = parseFloat(/** @type {HTMLInputElement} */ (e.target).value);
                 const label = container.querySelector(`#${labelId}`);
                 if (label) label.textContent = `[${Math.round(val * 100)}%]`;
+                if (onChange) onChange(val);
             });
         }
     };
     bindAudioSlider("setting-masterAudio", "audio-master-label");
     bindAudioSlider("setting-windAudio", "audio-wind-label");
-    bindAudioSlider("setting-sfxAudio", "audio-sfx-label");
+    bindAudioSlider("setting-sfxAudio", "audio-sfx-label", (val) => {
+        if (_onSFXVolumeChange) _onSFXVolumeChange(val);
+    });
 
     // Toggles
     const bindToggle = (id, key) => {

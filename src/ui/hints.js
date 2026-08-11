@@ -7,55 +7,8 @@
 
 import { getProgress, setHintsShown } from "../core/progress.js";
 
-const CSS = `
-#control-hints {
-    position: fixed;
-    bottom: 40px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 50;
-    pointer-events: none;
-    font-family: ui-sans-serif, "Inter", "Segoe UI", system-ui, sans-serif;
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.65);
-    background: rgba(8, 12, 19, 0.5);
-    border: 1px solid rgba(143, 196, 232, 0.1);
-    backdrop-filter: blur(12px);
-    border-radius: 6px;
-    padding: 10px 16px;
-    display: flex;
-    gap: 16px;
-    opacity: 0;
-    transition: opacity 1s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-}
-#control-hints.show {
-    opacity: 1;
-}
-#control-hints.hidden-hud {
-    display: none !important;
-}
-.hint-item {
-    display: flex;
-    gap: 6px;
-    align-items: baseline;
-}
-.hint-key {
-    font-family: ui-monospace, monospace;
-    color: #8fc4e8;
-    font-weight: 600;
-}
-.hint-desc {
-    color: rgba(219, 230, 242, 0.7);
-}
-`;
-
 export class ControlHints {
     constructor() {
-        const style = document.createElement("style");
-        style.textContent = CSS;
-        document.head.appendChild(style);
-
         const el = document.createElement("div");
         el.id = "control-hints";
         el.innerHTML = `
