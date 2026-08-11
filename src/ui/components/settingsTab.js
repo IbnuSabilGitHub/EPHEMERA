@@ -5,65 +5,80 @@ import { S, set, applyPreset } from "../../core/settings.js";
  * @returns {string} HTML content string
  */
 export function renderSettingsTab() {
+    const isPreset = (p) => S.preset === p;
+    const activePresetClass = 'bg-white/10 text-white font-semibold';
+    const inactivePresetClass = 'bg-transparent text-white/40 hover:bg-white/5 hover:text-white/80';
+
+    const renderToggle = (id, label, desc, isActive) => `
+        <button class="group flex justify-between items-center py-4 border-b border-white/5 cursor-pointer text-left focus:outline-none" id="${id}">
+            <div class="flex flex-col">
+                <span class="text-[11px] font-mono tracking-[0.2em] text-white transition-colors group-hover:text-sky-300 group-focus:text-sky-300">${label}</span>
+                <span class="text-[10px] font-sans text-white/40 mt-1.5">${desc}</span>
+            </div>
+            <div class="w-4 h-4 border flex items-center justify-center transition-all ${isActive ? 'bg-sky-400 border-sky-400' : 'bg-transparent border-white/30'} toggle-box">
+                <span class="text-[#030508] text-[8px] ${isActive ? 'opacity-100' : 'opacity-0'} toggle-mark">■</span>
+            </div>
+        </button>
+    `;
+
     return `
         <div class="menu-tab-pane active" id="tab-settings">
-            <div class="settings-grid">
-                <div class="settings-section">
-                    <h3 class="section-title"><span class="title-icon">⚡</span> Quality Presets</h3>
-                    <div class="preset-buttons">
-                        <button class="btn-preset ${S.preset === 'ultra' ? 'active' : ''}" data-preset="ultra">ULTRA</button>
-                        <button class="btn-preset ${S.preset === 'high' ? 'active' : ''}" data-preset="high">HIGH</button>
-                        <button class="btn-preset ${S.preset === 'balanced' ? 'active' : ''}" data-preset="balanced">BALANCED</button>
+            <div class="flex flex-col gap-10">
+                
+                <!-- Presets -->
+                <div class="flex flex-col gap-4">
+                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">01. Config Presets</h3>
+                    <div class="flex border border-white/10 bg-black/20">
+                        <button class="flex-1 py-4 px-4 text-[11px] font-mono tracking-[0.2em] cursor-pointer transition-all duration-200 border-r border-white/10 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-white/50 ${isPreset('ultra') ? activePresetClass : inactivePresetClass}" data-preset="ultra">ULTRA</button>
+                        <button class="flex-1 py-4 px-4 text-[11px] font-mono tracking-[0.2em] cursor-pointer transition-all duration-200 border-r border-white/10 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-white/50 ${isPreset('high') ? activePresetClass : inactivePresetClass}" data-preset="high">HIGH</button>
+                        <button class="flex-1 py-4 px-4 text-[11px] font-mono tracking-[0.2em] cursor-pointer transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-inset focus:ring-white/50 ${isPreset('balanced') ? activePresetClass : inactivePresetClass}" data-preset="balanced">BALANCED</button>
                     </div>
                 </div>
 
-                <div class="settings-section">
-                    <h3 class="section-title"><span class="title-icon">🖥️</span> Display & Rendering</h3>
-                    <div class="setting-row">
-                        <label>Resolution Scale <span>(${Math.round(S.resolutionScale * 100)}%)</span></label>
-                        <input type="range" class="slider-input" id="setting-resScale" min="0.5" max="1.5" step="0.05" value="${S.resolutionScale}">
+                <!-- Display -->
+                <div class="flex flex-col gap-4">
+                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">02. Rendering Pipeline</h3>
+                    
+                    <div class="flex flex-col gap-4 py-2 border-b border-white/5 pb-6">
+                        <label class="flex justify-between items-center text-[11px] font-mono tracking-[0.2em] text-white/80 select-none">
+                            <span>RESOLUTION_SCALE</span>
+                            <span class="text-sky-400 font-semibold" id="res-val-label">[${Math.round(S.resolutionScale * 100)}%]</span>
+                        </label>
+                        <input type="range" class="w-full h-[1px] bg-white/20 appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-1.5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:bg-sky-400 [&::-webkit-slider-thumb]:cursor-pointer focus:ring-2 focus:ring-sky-400/50" id="setting-resScale" min="0.5" max="1.5" step="0.05" value="${S.resolutionScale}">
                     </div>
 
-                    <div class="setting-row-toggle">
-                        <div class="toggle-info">
-                            <span class="toggle-label">Temporal Anti-Aliasing (TAA)</span>
-                            <span class="toggle-desc">Smooths geometric edges across frames</span>
-                        </div>
-                        <input type="checkbox" class="toggle-checkbox" id="setting-taa" ${S.taa ? 'checked' : ''}>
-                    </div>
+                    ${renderToggle("setting-taa", "TEMPORAL_AA", "Smooths geometric edges across frames", S.taa)}
+                    ${renderToggle("setting-dof", "DEPTH_OF_FIELD", "Cinematic focal blurring for distant landscape", S.dof)}
+                    ${renderToggle("setting-bloom", "BLOOM_GLINT", "High dynamic range lighting glow on snow", S.bloom)}
+                </div>
 
-                    <div class="setting-row-toggle">
-                        <div class="toggle-info">
-                            <span class="toggle-label">Depth of Field (DOF)</span>
-                            <span class="toggle-desc">Cinematic focal blurring for distant landscape</span>
-                        </div>
-                        <input type="checkbox" class="toggle-checkbox" id="setting-dof" ${S.dof ? 'checked' : ''}>
+                <!-- Audio -->
+                <div class="flex flex-col gap-4">
+                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">03. Audio Volumes</h3>
+                    
+                    <div class="flex flex-col gap-4 py-2">
+                        <label class="flex justify-between items-center text-[11px] font-mono tracking-[0.2em] text-white/80 select-none">
+                            <span>MASTER_VOL</span>
+                            <span class="text-sky-400 font-semibold" id="audio-master-label">[100%]</span>
+                        </label>
+                        <input type="range" class="w-full h-[1px] bg-white/20 appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-1.5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:bg-sky-400 [&::-webkit-slider-thumb]:cursor-pointer focus:ring-2 focus:ring-sky-400/50" id="setting-masterAudio" min="0" max="1" step="0.05" value="1.0">
                     </div>
-
-                    <div class="setting-row-toggle">
-                        <div class="toggle-info">
-                            <span class="toggle-label">Bloom & Glint</span>
-                            <span class="toggle-desc">High dynamic range lighting glow on snow</span>
-                        </div>
-                        <input type="checkbox" class="toggle-checkbox" id="setting-bloom" ${S.bloom ? 'checked' : ''}>
+                    <div class="flex flex-col gap-4 py-2">
+                        <label class="flex justify-between items-center text-[11px] font-mono tracking-[0.2em] text-white/80 select-none">
+                            <span>AMBIENT_WIND</span>
+                            <span class="text-sky-400 font-semibold" id="audio-wind-label">[80%]</span>
+                        </label>
+                        <input type="range" class="w-full h-[1px] bg-white/20 appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-1.5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:bg-sky-400 [&::-webkit-slider-thumb]:cursor-pointer focus:ring-2 focus:ring-sky-400/50" id="setting-windAudio" min="0" max="1" step="0.05" value="0.8">
+                    </div>
+                    <div class="flex flex-col gap-4 py-2">
+                        <label class="flex justify-between items-center text-[11px] font-mono tracking-[0.2em] text-white/80 select-none">
+                            <span>SPELL_SFX</span>
+                            <span class="text-sky-400 font-semibold" id="audio-sfx-label">[100%]</span>
+                        </label>
+                        <input type="range" class="w-full h-[1px] bg-white/20 appearance-none outline-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-1.5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:bg-sky-400 [&::-webkit-slider-thumb]:cursor-pointer focus:ring-2 focus:ring-sky-400/50" id="setting-sfxAudio" min="0" max="1" step="0.05" value="1.0">
                     </div>
                 </div>
 
-                <div class="settings-section">
-                    <h3 class="section-title"><span class="title-icon">🔊</span> Audio Volumes</h3>
-                    <div class="setting-row">
-                        <label>Master Volume <span>(100%)</span></label>
-                        <input type="range" class="slider-input" id="setting-masterAudio" min="0" max="1" step="0.05" value="1.0">
-                    </div>
-                    <div class="setting-row">
-                        <label>Ambient Snow Wind <span>(80%)</span></label>
-                        <input type="range" class="slider-input" id="setting-windAudio" min="0" max="1" step="0.05" value="0.8">
-                    </div>
-                    <div class="setting-row">
-                        <label>Spell & SFX Effects <span>(100%)</span></label>
-                        <input type="range" class="slider-input" id="setting-sfxAudio" min="0" max="1" step="0.05" value="1.0">
-                    </div>
-                </div>
             </div>
         </div>
     `;
@@ -75,20 +90,54 @@ export function renderSettingsTab() {
  */
 export function bindSettingsTab(container) {
     // Preset buttons
-    const presetBtns = container.querySelectorAll(".btn-preset");
+    const presetBtns = container.querySelectorAll("[data-preset]");
     presetBtns.forEach((btn) => {
         btn.addEventListener("click", () => {
             const presetName = btn.dataset.preset;
             if (presetName) {
                 applyPreset(presetName);
-                presetBtns.forEach((b) => b.classList.remove("active"));
-                btn.classList.add("active");
+                
+                presetBtns.forEach((b) => {
+                    b.classList.remove("bg-white/10", "text-white", "font-semibold");
+                    b.classList.add("bg-transparent", "text-white/40");
+                });
+
+                btn.classList.add("bg-white/10", "text-white", "font-semibold");
+                btn.classList.remove("bg-transparent", "text-white/40");
+
                 // Update slider state
                 const resInput = /** @type {HTMLInputElement} */ (container.querySelector("#setting-resScale"));
-                if (resInput) resInput.value = String(S.resolutionScale);
+                if (resInput) {
+                    resInput.value = String(S.resolutionScale);
+                    const label = container.querySelector("#res-val-label");
+                    if (label) label.textContent = `[${Math.round(S.resolutionScale * 100)}%]`;
+                }
+
+                // Update toggles state
+                updateToggleUI("setting-taa", S.taa);
+                updateToggleUI("setting-dof", S.dof);
+                updateToggleUI("setting-bloom", S.bloom);
             }
         });
     });
+
+    const updateToggleUI = (id, isActive) => {
+        const btn = container.querySelector(`#${id}`);
+        if (!btn) return;
+        const box = btn.querySelector(".toggle-box");
+        const mark = btn.querySelector(".toggle-mark");
+        if (isActive) {
+            box.classList.add("bg-sky-400", "border-sky-400");
+            box.classList.remove("bg-transparent", "border-white/30");
+            mark.classList.add("opacity-100");
+            mark.classList.remove("opacity-0");
+        } else {
+            box.classList.add("bg-transparent", "border-white/30");
+            box.classList.remove("bg-sky-400", "border-sky-400");
+            mark.classList.add("opacity-0");
+            mark.classList.remove("opacity-100");
+        }
+    };
 
     // Slider resolution scale
     const resSlider = /** @type {HTMLInputElement} */ (container.querySelector("#setting-resScale"));
@@ -96,18 +145,38 @@ export function bindSettingsTab(container) {
         resSlider.addEventListener("input", (e) => {
             const val = parseFloat(/** @type {HTMLInputElement} */ (e.target).value);
             set("resolutionScale", val);
-            const label = resSlider.parentElement?.querySelector("span");
-            if (label) label.textContent = `(${Math.round(val * 100)}%)`;
+            const label = container.querySelector("#res-val-label");
+            if (label) label.textContent = `[${Math.round(val * 100)}%]`;
         });
     }
 
+    const bindAudioSlider = (id, labelId) => {
+        const slider = /** @type {HTMLInputElement} */ (container.querySelector(`#${id}`));
+        if (slider) {
+            slider.addEventListener("input", (e) => {
+                const val = parseFloat(/** @type {HTMLInputElement} */ (e.target).value);
+                const label = container.querySelector(`#${labelId}`);
+                if (label) label.textContent = `[${Math.round(val * 100)}%]`;
+            });
+        }
+    };
+    bindAudioSlider("setting-masterAudio", "audio-master-label");
+    bindAudioSlider("setting-windAudio", "audio-wind-label");
+    bindAudioSlider("setting-sfxAudio", "audio-sfx-label");
+
     // Toggles
-    const taaToggle = /** @type {HTMLInputElement} */ (container.querySelector("#setting-taa"));
-    if (taaToggle) taaToggle.addEventListener("change", (e) => set("taa", e.target.checked));
+    const bindToggle = (id, key) => {
+        const btn = container.querySelector(`#${id}`);
+        if (!btn) return;
+        btn.addEventListener("click", () => {
+            const newVal = !S[key];
+            set(key, newVal);
+            updateToggleUI(id, newVal);
+        });
+    };
 
-    const dofToggle = /** @type {HTMLInputElement} */ (container.querySelector("#setting-dof"));
-    if (dofToggle) dofToggle.addEventListener("change", (e) => set("dof", e.target.checked));
-
-    const bloomToggle = /** @type {HTMLInputElement} */ (container.querySelector("#setting-bloom"));
-    if (bloomToggle) bloomToggle.addEventListener("change", (e) => set("bloom", e.target.checked));
+    bindToggle("setting-taa", "taa");
+    bindToggle("setting-dof", "dof");
+    bindToggle("setting-bloom", "bloom");
 }
+

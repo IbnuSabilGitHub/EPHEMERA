@@ -5,74 +5,74 @@
  */
 export function renderSkillTreeTab() {
     const SPELLS = [
-        { key: "1", name: "Frost Sweep", type: "Radial Shockwave", level: "Lv. 3", status: "unlocked", icon: "❄️", desc: "Sweeps away surface snow and creates an expanding shockwave." },
-        { key: "2", name: "Glacial Shards", type: "Homing Projectiles", level: "Lv. 2", status: "unlocked", icon: "💎", desc: "Launches sharp ice fragments that pierce and impact terrain." },
-        { key: "3", name: "Frost Bloom", type: "Domain Expansion", level: "Lv. 2", status: "unlocked", icon: "🌸", desc: "Freezes surrounding ground into smooth, reflective ice rink." },
-        { key: "4", name: "Crystallize", type: "Cryo Monolith", level: "Lv. 1", status: "unlocked", icon: "🏰", desc: "Raises towering crystalline ice pillars directly from the permafrost." },
-        { key: "5", name: "Vortex", type: "Snow Whirlwind", level: "Lv. 1", status: "unlocked", icon: "🌪️", desc: "Pulls airborne snow particles into a localized vortex field." },
-        { key: "6", name: "Glacial Ribbon", type: "Stream Channel", level: "Lv. 4", status: "unlocked", icon: "🌊", desc: "Channels a continuous high-speed stream of melted ice water." },
+        { key: "1", name: "Frost Sweep", type: "Radial Shockwave", level: "Lv. 3", desc: "Sweeps away surface snow and creates an expanding shockwave." },
+        { key: "2", name: "Glacial Shards", type: "Homing Projectiles", level: "Lv. 2", desc: "Launches sharp ice fragments that pierce and impact terrain." },
+        { key: "3", name: "Frost Bloom", type: "Domain Expansion", level: "Lv. 2", desc: "Freezes surrounding ground into smooth, reflective ice rink." },
+        { key: "4", name: "Crystallize", type: "Cryo Monolith", level: "Lv. 1", desc: "Raises towering crystalline ice pillars directly from the permafrost." },
+        { key: "5", name: "Vortex", type: "Snow Whirlwind", level: "Lv. 1", desc: "Pulls airborne snow particles into a localized vortex field." },
+        { key: "6", name: "Glacial Ribbon", type: "Stream Channel", level: "Lv. 4", desc: "Channels a continuous high-speed stream of melted ice water." },
     ];
 
     return `
-        <div class="menu-tab-pane" id="tab-skills">
-            <div class="skills-overview">
-                <div class="skill-points-banner">
-                    <div class="sp-info">
-                        <span class="sp-label">AVAILABLE SKILL POINTS</span>
-                        <span class="sp-value">4 SP</span>
+        <div class="menu-tab-pane hidden" id="tab-skills">
+            <div class="flex flex-col gap-10">
+                
+                <!-- SP Banner -->
+                <div class="flex justify-between items-end border-b border-sky-400 pb-3">
+                    <div class="flex flex-col">
+                        <span class="text-[10px] font-mono tracking-[0.3em] text-white/50 uppercase">Neural Connection</span>
+                        <span class="text-[32px] font-serif font-light tracking-[0.1em] text-sky-400 mt-1 leading-none drop-shadow-[0_0_15px_rgba(56,189,248,0.4)]">4 SP</span>
                     </div>
-                    <div class="sp-hint">Earn SP by reaching speed milestones and exploring the snow mountain</div>
+                    <div class="text-[9px] font-mono tracking-[0.1em] text-white/30 uppercase max-w-[200px] text-right leading-relaxed">Earn SP by exploring the cryo environment</div>
                 </div>
 
-                <h3 class="section-title" style="margin-top: 1.5rem;"><span class="title-icon">⚡</span> Elemental Spell Mastery</h3>
-                <div class="spell-grid">
-                    ${SPELLS.map(
-                        (sp) => `
-                        <div class="spell-card ${sp.status}">
-                            <div class="spell-header">
-                                <span class="spell-key">KEY [ ${sp.key} ]</span>
-                                <span class="spell-level">${sp.level}</span>
+                <!-- Spells -->
+                <div class="flex flex-col gap-4">
+                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">01. Elemental Spells</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-px bg-white/10 border border-white/10">
+                        ${SPELLS.map(sp => `
+                        <div class="bg-[#030508] p-6 flex flex-col justify-between group hover:bg-white/[0.02] transition-colors">
+                            <div class="flex justify-between text-[9px] font-mono tracking-[0.2em] text-sky-400 mb-8 uppercase">
+                                <span>SYS.${sp.key}</span>
+                                <span>[${sp.level}]</span>
                             </div>
-                            <div class="spell-body">
-                                <div class="spell-icon">${sp.icon}</div>
-                                <div class="spell-title">${sp.name}</div>
-                                <div class="spell-type">${sp.type}</div>
-                                <div class="spell-desc">${sp.desc}</div>
+                            <div class="flex flex-col mb-8">
+                                <div class="text-[14px] font-mono tracking-[0.15em] text-white mb-1 uppercase">${sp.name}</div>
+                                <div class="text-[9px] font-sans tracking-[0.1em] text-white/40 mb-4 uppercase">${sp.type}</div>
+                                <div class="text-[11px] font-sans text-white/50 leading-relaxed min-h-[36px]">${sp.desc}</div>
                             </div>
-                            <div class="spell-footer">
-                                <button class="btn-upgrade-spell" data-spell="${sp.key}">UPGRADE (1 SP)</button>
-                            </div>
+                            <button class="w-full bg-transparent border border-white/20 text-white/70 py-3.5 text-[10px] font-mono tracking-[0.2em] cursor-pointer transition-all hover:border-sky-400 hover:text-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400 btn-upgrade-spell uppercase" data-spell="${sp.key}">
+                                Upgrade / 1 SP
+                            </button>
                         </div>
-                    `
-                    ).join("")}
+                        `).join("")}
+                    </div>
                 </div>
 
-                <div class="passive-nodes-section" style="margin-top: 2rem;">
-                    <h3 class="section-title"><span class="title-icon">📜</span> Passive Perks & Affinity</h3>
-                    <div class="passive-grid">
-                        <div class="passive-card active">
-                            <div class="passive-icon">🛹</div>
-                            <div class="passive-info">
-                                <div class="passive-title">Deep Carving</div>
-                                <div class="passive-desc">+25% snow displacement & carving depth while surfing</div>
+                <!-- Passives -->
+                <div class="flex flex-col gap-4">
+                    <h3 class="text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2">02. Passive Affinity</h3>
+                    <div class="flex flex-col">
+                        <div class="flex justify-between items-center py-5 border-b border-white/5 group">
+                            <div class="flex flex-col">
+                                <div class="text-[12px] font-mono tracking-[0.15em] text-white uppercase">Deep Carving</div>
+                                <div class="text-[11px] font-sans text-white/40 mt-1.5">+25% snow displacement & carving depth</div>
                             </div>
-                            <div class="passive-status">MAX</div>
+                            <div class="text-[9px] font-mono tracking-[0.2em] text-sky-400 border border-sky-400/40 bg-sky-400/5 px-3 py-1.5 uppercase">MAX</div>
                         </div>
-                        <div class="passive-card active">
-                            <div class="passive-icon">💨</div>
-                            <div class="passive-info">
-                                <div class="passive-title">Sublimation Velocity</div>
-                                <div class="passive-desc">+15% top speed sprint momentum on powder snow</div>
+                        <div class="flex justify-between items-center py-5 border-b border-white/5 group">
+                            <div class="flex flex-col">
+                                <div class="text-[12px] font-mono tracking-[0.15em] text-white uppercase">Sublimation Velocity</div>
+                                <div class="text-[11px] font-sans text-white/40 mt-1.5">+15% top speed sprint momentum on powder</div>
                             </div>
-                            <div class="passive-status">RANK 2/3</div>
+                            <div class="text-[9px] font-mono tracking-[0.2em] text-white/70 border border-white/20 px-3 py-1.5 uppercase">RANK 2/3</div>
                         </div>
-                        <div class="passive-card locked">
-                            <div class="passive-icon">🔒</div>
-                            <div class="passive-info">
-                                <div class="passive-title">Permafrost Armor</div>
-                                <div class="passive-desc">Reduces impact shock when landing from extreme drops</div>
+                        <div class="flex justify-between items-center py-5 border-b border-white/5 opacity-40">
+                            <div class="flex flex-col">
+                                <div class="text-[12px] font-mono tracking-[0.15em] text-white uppercase">Permafrost Armor</div>
+                                <div class="text-[11px] font-sans text-white/40 mt-1.5">Reduces impact shock from extreme drops</div>
                             </div>
-                            <div class="passive-status">LOCKED (Req. Lv 5)</div>
+                            <div class="text-[9px] font-mono tracking-[0.2em] text-white/40 border border-white/10 px-3 py-1.5 uppercase">LOCKED</div>
                         </div>
                     </div>
                 </div>
@@ -89,9 +89,11 @@ export function bindSkillTreeTab(container) {
     const btns = container.querySelectorAll(".btn-upgrade-spell");
     btns.forEach((btn) => {
         btn.addEventListener("click", () => {
-            btn.textContent = "UPGRADED!";
-            btn.classList.add("upgraded");
+            btn.textContent = "UPGRADED";
+            btn.classList.remove("border-white/20", "text-white/70", "hover:border-sky-400", "hover:text-sky-400");
+            btn.classList.add("border-sky-400", "text-sky-400", "bg-sky-400/10");
             btn.disabled = true;
         });
     });
 }
+
