@@ -42,6 +42,9 @@ import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
+import { MenuSystem } from "./ui/menuSystem.js";
+import { setGameState, getGameState, GAME_STATES, isPlaying } from "./core/gameState.js";
+
 
 
 // ------------------------------------------------------- module-scope scratch
@@ -174,6 +177,7 @@ async function boot() {
     const post = new PostChain(scene, rig.camera, depthPass, sky);
 
     const overlay = new Overlay({ rig, character });
+    const menuSystem = new MenuSystem(canvas);
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ---------------------------------------------------------- progress/milestones
@@ -243,6 +247,11 @@ async function boot() {
     // their render pipelines to exist. See `WaterBody.warmUp`.
     spells.finishWarmUp();
 
+    // Transition loading screen to Main Menu
+    loading.done();
+    setGameState(GAME_STATES.MAIN_MENU);
+
+
     // ------------------------------------------------------------- run loop
     let prev = performance.now();
     let time = 0;
@@ -261,8 +270,16 @@ async function boot() {
             hitStopTimer -= realDt;
         }
         
-        const dt = (S.freezeTime || hitStopTimer > 0) ? 0 : realDt;
+        const currentState = getGameState();
+        const isGameActive = currentState === GAME_STATES.PLAYING;
+
+        if (currentState === GAME_STATES.MAIN_MENU) {
+            rig.theta += realDt * 0.12;
+        }
+
+        const dt = (!isGameActive || S.freezeTime || hitStopTimer > 0) ? 0 : realDt;
         time += dt;
+
 
         pollInput();
 

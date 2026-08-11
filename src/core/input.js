@@ -1,9 +1,4 @@
-/**
- * Raw input state. Everything lands in one mutable struct that systems poll —
- * no events fired into game code, no per-frame allocation.
- *
- * Mouse look uses pointer lock, which frees the right button for snow-surf.
- */
+import { getGameState, setGameState, GAME_STATES, isPlaying } from "./gameState.js";
 
 export const input = {
     // Movement axes, camera-relative, already normalised to a unit disc.
@@ -49,7 +44,9 @@ export function initInput(canvas, hooks) {
     onToggleOverlay = hooks?.onToggleOverlay ?? null;
 
     canvas.addEventListener("click", () => {
-        if (!input.locked) canvas.requestPointerLock();
+        if (!input.locked && isPlaying()) {
+            canvas.requestPointerLock();
+        }
     });
 
     document.addEventListener("pointerlockchange", () => {
@@ -59,11 +56,14 @@ export function initInput(canvas, hooks) {
             for (const k in keys) keys[k] = false;
             input.surf = false;
             input.spellHeld2 = false;
+            if (getGameState() === GAME_STATES.PLAYING) {
+                setGameState(GAME_STATES.PAUSED);
+            }
         }
     });
 
     document.addEventListener("mousemove", (e) => {
-        if (!input.locked) return;
+        if (!input.locked || !isPlaying()) return;
         input.lookX += e.movementX * LOOK_SCALE;
         input.lookY += e.movementY * LOOK_SCALE;
     });
@@ -71,7 +71,7 @@ export function initInput(canvas, hooks) {
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
     document.addEventListener("mousedown", (e) => {
-        if (!input.locked) return;
+        if (!input.locked || !isPlaying()) return;
         if (e.button === 2) {
             input.surf = true;
             input.snowSurfPressed = true;
@@ -89,7 +89,7 @@ export function initInput(canvas, hooks) {
     document.addEventListener(
         "wheel",
         (e) => {
-            if (!input.locked) return;
+            if (!input.locked || !isPlaying()) return;
             e.preventDefault();
             input.zoomDelta += e.deltaY * 0.0016;
         },
@@ -97,12 +97,27 @@ export function initInput(canvas, hooks) {
     );
 
     window.addEventListener("keydown", (e) => {
+        if (e.code === "Escape") {
+            e.preventDefault();
+            const state = getGameState();
+            if (state === GAME_STATES.PLAYING) {
+                setGameState(GAME_STATES.PAUSED);
+                if (document.exitPointerLock) document.exitPointerLock();
+            } else if (state === GAME_STATES.PAUSED) {
+                setGameState(GAME_STATES.PLAYING);
+                canvas.requestPointerLock();
+            }
+            return;
+        }
+
         // Overlay toggle works whether or not the pointer is locked.
         if (e.code === "F1" || e.code === "Backquote") {
             e.preventDefault();
             onToggleOverlay?.();
             return;
         }
+
+        if (!isPlaying()) return;
         if (e.repeat) return;
         keys[e.code] = true;
 
@@ -150,6 +165,13 @@ const SPELL_KEYS = {
 
 /** Resolve held keys into movement axes. Called once per frame before update. */
 export function pollInput() {
+    if (!isPlaying()) {
+        input.moveX = 0;
+        input.moveZ = 0;
+        input.moving = false;
+        input.sprint = false;
+        return;
+    }
     let x = 0;
     let z = 0;
     if (keys.KeyW || keys.ArrowUp) z += 1;
