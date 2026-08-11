@@ -36,6 +36,8 @@ const LOOK_SCALE = 0.0022;
 /** @type {(() => void)|null} */
 let onToggleOverlay = null;
 
+let altUnlocking = false;
+
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {{ onToggleOverlay?: () => void }} [hooks]
@@ -56,8 +58,13 @@ export function initInput(canvas, hooks) {
             for (const k in keys) keys[k] = false;
             input.surf = false;
             input.spellHeld2 = false;
-            if (getGameState() === GAME_STATES.PLAYING) {
-                setGameState(GAME_STATES.PAUSED);
+            
+            if (altUnlocking) {
+                altUnlocking = false; // Reset flag and do not pause
+            } else {
+                if (getGameState() === GAME_STATES.PLAYING) {
+                    setGameState(GAME_STATES.PAUSED);
+                }
             }
         }
     });
@@ -105,6 +112,18 @@ export function initInput(canvas, hooks) {
                 if (document.exitPointerLock) document.exitPointerLock();
             } else if (state === GAME_STATES.PAUSED) {
                 setGameState(GAME_STATES.PLAYING);
+                canvas.requestPointerLock();
+            }
+            return;
+        }
+
+        // Toggle pointer lock with Alt to show cursor without pausing
+        if (e.code === "AltLeft" || e.code === "AltRight" || e.key === "Alt") {
+            e.preventDefault();
+            if (input.locked) {
+                altUnlocking = true;
+                if (document.exitPointerLock) document.exitPointerLock();
+            } else {
                 canvas.requestPointerLock();
             }
             return;
