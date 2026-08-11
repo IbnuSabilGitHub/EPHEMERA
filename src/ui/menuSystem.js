@@ -1,6 +1,6 @@
 import { createMainMenu } from "./components/mainMenu.js";
 import { createPauseMenu } from "./components/pauseMenu.js";
-import { getGameState, onStateChange, GAME_STATES } from "../core/gameState.js";
+import { getGameState, onStateChange, GAME_STATES, getPreviousState } from "../core/gameState.js";
 
 export class MenuSystem {
     /**
@@ -46,6 +46,19 @@ export class MenuSystem {
             if (state === GAME_STATES.PAUSED) {
                 pauseModalEl.classList.remove("hidden");
                 pauseModalEl.classList.add("flex");
+
+                // Update the resume button text depending on previous state
+                const resumeBtn = pauseModalEl.querySelector('#btn-resume-game');
+                if (resumeBtn) {
+                    const prev = getPreviousState();
+                    if (prev === GAME_STATES.MAIN_MENU) {
+                        resumeBtn.innerHTML = `BACK_TO_MENU <span class="text-white/50 ml-2">[ESC]</span>`;
+                    } else {
+                        resumeBtn.innerHTML = `RESUME_GAME <span class="text-white/50 ml-2">[ESC]</span>`;
+                    }
+                    // Auto-focus the button for instant keyboard input
+                    setTimeout(() => resumeBtn.focus(), 50);
+                }
             } else {
                 pauseModalEl.classList.add("hidden");
                 pauseModalEl.classList.remove("flex");

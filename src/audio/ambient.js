@@ -52,6 +52,7 @@
  */
 
 import { getProgress } from "../core/progress.js";
+import { S, onChange } from "../core/settings.js";
 
 // ── module state ─────────────────────────────────────────────────────────────
 
@@ -120,14 +121,25 @@ let _noiseBuffer    = null;
  * Initialize the ambient system. Call once after AudioContext is created.
  * @param {AudioContext} audioCtx
  */
-export function initAmbient(audioCtx) {
+export function initAmbient(audioCtx, destination = audioCtx.destination) {
     _ctx = audioCtx;
+    const dest = destination || _ctx.destination;
     const now = _ctx.currentTime;
 
     // ── Master output chain ─────────────────────────────────────────────
     _masterGain = _ctx.createGain();
-    _masterGain.gain.value = 1.0;
-    _masterGain.connect(_ctx.destination);
+    _masterGain.gain.value = typeof S !== 'undefined' && typeof S.masterAudio !== 'undefined' ? S.masterAudio : 1.0;
+    _masterGain.connect(dest);
+
+    // Sync master volume
+    if (typeof onChange !== 'undefined') {
+        onChange('masterAudio', (val) => {
+            if (_masterGain && _ctx) {
+                const curTime = _ctx.currentTime;
+                _masterGain.gain.setTargetAtTime(val, curTime, 0.1);
+            }
+        });
+    }
 
     // Global gentle low-pass (snow absorbs highs, ~4kHz shelf)
     const globalLP = _ctx.createBiquadFilter();
@@ -317,7 +329,7 @@ export function updateAmbient(playerSpeed, isSurfing, dt) {
     if (!_ctx || _ctx.state !== 'running') return;
     const now = _ctx.currentTime;
     
-    const windLevel = 0.25; // default wind intensity without weather system
+    const windLevel = typeof S !== 'undefined' && typeof S.windAudio !== 'undefined' ? S.windAudio : 0.25;
 
     // ── Smooth inputs (avoid zipper noise on rapid changes) ─────────────
     // Wind: slow smooth (1.5s to reach target) — weather changes gradually

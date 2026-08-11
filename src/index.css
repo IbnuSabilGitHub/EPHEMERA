@@ -52,6 +52,28 @@
     }
 }
 
+/* Safe area and HUD toggle rules */
+#main-menu, #pause-modal {
+  padding-top: max(4vw, 40px, env(safe-area-inset-top)) !important;
+  padding-bottom: max(4vw, 40px, env(safe-area-inset-bottom)) !important;
+  padding-left: max(4vw, 40px, env(safe-area-inset-left)) !important;
+  padding-right: max(4vw, 40px, env(safe-area-inset-right)) !important;
+}
+
+#control-hints {
+  bottom: calc(2.5rem + env(safe-area-inset-bottom)) !important;
+}
+
+#milestone-notif-container {
+  top: calc(60px + env(safe-area-inset-top)) !important;
+}
+
+body.hud-hidden #aim-dot,
+body.hud-hidden #control-hints,
+body.hud-hidden #milestone-notif-container {
+  display: none !important;
+}
+
 
 
 

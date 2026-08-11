@@ -1,4 +1,4 @@
-import { S, set, applyPreset } from "../../core/settings.js";
+import { S, set, applyPreset, onChange } from "../../core/settings.js";
 import { el } from "../elements/dom.js";
 import { Slider } from "../elements/Slider.js";
 import { Toggle } from "../elements/Toggle.js";
@@ -73,17 +73,18 @@ export function createSettingsTab() {
     const masterSlider = Slider('MASTER_VOL', S, 'masterAudio', {
         min: 0, max: 1, step: 0.05,
         formatVal: v => `[${Math.round(v * 100)}%]`
-    });
+    }, (val) => set('masterAudio', val));
     
     const windSlider = Slider('AMBIENT_WIND', S, 'windAudio', {
         min: 0, max: 1, step: 0.05,
         formatVal: v => `[${Math.round(v * 100)}%]`
-    });
+    }, (val) => set('windAudio', val));
 
     const sfxSlider = Slider('SPELL_SFX', S, 'sfxAudio', {
         min: 0, max: 1, step: 0.05,
         formatVal: v => `[${Math.round(v * 100)}%]`
     }, (val) => {
+        set('sfxAudio', val);
         if (_onSFXVolumeChange) _onSFXVolumeChange(val);
     });
 
@@ -99,8 +100,9 @@ export function createSettingsTab() {
     const controlsList = [
         { key: 'W A S D', desc: 'Bergerak' },
         { key: 'Shift', desc: 'Sprint' },
-        { key: '1, 3 – 6', desc: 'Spell' },
-        { key: 'LMB', desc: 'Ribbon' },
+        { key: '1, 3 – 6', desc: 'Spell (Radial/Domain)' },
+        { key: '2', desc: 'Mode Glacial Shards' },
+        { key: 'LMB', desc: 'Pancar Ribbon / Tembak Shards' },
         { key: 'Space', desc: 'Lompat' },
         { key: 'RMB', desc: 'Snow Surf' },
         { key: 'H', desc: 'Toggle HUD' },
@@ -119,6 +121,65 @@ export function createSettingsTab() {
         el('div', { class: 'flex flex-col gap-1 py-2' }, ...controlRows)
     );
     container.appendChild(controlsSection);
+
+    onChange('preset', (preset) => {
+        updatePresets(preset);
+    });
+
+    onChange('resolutionScale', (val) => {
+        const input = resSlider.querySelector('input');
+        if (input) input.value = val;
+        const valDisp = resSlider.querySelector(`#val-resolutionScale`);
+        if (valDisp) valDisp.textContent = `[${Math.round(val * 100)}%]`;
+    });
+
+    onChange('taa', (val) => {
+        const box = taaToggle.querySelector('.toggle-base');
+        if (box) {
+            if (val) box.classList.add('on');
+            else box.classList.remove('on');
+            box.setAttribute('aria-checked', val.toString());
+        }
+    });
+
+    onChange('dof', (val) => {
+        const box = dofToggle.querySelector('.toggle-base');
+        if (box) {
+            if (val) box.classList.add('on');
+            else box.classList.remove('on');
+            box.setAttribute('aria-checked', val.toString());
+        }
+    });
+
+    onChange('bloom', (val) => {
+        const box = bloomToggle.querySelector('.toggle-base');
+        if (box) {
+            if (val) box.classList.add('on');
+            else box.classList.remove('on');
+            box.setAttribute('aria-checked', val.toString());
+        }
+    });
+
+    onChange('masterAudio', (val) => {
+        const input = masterSlider.querySelector('input');
+        if (input) input.value = val;
+        const valDisp = masterSlider.querySelector(`#val-masterAudio`);
+        if (valDisp) valDisp.textContent = `[${Math.round(val * 100)}%]`;
+    });
+
+    onChange('windAudio', (val) => {
+        const input = windSlider.querySelector('input');
+        if (input) input.value = val;
+        const valDisp = windSlider.querySelector(`#val-windAudio`);
+        if (valDisp) valDisp.textContent = `[${Math.round(val * 100)}%]`;
+    });
+
+    onChange('sfxAudio', (val) => {
+        const input = sfxSlider.querySelector('input');
+        if (input) input.value = val;
+        const valDisp = sfxSlider.querySelector(`#val-sfxAudio`);
+        if (valDisp) valDisp.textContent = `[${Math.round(val * 100)}%]`;
+    });
 
     return container;
 }

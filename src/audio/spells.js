@@ -16,13 +16,15 @@ import { IceSpikesAudio } from "./spells/IceSpikesAudio.js";
 export class SpellAudio {
     /**
      * @param {AudioContext} audioCtx
+     * @param {AudioNode} [destination]
      */
-    constructor(audioCtx) {
+    constructor(audioCtx, destination) {
         this.ctx = audioCtx;
+        const dest = destination || this.ctx.destination;
         
         this.masterVolume = this.ctx.createGain();
         this.masterVolume.gain.value = (getProgress().settings?.volumeSFX ?? 0.8) * 1.3;
-        this.masterVolume.connect(this.ctx.destination);
+        this.masterVolume.connect(dest);
 
         // Created once and shared among spells that need reverb (e.g. Bloom)
         this.reverbBuffer = AudioUtils.createReverbBuffer(this.ctx, 2.5);

@@ -18,7 +18,7 @@ export class MilestoneNotif {
     constructor() {
         this.el = el('div', { 
             id: 'milestone-notif-container',
-            class: 'fixed top-[60px] left-1/2 -translate-x-1/2 z-[90] pointer-events-none font-sans text-[13px] font-light tracking-[0.15em] text-white/75 uppercase text-center opacity-0 transition-opacity duration-500 whitespace-nowrap drop-shadow-[0_1px_8px_rgba(0,0,0,0.6)]'
+            class: 'fixed top-[60px] left-1/2 -translate-x-1/2 z-[90] pointer-events-none font-sans text-[13px] font-light tracking-[0.15em] text-white/75 uppercase text-center opacity-0 transition-opacity duration-500 whitespace-normal max-w-[90vw] drop-shadow-[0_1px_8px_rgba(0,0,0,0.6)]'
         });
         document.body.appendChild(this.el);
 

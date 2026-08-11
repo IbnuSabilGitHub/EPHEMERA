@@ -1,32 +1,32 @@
-import { getGameState, setGameState, GAME_STATES, isPlaying } from "./gameState.js";
+import { getGameState, setGameState, GAME_STATES, isPlaying, getPreviousState } from "./gameState.js";
 
 export const input = {
-    // Movement axes, camera-relative, already normalised to a unit disc.
-    moveX: 0,
-    moveZ: 0,
-    moving: false,
+// Movement axes, camera-relative, already normalised to a unit disc.
+moveX: 0,
+moveZ: 0,
+moving: false,
 
-    // Accumulated mouse delta since last `endFrame()`, in radians.
-    lookX: 0,
-    lookY: 0,
+// Accumulated mouse delta since last `endFrame()`, in radians.
+lookX: 0,
+lookY: 0,
 
-    // Zoom, consumed by the camera rig.
-    zoomDelta: 0,
+// Zoom, consumed by the camera rig.
+zoomDelta: 0,
 
-    surf: false, // RMB held
-    sprint: false, // shift
-    jumpPressed: false, // Space key impulse
-    hudPressed: false, // H key impulse
-    skinPressed: false, // K key impulse
-    outfitPressed: false, // L key impulse
-    snowSurfPressed: false,  // RMB impulse
+surf: false, // RMB held
+sprint: false, // shift
+jumpPressed: false, // Space key impulse
+hudPressed: false, // H key impulse
+skinPressed: false, // K key impulse
+outfitPressed: false, // L key impulse
+snowSurfPressed: false,  // RMB impulse
 
-    /** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
-    spellPressed: 0,
-    /** @type {boolean} spell 2 (Ribbon) is a held cast */
-    spellHeld2: false,
+/** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
+spellPressed: 0,
+/** @type {boolean} spell 2 (Ribbon) is a held cast */
+spellHeld2: false,
 
-    locked: false,
+locked: false,
 };
 
 const keys = Object.create(null);
@@ -41,6 +41,7 @@ let altUnlocking = false;
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {{ onToggleOverlay?: () => void }} [hooks]
+ * @param {AudioContext} [audioCtx]
  */
 export function initInput(canvas, hooks) {
     onToggleOverlay = hooks?.onToggleOverlay ?? null;
@@ -111,8 +112,13 @@ export function initInput(canvas, hooks) {
                 setGameState(GAME_STATES.PAUSED);
                 if (document.exitPointerLock) document.exitPointerLock();
             } else if (state === GAME_STATES.PAUSED) {
-                setGameState(GAME_STATES.PLAYING);
-                canvas.requestPointerLock();
+                const prev = getPreviousState();
+                if (prev === GAME_STATES.MAIN_MENU) {
+                    setGameState(GAME_STATES.MAIN_MENU);
+                } else {
+                    setGameState(GAME_STATES.PLAYING);
+                    canvas.requestPointerLock();
+                }
             }
             return;
         }

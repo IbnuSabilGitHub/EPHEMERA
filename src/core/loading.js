@@ -9,7 +9,6 @@
 const bar = /** @type {HTMLElement} */ (document.getElementById("boot-bar"));
 const label = /** @type {HTMLElement} */ (document.getElementById("boot-phase"));
 const root = /** @type {HTMLElement} */ (document.getElementById("boot"));
-const hint = /** @type {HTMLElement} */ (document.getElementById("hint"));
 
 let progress = 0;
 
@@ -34,10 +33,8 @@ export async function done() {
     // Let the bar visibly land before the fade starts.
     await new Promise((r) => setTimeout(r, 360));
     root?.classList.add("gone");
-    hint?.classList.add("show");
     setTimeout(() => {
         root?.remove();
-        hint?.classList.remove("show");
     }, 6000);
 }
 

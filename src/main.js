@@ -47,7 +47,7 @@ import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 import { MenuSystem } from "./ui/menuSystem.js";
-import { setGameState, getGameState, GAME_STATES, isPlaying } from "./core/gameState.js";
+import { setGameState, getGameState, GAME_STATES, isPlaying, onStateChange } from "./core/gameState.js";
 
 
 
@@ -188,6 +188,12 @@ async function boot() {
     const notif = new MilestoneNotif();
     const hints = new ControlHints();
     let hudVisible = true;
+
+    onStateChange((state) => {
+        if (state === GAME_STATES.PLAYING) {
+            hints.start();
+        }
+    });
     initProgress();
     const progress = getProgress();
 
@@ -210,11 +216,24 @@ async function boot() {
 
     // ---------------------------------------------------------- audio
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    initAmbient(audioCtx);
-    initFootstep(audioCtx);
-    const spellAudio = new SpellAudio(audioCtx);
+    
+    // Create master gain node
+    const masterGain = audioCtx.createGain();
+    masterGain.gain.value = typeof S.masterAudio !== 'undefined' ? S.masterAudio : 1.0;
+    masterGain.connect(audioCtx.destination);
+    
+    // Listen for master volume changes
+    onChange('masterAudio', (val) => {
+        if (audioCtx) {
+            masterGain.gain.setTargetAtTime(val, audioCtx.currentTime, 0.05);
+        }
+    });
+
+    initAmbient(audioCtx, masterGain);
+    initFootstep(audioCtx, masterGain);
+    const spellAudio = new SpellAudio(audioCtx, masterGain);
     spells.audio = spellAudio;
-    const surfAudio = new SurfAudio(audioCtx);
+    const surfAudio = new SurfAudio(audioCtx, masterGain);
     overlay.attach({ spellAudio, surfAudio });
     const prevSpellActive = [false, false, false, false, false, false, false];
     let prevRibbonHeld = false;
@@ -300,8 +319,12 @@ async function boot() {
 
         if (input.hudPressed) {
             hudVisible = !hudVisible;
+            document.body.classList.toggle("hud-hidden", !hudVisible);
             notif.setVisible(hudVisible);
             hints.setVisible(hudVisible);
+            if (!hudVisible && hints.visible) {
+                hints.fade();
+            }
         }
 
         if (input.skinPressed) {

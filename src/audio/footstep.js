@@ -12,10 +12,12 @@ const _pool = [];
 let _audioCtx = null;
 let _noiseBuffer = null;
 let _volumeSFX = 0.8;
+let _destination = null;
 
-export function initFootstep(audioCtx) {
+export function initFootstep(audioCtx, destination = audioCtx.destination) {
     if (_audioCtx) return;
     _audioCtx = audioCtx;
+    _destination = destination || audioCtx.destination;
 
     const progress = getProgress();
     _volumeSFX = progress.settings?.volumeSFX ?? 0.8;
@@ -48,7 +50,7 @@ export function initFootstep(audioCtx) {
         gainNode.gain.value = 0;
 
         filter.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
+        gainNode.connect(_destination);
 
         _pool.push({ filter, gainNode });
     }
@@ -128,7 +130,7 @@ export function playLanding(impact) {
 
     thudSource.connect(thudFilter);
     thudFilter.connect(thudGain);
-    thudGain.connect(_audioCtx.destination);
+    thudGain.connect(_destination);
     
     // 2. Crunch Layer (Mid/High frequency snow break)
     const crunchFilter = _audioCtx.createBiquadFilter();
@@ -148,7 +150,7 @@ export function playLanding(impact) {
 
     crunchSource.connect(crunchFilter);
     crunchFilter.connect(crunchGain);
-    crunchGain.connect(_audioCtx.destination);
+    crunchGain.connect(_destination);
 
     thudSource.start(now);
     crunchSource.start(now);

@@ -14,11 +14,16 @@ export const GAME_STATES = /** @type {const} */ ({
 /** @typedef {keyof typeof GAME_STATES} GameState */
 
 let currentState = GAME_STATES.BOOT;
+let prevState = GAME_STATES.BOOT;
 /** @type {Set<(state: GameState, prevState: GameState) => void>} */
 const listeners = new Set();
 
 export function getGameState() {
     return currentState;
+}
+
+export function getPreviousState() {
+    return prevState;
 }
 
 export function isPlaying() {
@@ -40,6 +45,7 @@ export function isMenu() {
 export function setGameState(newState) {
     if (currentState === newState) return;
     const prev = currentState;
+    prevState = currentState;
     currentState = newState;
 
     for (const fn of listeners) {

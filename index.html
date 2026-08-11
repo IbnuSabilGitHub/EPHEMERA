@@ -22,12 +22,6 @@
   #nogpu.show {
     display: grid !important;
   }
-  #hint {
-    opacity: 0 !important;
-  }
-  #hint.show {
-    opacity: 1 !important;
-  }
 </style>
 </head>
 <body class="w-full h-full overflow-hidden bg-[#030508] text-white font-sans antialiased m-0">
@@ -35,11 +29,6 @@
  
     <!-- Crosshair -->
     <div id="aim-dot" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-1 bg-sky-400/50 border border-sky-400/80 shadow-[0_0_8px_rgba(56,189,248,0.4)] pointer-events-none z-10 opacity-75"></div>
- 
-    <!-- Hint Text -->
-    <div id="hint" class="fixed left-1/2 bottom-10 z-50 -translate-x-1/2 text-[10px] font-mono tracking-[0.24em] uppercase text-white/30 drop-shadow-md pointer-events-none opacity-0 transition-opacity duration-700">
-        click to look &nbsp;·&nbsp; wasd to move &nbsp;·&nbsp; esc for settings
-    </div>
  
     <!-- Boot Loading Screen -->
     <div id="boot" class="fixed inset-0 z-[100] grid place-items-center bg-[#030508] transition-opacity duration-900 ease-in-out pointer-events-auto">

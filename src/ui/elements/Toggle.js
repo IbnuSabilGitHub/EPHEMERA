@@ -10,12 +10,14 @@ import { el } from './dom.js';
  */
 export function Toggle(label, stateObj, stateKey, onChangeCallback = null) {
     const isChecked = !!stateObj[stateKey];
+    const labelId = `label-${stateKey}`;
     
     const toggleBox = el('div', {
         class: `toggle-base ${isChecked ? 'on' : ''}`,
         role: 'switch',
         tabindex: '0',
         'aria-checked': isChecked.toString(),
+        'aria-labelledby': labelId,
     });
 
     const toggleHandler = () => {
@@ -39,7 +41,7 @@ export function Toggle(label, stateObj, stateKey, onChangeCallback = null) {
     });
 
     return el('div', { class: 'flex items-center gap-6 justify-between' },
-        el('label', { class: 'text-[10px] font-mono tracking-[0.2em] text-white/50 uppercase' }, label),
+        el('label', { id: labelId, class: 'text-[10px] font-mono tracking-[0.2em] text-white/50 uppercase' }, label),
         toggleBox
     );
 }

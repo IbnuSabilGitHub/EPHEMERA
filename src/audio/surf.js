@@ -3,14 +3,16 @@ import { getProgress } from "../core/progress.js";
 export class SurfAudio {
     /**
      * @param {AudioContext} audioCtx
+     * @param {AudioNode} [destination]
      */
-    constructor(audioCtx) {
+    constructor(audioCtx, destination) {
         this.ctx = audioCtx;
+        const dest = destination || this.ctx.destination;
         
         // Master Volume for Surf Audio
         this.masterVolume = this.ctx.createGain();
         this.masterVolume.gain.value = (getProgress().settings?.volumeSFX ?? 0.8) * 0.5; // Base volume
-        this.masterVolume.connect(this.ctx.destination);
+        this.masterVolume.connect(dest);
 
         // Continuous Pink Noise source for a much softer, more natural sound than white noise
         this.noise = this.ctx.createBufferSource();
