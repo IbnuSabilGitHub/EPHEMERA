@@ -358,7 +358,7 @@ async function boot() {
         // Update ambient and surf audio
         updateAmbient(character.speed01, character.surfActive && character.surf > 0.5, dt);
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
-        surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround);
+        surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround, character.iceFactor);
 
         // Update 3D Audio Listener to match the camera
         const listener = audioCtx.listener;
@@ -395,7 +395,7 @@ async function boot() {
         figure.update(dt);
         if (figure.stepsThisFrame > 0) {
             for (let i = 0; i < figure.stepsThisFrame; i++) {
-                playFootstep(character.speed, character.position.x, character.position.y, character.position.z);
+                playFootstep(character.speed, character.position.x, character.position.y, character.position.z, character.onIce);
                 
                 // Snow kicks: kick up a small powder spray on running strides
                 if (character.speed > 3.0 && character.surf <= 0.1) {

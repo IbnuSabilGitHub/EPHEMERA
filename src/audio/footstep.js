@@ -56,18 +56,18 @@ export function initFootstep(audioCtx, destination = audioCtx.destination) {
     }
 }
 
-export function playFootstep(speed) {
+export function playFootstep(speed, x, y, z, isIce = false) {
     if (!_audioCtx || !_noiseBuffer) return;
 
     const isSprinting = speed > 3.0;
     
-    // Pitch yang sedikit lebih rendah untuk memberi kesan karakter memiliki berat/bobot
-    let pitch = 0.5 + Math.random() * 0.15; 
+    // Pitch: higher and sharper on solid ice (crystalline click) vs deeper thud on soft snow
+    let pitch = isIce ? (1.5 + Math.random() * 0.35) : (0.5 + Math.random() * 0.15); 
     if (isSprinting) {
-        pitch += 0.2; // Sedikit dinaikkan saat lari
+        pitch += 0.2;
     }
 
-    // Adjust gain (lowered overall volume)
+    // Adjust gain
     let baseGain = 0.25 + (Math.min(speed, 6.0) / 6.0) * 0.25;
     if (isSprinting) {
         baseGain *= 1.2;
@@ -76,6 +76,10 @@ export function playFootstep(speed) {
 
     const node = _pool[_poolIdx];
     _poolIdx = (_poolIdx + 1) % POOL_SIZE;
+
+    // Filter adjustments for ice vs snow
+    node.filter.type = isIce ? "highpass" : "lowpass";
+    node.filter.frequency.value = isIce ? 3400 : (isSprinting ? 1600 : 1200);
 
     const source = _audioCtx.createBufferSource();
     source.buffer = _noiseBuffer;
@@ -87,17 +91,20 @@ export function playFootstep(speed) {
     node.gainNode.gain.cancelScheduledValues(now);
     node.gainNode.gain.setValueAtTime(0, now);
     
-    // 3. ENVELOPE DINAMIS:
-    if (isSprinting) {
-        // Lari: Kaki menghentak keras dan cepat
+    if (isIce) {
+        // Ice click: sharp attack, quick decay
+        node.gainNode.gain.linearRampToValueAtTime(finalGain * 0.8, now + 0.008);
+        node.gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    } else if (isSprinting) {
+        // Sprint on snow
         node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.015);
         node.gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
         node.gainNode.gain.linearRampToValueAtTime(0, now + 0.17);
     } else {
-        // Jalan Santai: Tumit menyentuh salju, lalu salju tertekan/amblas perlahan
-        node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.04); // Attack lambat (40ms)
-        node.gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.25); // Settle lambat (250ms)
-        node.gainNode.gain.linearRampToValueAtTime(0, now + 0.35); // Akhir suara
+        // Walk on snow
+        node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.04);
+        node.gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+        node.gainNode.gain.linearRampToValueAtTime(0, now + 0.35);
     }
 
     source.start(now);

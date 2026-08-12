@@ -143,22 +143,19 @@ export class SnowContact {
             // Recomputed here rather than read off the controller, so it cannot
             // be a frame stale relative to the plant it is describing.
             const impact = Math.min(1.3, 0.35 + ch.speed / 5.4);
+            const iceFactor = ch.iceFactor || 0;
+            const depth = (0.17 + 0.14 * impact) * (1.0 - 0.95 * iceFactor);
+            const rim = (0.10 + 0.08 * impact) * (1.0 - 0.90 * iceFactor);
             f.brush(
                 px, pz,
                 BOOT_WIDTH,
-                // Depth: a boot sinks 13-27 cm into unpacked snow depending on
-                // how hard it lands. Deeper than that and the character is
-                // wading, which is a different animation problem.
-                0.17 + 0.14 * impact,
-                // The berm is the whole point. Mass pushed out of the hole has
-                // to go somewhere, and seeing it pile at the rim is what makes
-                // the print read as displaced snow rather than as a dark decal.
-                0.10 + 0.08 * impact,
-                0.9,                    // compression: trodden snow is dense
-                0,                      // no ice
+                depth,                  // shallow scratch on ice vs deep print on snow
+                rim,                    // reduced rim displacement on solid ice
+                0.9,                    // compression
+                iceFactor,              // ice channel value
                 ch.facing,
                 BOOT_ELONG,
-                1.0                     // full rim roughness — boots tear edges
+                1.0 - 0.7 * iceFactor  // smoother rim on ice
             );
 
             const py = fig ? fig.plant[i * 3 + 1] : ch.position.y;

@@ -123,30 +123,31 @@ export class SurfAudio {
     /**
      * Updates the surf audio based on character state.
      * @param {number} speed01 - Character speed normalized (0.0 to 1.0)
-     * @param {number} carve - Character carving amount (-1.0 to 1.0)
-     * @param {boolean} isSurfing - Whether the character is currently surfing and grounded
+     * @param {number} speed01
+     * @param {number} carve
+     * @param {boolean} isSurfing
+     * @param {number} [isIceFactor=0]
      */
-    updateSurf(speed01, carve, isSurfing) {
-        if (!this.ctx) return;
-        
-        if (this.ctx.state === 'running' && !this._started) {
-            this.noise.start();
-            this.chatterLfo.start();
+    updateSurf(speed01, carve, isSurfing, isIceFactor = 0) {
+        if (!this._started && isSurfing) {
+            this.noise.start(0);
+            this.chatterLfo.start(0);
             this._started = true;
         }
 
         const now = this.ctx.currentTime;
 
         if (isSurfing) {
-            // Speed drives both volume and frequency, but in different curves
+            // Speed drives both volume and frequency
             
-            // Rumble increases linearly with speed, providing weight
-            const targetRumble = speed01 * 0.45;
-            // Hiss comes in strongly only at higher speeds (powdery spray)
-            const targetHiss = Math.pow(speed01, 1.5) * 0.35; 
-            // Scrape comes in when carving hard
+            // Rumble increases with speed
+            const targetRumble = speed01 * 0.45 * (1.0 - 0.3 * isIceFactor);
+            // Hiss comes in strongly at high speed on snow, but drops on smooth ice
+            const targetHiss = Math.pow(speed01, 1.5) * 0.35 * (1.0 - 0.75 * isIceFactor); 
+            // Scrape comes in when carving hard OR surfing across frozen lake es
             const carveMagnitude = Math.abs(carve);
-            const targetScrape = carveMagnitude * speed01 * 0.6; // High pitch scrape on sharp turns
+            const iceScrapeBonus = isIceFactor * (0.35 + carveMagnitude * 0.45);
+            const targetScrape = Math.min(1.0, (carveMagnitude * 0.6 + iceScrapeBonus) * speed01);
 
             if (!this._wasSurfing) {
                 // Smooth fade in
