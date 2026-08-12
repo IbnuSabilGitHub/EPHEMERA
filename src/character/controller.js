@@ -107,6 +107,10 @@ export class CharacterController {
         this.surf = 0;
         this.surfActive = false;
 
+        /** Ice interaction state */
+        this.iceFactor = 0;
+        this.onIce = false;
+
         /**
          * 0 = not casting, 1 = fully in the bending stance. Written by the spell
          * system, read by the figure.
@@ -229,6 +233,10 @@ export class CharacterController {
         rig.getFlatForward(_fwd);
         rig.getFlatRight(_right);
 
+        // Sample terrain ice factor at current position
+        this.iceFactor = this.terrain.isIceAt ? this.terrain.isIceAt(this.position.x, this.position.z) : 0;
+        this.onIce = this.iceFactor > 0.3;
+
         if (this.grounded) {
             if (this.surf > 0.5) this._surfStep(h, rig);
             else this._walkStep(h);
@@ -310,21 +318,25 @@ export class CharacterController {
             _wish.x = (_wish.x / wishLen) * maxSpeed;
             _wish.z = (_wish.z / wishLen) * maxSpeed;
 
-            // Eased acceleration (ease-out): feels much more organic than linear clamps.
-            const accelRate = input.sprint ? 14 : 11;
+            // On ice: acceleration & turning rates drop as feet slip on smooth ice
+            const baseAccel = input.sprint ? 14 : 11;
+            const accelRate = baseAccel * (1 - 0.77 * this.iceFactor);
             this.velocity.x = expDamp(this.velocity.x, _wish.x, accelRate, h);
             this.velocity.z = expDamp(this.velocity.z, _wish.z, accelRate, h);
 
-            // Face the direction of travel, eased.
+            // Face the direction of travel, eased (slower turning response on ice)
             const want = Math.atan2(_wish.x, _wish.z);
-            this.facing = angleDamp(this.facing, want, 11, h);
+            const turnRate = 11 * (1 - 0.70 * this.iceFactor);
+            this.facing = angleDamp(this.facing, want, turnRate, h);
         } else {
             // Momentum & Friction System
-            // When W is released, the character coasts to a stop rather than halting instantly.
+            // When input is released, the character coasts to a stop.
+            // On ice: kinetic friction drops dramatically (down to ~0.45), causing smooth gliding / sliding.
             const s = Math.hypot(this.velocity.x, this.velocity.z);
             if (s > 0.0001) {
-                // Kinetic snow friction + aerodynamic drag (scales with speed squared)
-                const decel = WALK_FRICTION + (s * s * 0.12);
+                const baseFriction = WALK_FRICTION * (1 - 0.94 * this.iceFactor);
+                const dragCoeff = 0.12 * (1 - 0.6 * this.iceFactor);
+                const decel = baseFriction + (s * s * dragCoeff);
                 const drop = decel * h;
                 const k = Math.max(0, s - drop) / s;
                 this.velocity.x *= k;
@@ -385,22 +397,24 @@ export class CharacterController {
 
         // Lateral grip: kill sideways velocity, but not entirely — the residual
         // is what reads as a drift when you overcook the turn.
+        // On ice: lateral grip drops heavily, producing wide power-drifts.
         const rx = Math.cos(this.facing);
         const rz = -Math.sin(this.facing);
         const lat = this.velocity.x * rx + this.velocity.z * rz;
-        const grip = Math.min(1, SURF_GRIP * h);
+        const surfGripVal = SURF_GRIP * (1 - 0.80 * this.iceFactor);
+        const grip = Math.min(1, surfGripVal * h);
         this.velocity.x -= rx * lat * grip;
         this.velocity.z -= rz * lat * grip;
 
         // Friction & Aerodynamic Drag System
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            // Lubrication: holding ribbon or having active glacial shards while surfing reduces drag and friction
+            // Lubrication / Ice: standing on ice or having active shards reduces drag and friction
             const lubricated = (this.ribbonHeld || this.glacialShardsActive) && this.surfActive;
             const baseFriction = (input.moveZ > 0)
-                ? (lubricated ? 0.45 : 0.9)
-                : (lubricated ? 1.2 : 2.5);
-            const dragCoeff = lubricated ? SURF_DRAG * 0.70 : SURF_DRAG;
+                ? (lubricated ? 0.45 : 0.9 * (1 - 0.6 * this.iceFactor))
+                : (lubricated ? 1.2 : 2.5 * (1 - 0.6 * this.iceFactor));
+            const dragCoeff = lubricated ? SURF_DRAG * 0.70 : SURF_DRAG * (1 - 0.3 * this.iceFactor);
 
             // Quadratic drag -> terminal velocity
             const drag = dragCoeff * s * s * 0.02 + baseFriction;
@@ -559,15 +573,9 @@ export class CharacterController {
         this.footfall = false;
 
         // Feet stay on the board while surfing — and for the run-out afterwards.
-        //
-        // The surf blend eases to zero in a fifth of a second, but the momentum
-        // takes two thirds of one to bleed off, and in between the character is
-        // travelling at nineteen metres a second. The gait is distance-driven, so
-        // it answered that with a twelve-hertz cadence and the legs blurred. A
-        // sprint is the fastest thing anyone walks at; above it, glide.
-        // Suppress gait while airborne — feet must not step in mid-air.
-        // Continue gait stepping while coasting/decelerating as long as ground speed is above threshold (>0.15 m/s).
-        this.stepping = this.surf <= 0.5 && this.speed <= RUN_SPEED * 1.2 && this.grounded && this.speed > 0.15;
+        // Suppress gait stepping when sliding on ice without input (gliding stance)
+        const noInputOnIce = this.iceFactor > 0.5 && Math.hypot(input.moveX, input.moveZ) < 0.01;
+        this.stepping = this.surf <= 0.5 && this.speed <= RUN_SPEED * 1.2 && this.grounded && this.speed > 0.15 && !noInputOnIce;
         if (!this.stepping) {
             this.gaitPhase = 0;
             return;
