@@ -13,7 +13,7 @@ export function createMainMenu(canvas) {
         if (canvas) canvas.requestPointerLock();
     });
     // Add prefix numbers inside the button
-    startBtn.innerHTML = `<span class="text-[10px] text-sky-400/50 group-hover:text-sky-300 group-focus:text-sky-300 transition-colors">01</span><span>INITIALIZE</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-sky-400 transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
+    startBtn.innerHTML = `<span class="text-[10px] text-sky-400/50 mr-2 group-hover:text-sky-300 group-focus:text-sky-300 transition-colors">01</span><span>INITIALIZE</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-sky-400 transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
     startBtn.classList.replace('text-white/50', 'text-white');
     startBtn.classList.replace('hover:text-white', 'hover:text-sky-300');
     startBtn.classList.replace('focus:text-white', 'focus:text-sky-300');
@@ -29,13 +29,13 @@ export function createMainMenu(canvas) {
     };
 
     const sysConfigBtn = ButtonMenu('SYSTEM_CONFIG', () => openPauseTab("settings"));
-    sysConfigBtn.innerHTML = `<span class="text-[10px] text-white/20 group-hover:text-white/70 group-focus:text-white/70 transition-colors">02</span><span>SYSTEM_CONFIG</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
+    sysConfigBtn.innerHTML = `<span class="text-[10px] text-white/20 mr-2 group-hover:text-white/70 group-focus:text-white/70 transition-colors">02</span><span>SYSTEM_CONFIG</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
 
     const neuralTreeBtn = ButtonMenu('NEURAL_TREE', () => openPauseTab("skills"));
-    neuralTreeBtn.innerHTML = `<span class="text-[10px] text-white/20 group-hover:text-white/70 group-focus:text-white/70 transition-colors">03</span><span>NEURAL_TREE</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
+    neuralTreeBtn.innerHTML = `<span class="text-[10px] text-white/20 mr-2 group-hover:text-white/70 group-focus:text-white/70 transition-colors">03</span><span>NEURAL_TREE</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
 
     const aestheticBtn = ButtonMenu('AESTHETICS', () => openPauseTab("custom"));
-    aestheticBtn.innerHTML = `<span class="text-[10px] text-white/20 group-hover:text-white/70 group-focus:text-white/70 transition-colors">04</span><span>AESTHETICS</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
+    aestheticBtn.innerHTML = `<span class="text-[10px] text-white/20 mr-2 group-hover:text-white/70 group-focus:text-white/70 transition-colors">04</span><span>AESTHETICS</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
 
     const telemetryCard = el('div', { class: 'flex flex-col gap-4 mt-6 max-w-[420px]' },
         el('div', { class: 'flex items-start gap-5 p-4 border border-white/5 bg-white/5 backdrop-blur-sm rounded-none' },

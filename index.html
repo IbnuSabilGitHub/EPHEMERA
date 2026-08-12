@@ -5,22 +5,123 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>SNOWFLOW</title>
 <style>
-  /* Prevent Flash of Unstyled Content (FOUC) */
+  /* Prevent Flash of Unstyled Content (FOUC) and style loading screen natively */
   body {
     background-color: #030508 !important;
     color: #ffffff !important;
     margin: 0;
     overflow: hidden;
   }
+  
+  #boot {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #030508;
+    z-index: 100;
+    overflow: hidden;
+  }
+  
   #boot.gone {
     opacity: 0 !important;
     pointer-events: none !important;
+    transition: opacity 900ms ease-in-out;
   }
+  
+  #boot-content {
+    position: relative;
+    z-index: 10;
+    width: min(560px, 78vw);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  #boot-grain {
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    right: -50%;
+    bottom: -50%;
+    opacity: 0.035;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    animation: drift 24s linear infinite;
+  }
+  
+  #boot-title {
+    font-size: clamp(28px, 4.4vw, 54px);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 300;
+    letter-spacing: 0.62em;
+    text-indent: 0.62em;
+    color: #ffffff;
+    opacity: 0;
+    animation: rise 1400ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
+    text-transform: uppercase;
+  }
+  
+  #boot-subtitle {
+    margin-top: 1.4em;
+    font-size: 11px;
+    font-family: system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.34em;
+    text-indent: 0.34em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4);
+    opacity: 0;
+    animation: rise 1400ms cubic-bezier(0.16, 1, 0.3, 1) 420ms forwards;
+  }
+  
+  #boot-bar-container {
+    position: relative;
+    margin-top: 3.6em;
+    width: 100%;
+    height: 1px;
+    background-color: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+  
+  #boot-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    background-color: #38bdf8; /* sky-400 */
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+    transition: width 380ms ease-out;
+  }
+  
+  #boot-phase {
+    margin-top: 1.5em;
+    height: 1em;
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #38bdf8; /* sky-400 */
+  }
+  
   #nogpu {
     display: none !important;
   }
+  
   #nogpu.show {
     display: grid !important;
+  }
+
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(-160px, -160px, 0); }
+  }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translate3d(0, 14px, 0); }
+    to   { opacity: 1; transform: none; }
   }
 </style>
 </head>
@@ -31,21 +132,21 @@
     <div id="aim-dot" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1 h-1 bg-sky-400/50 border border-sky-400/80 shadow-[0_0_8px_rgba(56,189,248,0.4)] pointer-events-none z-10 opacity-75"></div>
  
     <!-- Boot Loading Screen -->
-    <div id="boot" class="fixed inset-0 z-[100] grid place-items-center bg-[#030508] transition-opacity duration-900 ease-in-out pointer-events-auto">
+    <div id="boot">
         <!-- Drifting Grain -->
-        <div class="absolute inset-[-50%] opacity-[0.035] mix-blend-screen pointer-events-none animate-[drift_24s_linear_infinite]" style="background-image: url('data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\'%3E%3Cfilter id=\'n\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.8\' numOctaves=\'3\'/%3E%3C/filter%3E%3Crect width=\'160\' height=\'160\' filter=\'url(%23n)\' opacity=\'0.5\'/%3E%3C/svg%3E');"></div>
+        <div id="boot-grain" style="background-image: url('data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\'%3E%3Cfilter id=\'n\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.8\' numOctaves=\'3\'/%3E%3C/filter%3E%3Crect width=\'160\' height=\'160\' filter=\'url(%23n)\' opacity=\'0.5\'/%3E%3C/svg%3E');"></div>
         
-        <div class="relative z-10 w-[min(560px,78vw)] text-center flex flex-col items-center">
-            <div class="text-[clamp(28px,4.4vw,54px)] font-mono font-light tracking-[0.62em] indent-[0.62em] text-white opacity-0 animate-[rise_1400ms_cubic-bezier(0.16,1,0.3,1)_120ms_forwards] uppercase">
+        <div id="boot-content">
+            <div id="boot-title">
                 SNOWFLOW
             </div>
-            <div class="mt-[1.4em] text-[11px] font-sans tracking-[0.34em] indent-[0.34em] uppercase text-white/40 opacity-0 animate-[rise_1400ms_cubic-bezier(0.16,1,0.3,1)_420ms_forwards]">
+            <div id="boot-subtitle">
                 a study in snow
             </div>
-            <div class="relative mt-[3.6em] w-full h-[1px] bg-white/10 overflow-hidden">
-                <div id="boot-bar" class="absolute inset-y-0 left-0 w-0 bg-sky-400 shadow-[0_0_14px_rgba(56,189,248,0.55)] transition-[width] duration-380 ease-out"></div>
+            <div id="boot-bar-container">
+                <div id="boot-bar"></div>
             </div>
-            <div id="boot-phase" class="mt-[1.5em] h-[1em] text-[10px] font-mono tracking-[0.2em] uppercase text-sky-400 tabular-nums">
+            <div id="boot-phase">
                 initialising
             </div>
         </div>
