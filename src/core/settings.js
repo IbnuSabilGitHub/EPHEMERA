@@ -52,6 +52,14 @@ export const S = {
     macroHeightScale: 1.0,
     sastrugiStrength: 1.0,
 
+    // ------------------------------------------------------------- lake & ice
+    enableLake: true,
+    lakeCenterX: 60.0,
+    lakeCenterZ: 80.0,
+    lakeRadius: 65.0,
+    lakeShoreWidth: 15.0,
+    lakeElevation: 0.5,
+
     // ----------------------------------------------------------- deformation
     deformDepth: 1.0,
     deformBerm: 1.0,

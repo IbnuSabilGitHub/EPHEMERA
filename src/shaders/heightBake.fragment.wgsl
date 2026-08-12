@@ -1,11 +1,11 @@
-// Bakes the macro landform (broad dunes + medium drifts + rock outcrops) into a
-// single-channel float texture covering the whole playable field.
+// Bakes the macro landform (broad dunes + medium drifts + rock outcrops + flat lake bed)
+// into a float texture covering the whole playable field.
 //
-// Baked rather than evaluated live for one reason: the CPU needs the same
-// heights for character grounding, footfall placement and spell hit points, and
-// reading back a GPU bake is the only way to guarantee the two never disagree.
-// Re-implementing the noise in JS would drift the moment f32 and f64 rounding
-// diverged, and the character would float or sink by centimetres.
+// Channels:
+//   R: height (metres)
+//   G: rock mask (0..1)
+//   B: ice / lake mask (0..1)
+//   A: 1.0
 
 #include<snowNoise>
 #include<snowTerrain>
@@ -16,6 +16,12 @@ uniform worldOrigin: vec2f;
 uniform worldSize: f32;
 uniform windAngle: f32;
 uniform heightAmp: f32;
+
+uniform lakeCenter: vec2f;
+uniform lakeRadius: f32;
+uniform lakeShoreWidth: f32;
+uniform lakeElevation: f32;
+uniform enableLake: f32;
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
@@ -28,5 +34,17 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let rock = rockField(p, uniforms.windAngle);
     h += rock.x;
 
-    fragmentOutputs.color = vec4f(h, rock.y, 0.0, 1.0);
+    var iceMask = 0.0;
+    if (uniforms.enableLake > 0.5) {
+        let dist = length(p - uniforms.lakeCenter);
+        let innerRadius = max(0.0, uniforms.lakeRadius - uniforms.lakeShoreWidth);
+        iceMask = 1.0 - smoothstep(innerRadius, uniforms.lakeRadius, dist);
+        
+        // Flatten height towards lake elevation based on iceMask
+        h = mix(h, uniforms.lakeElevation, iceMask);
+    }
+
+    let rockMask = rock.y * (1.0 - iceMask);
+
+    fragmentOutputs.color = vec4f(h, rockMask, iceMask, 1.0);
 }

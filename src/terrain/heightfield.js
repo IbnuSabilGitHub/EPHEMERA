@@ -31,6 +31,10 @@ export const AUX_RES = 2048;
 /** Half-extent the player is kept inside, leaving margin for the far rings. */
 export const PLAY_RADIUS = 620;
 
+export const SURFACE_SNOW = 0;
+export const SURFACE_ICE = 1;
+export const SURFACE_ROCK = 2;
+
 export class Heightfield {
     /** @param {import("@babylonjs/core/scene").Scene} scene */
     constructor(scene) {
@@ -57,7 +61,7 @@ export class Heightfield {
                 // Two channels, not four: the bake writes height in R and the
                 // rock mask in G, and nothing reads B or A. At 4096² the two
                 // unused channels would be 134 MB of VRAM holding zeroes.
-                format: Constants.TEXTUREFORMAT_RG,
+                format: Constants.TEXTUREFORMAT_RGBA,
                 samplingMode: Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
                 shaderLanguage: ShaderLanguage.WGSL,
                 skipSceneRegistration: true,
@@ -94,6 +98,11 @@ export class Heightfield {
         this.heightTex.setFloat("worldSize", this.size);
         this.heightTex.setFloat("windAngle", windAngle);
         this.heightTex.setFloat("heightAmp", S.macroHeightScale);
+        this.heightTex.setVector2("lakeCenter", new Vector2(S.lakeCenterX, S.lakeCenterZ));
+        this.heightTex.setFloat("lakeRadius", S.lakeRadius);
+        this.heightTex.setFloat("lakeShoreWidth", S.lakeShoreWidth);
+        this.heightTex.setFloat("lakeElevation", S.lakeElevation);
+        this.heightTex.setFloat("enableLake", S.enableLake ? 1.0 : 0.0);
         await bakeOnce(this.heightTex, "heightBake");
 
         // The aux bake differentiates the height bake, so it has to run after.
@@ -221,6 +230,33 @@ export class Heightfield {
             v.x *= k;
             v.z *= k;
         }
+    }
+
+    /**
+     * Returns 0.0 .. 1.0 representing ice surface factor at (x, z).
+     * @param {number} x @param {number} z
+     * @returns {number}
+     */
+    isIceAt(x, z) {
+        if (!S.enableLake) return 0.0;
+        const dx = x - S.lakeCenterX;
+        const dz = z - S.lakeCenterZ;
+        const dist = Math.hypot(dx, dz);
+        const innerRadius = Math.max(0.0, S.lakeRadius - S.lakeShoreWidth);
+        if (dist <= innerRadius) return 1.0;
+        if (dist >= S.lakeRadius) return 0.0;
+        const t = (dist - innerRadius) / S.lakeShoreWidth;
+        return 1.0 - (t * t * (3 - 2 * t));
+    }
+
+    /**
+     * Returns surface type identifier (SURFACE_SNOW = 0, SURFACE_ICE = 1, SURFACE_ROCK = 2).
+     * @param {number} x @param {number} z
+     * @returns {number}
+     */
+    getSurfaceTypeAt(x, z) {
+        if (this.isIceAt(x, z) > 0.5) return SURFACE_ICE;
+        return SURFACE_SNOW;
     }
 
     dispose() {
