@@ -29,6 +29,8 @@ varying vViewDist: f32;
 varying vSpacing: f32;
 
 // ------------------------------------------------------------------ textures
+var heightTex: texture_2d<f32>;
+var heightTexSampler: sampler;
 var auxTex: texture_2d<f32>;
 var auxTexSampler: sampler;
 var detailTex: texture_2d<f32>;
@@ -216,6 +218,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     // ---------------------------------------------------------------- slopes
     let aux = textureSampleLevel(auxTex, auxTexSampler, input.vHeightUV, 0.0);
+    let hTexSample = textureSampleLevel(heightTex, heightTexSampler, input.vHeightUV, 0.0);
+    let lakeIceMask = hTexSample.b; // 0..1 lake ice mask baked into heightTex
     var grad = aux.xy;
     let rockMask = aux.z;
     let exposure = aux.w;
@@ -321,6 +325,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         N = normalize(N + (T * acc.x + B * acc.y) * s);
     }
 
+    // On lake ice: flatten surface normal to create sleek, glass-like reflection
+    if (lakeIceMask > 0.001) {
+        N = normalize(mix(N, geoN, lakeIceMask * 0.88));
+    }
+
     let cavity = textureSampleGrad(
         detailTex, detailTexSampler, world.xz * 1.7,
         ddxW.xz * 1.7, ddyW.xz * 1.7
@@ -340,11 +349,28 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     roughness = mix(roughness, 0.34, compression);
     thickness = mix(thickness, 0.35, compression);
 
-    // Refrozen ice: smooth and genuinely reflective.
-    albedo = mix(albedo, vec3f(0.42, 0.56, 0.70), iceAmount * 0.8);
-    roughness = mix(roughness, 0.07, iceAmount);
-    f0 = mix(f0, vec3f(0.045), iceAmount);
-    thickness = mix(thickness, 0.15, iceAmount);
+    // Refrozen ice / Lake ice: smooth, crystalline, and genuinely reflective.
+    let totalIceMask = clamp(max(iceAmount, lakeIceMask), 0.0, 1.0);
+    if (totalIceMask > 0.001) {
+        // Procedural ice cracks & frozen depth veins
+        let crackUV = world.xz * 0.35;
+        let crackNoise = abs(fbmd(crackUV, 3, 2.1, 0.52).x);
+        let cracks = smoothstep(0.015, 0.06, crackNoise);
+        
+        // Crystalline ice color: deep cyan/blue in cracks, glossy icy surface
+        let iceColor = mix(vec3f(0.18, 0.40, 0.55), vec3f(0.72, 0.86, 0.94), cracks);
+        
+        albedo = mix(albedo, iceColor, totalIceMask * 0.88);
+        roughness = mix(roughness, 0.04, totalIceMask);
+        f0 = mix(f0, vec3f(0.055, 0.065, 0.075), totalIceMask);
+        thickness = mix(thickness, 0.08, totalIceMask);
+
+        // Faint frost crystals on ice surface
+        let frost = noise2(world.xz * 16.0) * 0.5 + 0.5;
+        let frostMask = smoothstep(0.68, 0.88, frost) * totalIceMask;
+        roughness = mix(roughness, 0.38, frostMask);
+        albedo = mix(albedo, vec3f(0.90, 0.94, 0.98), frostMask * 0.45);
+    }
 
     // Exposed rock. Snow keeps its grip on the flatter faces, so the mask is
     // gated by slope rather than applied flat.
@@ -482,7 +508,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let mip = sqrt(roughness) * 6.0;
     let skyRefl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(R), mip).rgb;
     let Fr = fresnelSchlickRough(NdotV, f0, roughness);
-    ambient += skyRefl * Fr * uniforms.ambientIntensity * mix(1.0, 2.6, iceAmount);
+    ambient += skyRefl * Fr * uniforms.ambientIntensity * mix(1.0, 3.2, totalIceMask);
 
     var color = direct + ambient;
 
