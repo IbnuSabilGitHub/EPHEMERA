@@ -164,6 +164,32 @@ export class SnowContact {
     }
 
     /**
+     * Stamp radial ice fracture crack patterns into deformation texture when landing hard on ice.
+     */
+    stampIceFracture(x, z, impact) {
+        if (!this.field) return;
+        const radius = 0.45 + impact * 0.75;
+        const cracks = 6;
+        for (let i = 0; i < cracks; i++) {
+            const angle = (i / cracks) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+            const dist = radius * (0.5 + Math.random() * 0.5);
+            const cx = x + Math.cos(angle) * dist * 0.5;
+            const cz = z + Math.sin(angle) * dist * 0.5;
+            this.field.brush(
+                cx, cz,
+                0.12 + impact * 0.1,
+                0.0,
+                0.0,
+                0.95,
+                1.0,
+                angle,
+                2.5,
+                0.2
+            );
+        }
+    }
+
+    /**
      * Snow thrown by a boot landing.
      *
      * Fired from the same branch that stamps the print, so the grains leave the

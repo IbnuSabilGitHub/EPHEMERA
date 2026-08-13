@@ -162,3 +162,48 @@ export function playLanding(impact) {
     thudSource.start(now);
     crunchSource.start(now);
 }
+
+export function playIceCrackImpact(impact) {
+    if (!_audioCtx || !_noiseBuffer || impact <= 0) return;
+
+    const now = _audioCtx.currentTime;
+
+    // 1. Ice Snap Layer (Highpass 4200Hz sharp crystal crack)
+    const snapFilter = _audioCtx.createBiquadFilter();
+    snapFilter.type = "highpass";
+    snapFilter.frequency.value = 4200;
+
+    const snapGain = _audioCtx.createGain();
+    const snapVol = (0.6 + impact * 0.7) * _volumeSFX;
+    snapGain.gain.setValueAtTime(0, now);
+    snapGain.gain.linearRampToValueAtTime(snapVol, now + 0.005);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    const snapSource = _audioCtx.createBufferSource();
+    snapSource.buffer = _noiseBuffer;
+    snapSource.playbackRate.value = 1.8 + Math.random() * 0.4;
+    snapSource.connect(snapFilter);
+    snapFilter.connect(snapGain);
+    snapGain.connect(_destination);
+
+    // 2. Sub-Ice Resonance Layer (Low frequency 120Hz ice body boom)
+    const boomFilter = _audioCtx.createBiquadFilter();
+    boomFilter.type = "lowpass";
+    boomFilter.frequency.value = 120 + impact * 80;
+
+    const boomGain = _audioCtx.createGain();
+    const boomVol = (0.4 + impact * 0.6) * _volumeSFX;
+    boomGain.gain.setValueAtTime(0, now);
+    boomGain.gain.linearRampToValueAtTime(boomVol, now + 0.02);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+    const boomSource = _audioCtx.createBufferSource();
+    boomSource.buffer = _noiseBuffer;
+    boomSource.playbackRate.value = 0.3;
+    boomSource.connect(boomFilter);
+    boomFilter.connect(boomGain);
+    boomGain.connect(_destination);
+
+    snapSource.start(now);
+    boomSource.start(now);
+}

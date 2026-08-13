@@ -41,7 +41,7 @@ import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
 import { setSFXVolumeCallback } from "./ui/components/settingsTab.js";
-import { initFootstep, playFootstep, playLanding, setSFXVolume } from "./audio/footstep.js";
+import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
@@ -379,7 +379,19 @@ async function boot() {
         // touches down; on that frame it is 0..1 proportional to drop speed.
         if (character.landingImpact > 0) {
             rig.addTrauma(character.landingImpact * 0.7);
-            playLanding(character.landingImpact);
+            
+            if (character.onIce) {
+                playIceCrackImpact(character.landingImpact);
+                if (snowContact && snowContact.stampIceFracture && character.landingImpact > 0.35) {
+                    snowContact.stampIceFracture(character.position.x, character.position.z, character.landingImpact);
+                }
+                if (spray && spray.emitIceSparks && character.landingImpact > 0.2) {
+                    spray.emitIceSparks(character.position.x, character.position.y, character.position.z, 0, 1.5, 0, 16, 1.4);
+                }
+            } else {
+                playLanding(character.landingImpact);
+            }
+
             if (character.landingImpact > 0.1) {
                 spray.emitLandingDust(character.position, character.landingImpact, character.onIce);
             }
