@@ -242,10 +242,16 @@ export class Heightfield {
         const dx = x - S.lakeCenterX;
         const dz = z - S.lakeCenterZ;
         const dist = Math.hypot(dx, dz);
-        const innerRadius = Math.max(0.0, S.lakeRadius - S.lakeShoreWidth);
-        if (dist <= innerRadius) return 1.0;
-        if (dist >= S.lakeRadius) return 0.0;
-        const t = (dist - innerRadius) / S.lakeShoreWidth;
+        const angle = Math.atan2(dz, dx);
+
+        const rWobble = Math.sin(angle * 2.0) * 11.0 + Math.cos(angle * 5.0 + 1.2) * 5.5 + Math.sin(angle * 9.0 + 3.4) * 2.5;
+        const effectiveRadius = Math.max(10.0, S.lakeRadius + rWobble);
+
+        const rInner = Math.max(0.0, effectiveRadius - 6.0);
+        const rOuter = effectiveRadius + 4.0;
+        if (dist <= rInner) return 1.0;
+        if (dist >= rOuter) return 0.0;
+        const t = (dist - rInner) / (rOuter - rInner);
         return 1.0 - (t * t * (3 - 2 * t));
     }
 

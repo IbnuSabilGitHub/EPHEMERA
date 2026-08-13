@@ -52,10 +52,11 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let hUV = worldToHeightUV(worldXZ, uniforms.worldOrigin, uniforms.worldSize);
 
     var h = sampleHeightBicubic(heightTex, heightTexSampler, hUV, uniforms.heightRes);
+    let iceMask = textureSampleLevel(heightTex, heightTexSampler, hUV, 0.0).b;
 
     let exposure = textureSampleLevel(auxTex, auxTexSampler, hUV, 0.0).a;
     if (cv.spacing < 0.42) {
-        let fade = 1.0 - smoothstep(0.16, 0.42, cv.spacing);
+        let fade = (1.0 - smoothstep(0.16, 0.42, cv.spacing)) * (1.0 - iceMask);
         h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade;
     }
 

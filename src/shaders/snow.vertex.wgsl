@@ -67,17 +67,15 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let worldXZ = cv.worldXZ;
     let hUV = worldToHeightUV(worldXZ, uniforms.worldOrigin, uniforms.worldSize);
 
-    // --- macro height ------------------------------------------------------
+    // --- macro height & surface mask ----------------------------------------
     var h = sampleHeightBicubic(heightTex, heightTexSampler, hUV, uniforms.heightRes);
+    let iceMask = textureSampleLevel(heightTex, heightTexSampler, hUV, 0.0).b;
 
     // --- fine height -------------------------------------------------------
-    // Displaced only where the ring is fine enough to resolve it. Past roughly
-    // 40 cm spacing the sastrugi is smaller than a triangle, and displacing it
-    // there would just alias — the fragment shader keeps carrying it in the
-    // normal, which is where it still reads.
+    // Suppress fine sastrugi wind ridges over lake ice (iceMask > 0) to guarantee a 100% flat water/ice surface!
     let exposure = textureSampleLevel(auxTex, auxTexSampler, hUV, 0.0).a;
     if (cv.spacing < 0.42) {
-        let fade = 1.0 - smoothstep(0.16, 0.42, cv.spacing);
+        let fade = (1.0 - smoothstep(0.16, 0.42, cv.spacing)) * (1.0 - iceMask);
         h += terrainFine(worldXZ, uniforms.windAngle, exposure, uniforms.sastrugiAmp).x * fade;
     }
 

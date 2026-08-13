@@ -321,13 +321,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let up = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(N.y) > 0.99);
         let T = normalize(cross(up, N));
         let B = cross(N, T);
-        let s = uniforms.detailStrength * mix(1.0, 0.45, compression);
+        let s = uniforms.detailStrength * mix(1.0, 0.45, compression) * (1.0 - lakeIceMask * 0.95);
         N = normalize(N + (T * acc.x + B * acc.y) * s);
     }
 
-    // On lake ice: flatten surface normal to create sleek, glass-like reflection
+    // On lake ice: flatten surface normal completely to create a sleek 100% flat glass-like mirror
     if (lakeIceMask > 0.001) {
-        N = normalize(mix(N, geoN, lakeIceMask * 0.88));
+        N = normalize(mix(N, geoN, lakeIceMask * 0.98));
     }
 
     let cavity = textureSampleGrad(
@@ -349,27 +349,32 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     roughness = mix(roughness, 0.34, compression);
     thickness = mix(thickness, 0.35, compression);
 
-    // Refrozen ice / Lake ice: smooth, crystalline, and genuinely reflective.
+    // Refrozen ice / Lake ice: clear, deep cyan-blue crystalline ice dominating the lake.
     let totalIceMask = clamp(max(iceAmount, lakeIceMask), 0.0, 1.0);
     if (totalIceMask > 0.001) {
-        // Procedural ice cracks & frozen depth veins
-        let crackUV = world.xz * 0.35;
-        let crackNoise = abs(fbmd(crackUV, 3, 2.1, 0.52).x);
-        let cracks = smoothstep(0.015, 0.06, crackNoise);
+        // Subsurface frozen ice cracks & deep crystal veins
+        let crackUV = world.xz * 0.32;
+        let crackNoise = abs(fbmd(crackUV, 3, 2.15, 0.52).x);
+        let cracks = smoothstep(0.012, 0.05, crackNoise);
         
-        // Crystalline ice color: deep cyan/blue in cracks, glossy icy surface
-        let iceColor = mix(vec3f(0.18, 0.40, 0.55), vec3f(0.72, 0.86, 0.94), cracks);
+        // Deep cyan-blue ice bed with white inner fracture lines
+        let deepIceColor = vec3f(0.12, 0.28, 0.42);
+        let crackIceColor = vec3f(0.68, 0.84, 0.93);
+        let iceBaseColor = mix(deepIceColor, crackIceColor, (1.0 - cracks) * 0.75);
         
-        albedo = mix(albedo, iceColor, totalIceMask * 0.88);
-        roughness = mix(roughness, 0.04, totalIceMask);
-        f0 = mix(f0, vec3f(0.055, 0.065, 0.075), totalIceMask);
-        thickness = mix(thickness, 0.08, totalIceMask);
+        // High Ice Dominance: lake is predominantly clear ice, snow stays near shoreline
+        let iceBlend = smoothstep(0.02, 0.35, totalIceMask);
+        albedo = mix(albedo, iceBaseColor, iceBlend * 0.94);
+        roughness = mix(roughness, 0.025, totalIceMask);
+        f0 = mix(f0, vec3f(0.065, 0.075, 0.085), totalIceMask);
+        thickness = mix(thickness, 0.05, totalIceMask);
 
-        // Faint frost crystals on ice surface
-        let frost = noise2(world.xz * 16.0) * 0.5 + 0.5;
-        let frostMask = smoothstep(0.68, 0.88, frost) * totalIceMask;
-        roughness = mix(roughness, 0.38, frostMask);
-        albedo = mix(albedo, vec3f(0.90, 0.94, 0.98), frostMask * 0.45);
+        // Faint micro-frost lines on central ice, stronger snow drift dusting near shore edges
+        let frost = noise2(world.xz * 18.0) * 0.5 + 0.5;
+        let shoreDrift = (1.0 - smoothstep(0.15, 0.85, totalIceMask)); // snow dust near shore
+        let frostMask = (smoothstep(0.78, 0.92, frost) * 0.25 + shoreDrift * 0.75) * totalIceMask;
+        roughness = mix(roughness, 0.42, frostMask * 0.6);
+        albedo = mix(albedo, vec3f(0.88, 0.92, 0.96), frostMask * 0.5);
     }
 
     // Exposed rock. Snow keeps its grip on the flatter faces, so the mask is
