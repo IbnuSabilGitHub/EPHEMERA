@@ -182,6 +182,30 @@ export class SnowContact {
 
         const fx = Math.sin(ch.facing);
         const fz = Math.cos(ch.facing);
+
+        const isIce = (ch.iceFactor || 0) > 0.3;
+        if (isIce) {
+            // On ice: emit small, fast crystalline ice chips instead of powder clouds
+            const n = 3 + ((impact * 6) | 0);
+            for (let k = 0; k < n; k++) {
+                const spread = 0.6;
+                const rx = (Math.random() - 0.5) * spread;
+                const rz = (Math.random() - 0.5) * spread;
+                const up = 0.6 + Math.random() * 1.2;
+                const back = 0.3 + Math.random() * 1.0 * impact;
+                sp.emit(
+                    x + rx * 0.06, y + 0.02, z + rz * 0.06,
+                    -fx * back + rx * 1.1 + ch.velocity.x * 0.2,
+                    up * 1.4,
+                    -fz * back + rz * 1.1 + ch.velocity.z * 0.2,
+                    0.008 + Math.random() * 0.008,
+                    0.3 + Math.random() * 0.3,
+                    1
+                );
+            }
+            return;
+        }
+
         // Many small grains rather than a few large ones. The size at which a
         // puff stops reading as powder and starts reading as a cotton ball is
         // somewhere around five centimetres, and it is a hard threshold.
@@ -217,27 +241,18 @@ export class SnowContact {
         if (ch.speed < 0.25) return;
 
         const w = 1 - ch.surf;
-        // Scaled by distance travelled, not by dt, so the groove has the same
-        // depth per metre at any speed or frame rate. A given patch of ground
-        // sits under the brush for (2 * radius / moved) frames, so the depth it
-        // ends up at is roughly rate * 2 * radius * profile — independent of
-        // both speed and frame rate, which is the point.
         const k = Math.min(moved, 0.35);
-        // Compression stays deliberately below saturation here. If the scuff
-        // packed the whole path to 1.0, the boot prints stamped on top would
-        // have nothing left to darken and the trail would read as one flat
-        // ribbon instead of as a line of prints in a churned path.
-        // Shallower and narrower than the boot prints it links, on purpose. It
-        // was originally deep enough to dominate them, which turned a line of
-        // footprints into one continuous ski track — fine while the feet were
-        // hidden under a floor-length robe, wrong now that they are not.
+
+        const iceVal = Math.max(0, ch.iceFactor || 0);
+        const depthScale = 1.0 - 0.95 * iceVal;
+
         this.field.brush(
             ch.position.x, ch.position.z,
             0.22,
-            0.20 * k * w,
-            0.22 * k * w,
-            0.8 * k * w,
-            0,
+            0.20 * k * w * depthScale,
+            0.22 * k * w * depthScale,
+            0.8 * k * w * depthScale,
+            iceVal,
             ch.facing,
             1.5,
             0.85
@@ -248,83 +263,71 @@ export class SnowContact {
      * The surf wake.
      *
      * Three brushes: the groove the board cuts, and one berm on each side
-     * weighted by the carve, so the outside of a turn throws a much heavier wall
-     * of snow than the inside. That asymmetry is what makes a carve read as a
-     * carve rather than as a straight furrow.
+     * weighted by the carve. On solid ice, trench depth and thrown berm mass are suppressed.
      */
     _surf(dt, moved) {
         const ch = this.character;
         const f = this.field;
         const s = ch.surf;
 
-        // Below a walking pace there is no wake to speak of; splatting anyway
-        // would just dig a pit wherever the player coasted to a stop.
         const speedK = Math.min(1, ch.speed / 6);
         if (speedK < 0.05) return;
 
         const k = Math.min(moved, 0.6) * s * speedK;
         if (k <= 0) return;
 
-        // Past the point where the trench stops deepening, extra speed still
-        // means extra snow moved — it goes into width and into the walls, which
-        // is what makes a fast run's scar read as bigger rather than just longer.
         const fast = Math.min(1, Math.max(0, ch.speed - 6) / 12);
 
         const yaw = ch.facing;
         const rx = Math.cos(yaw);
         const rz = -Math.sin(yaw);
 
+        const iceVal = Math.max(0, ch.iceFactor || 0);
+        const depthScale = 1.0 - 0.95 * iceVal;
+
         // --- the groove ------------------------------------------------------
-        // The board rides the inside edge in a turn, so the trench offsets
-        // slightly toward the lean.
         const lean = ch.carve;
         const gx = ch.position.x + rx * lean * 0.12;
         const gz = ch.position.z + rz * lean * 0.12;
-        const depth = 1.20 * k; // deep — a run should be visible from across the field
+        const depth = 1.20 * k * depthScale;
 
         f.brush(
             gx, gz,
             SURF_WIDTH * (1 + 0.35 * fast),
             depth,      
-            0.30 * k,
-            4.0 * k,    // the board packs the trench floor hard
-            0,
+            0.30 * k * depthScale,
+            4.0 * k * depthScale,
+            iceVal,
             yaw,
             SURF_ELONG,
-            0.55        // the board's edge is cleaner than a boot's
+            0.55
         );
 
-        if (this.sublimation) {
+        if (this.sublimation && depthScale > 0.1) {
             this.sublimation.addTrack(gx, ch.position.y, gz, depth);
         }
 
         // --- thrown mass -----------------------------------------------------
-        // The outside of the turn takes most of it, and the outside of a *right*
-        // turn is the left-hand side — the board resists the turn and throws snow
-        // away from its centre, the same way a carving snowboard's spray arcs out
-        // of the turn rather than into it. `carve` is positive turning right, so
-        // the weights run against it.
-        //
-        // The wake mesh in `src/vfx/surfWake.js` resolves its sides from the same
-        // sign, so the airborne wave and the mark it leaves agree.
         const outside = Math.min(1, Math.abs(lean));
-        const sideL = 0.5 + lean * 0.5; // weight on the left berm
+        const sideL = 0.5 + lean * 0.5;
         const sideR = 0.5 - lean * 0.5;
 
         const off = SURF_WIDTH * (1.5 + 0.5 * fast);
-        const throwK = 0.75 * k * (0.55 + 0.9 * outside) * (1 + 0.5 * fast);
+        const throwK = 0.75 * k * (0.55 + 0.9 * outside) * (1 + 0.5 * fast) * depthScale;
 
-        f.brush(
-            ch.position.x - rx * off, ch.position.z - rz * off,
-            SURF_WIDTH * 0.95,
-            0, throwK * sideL * 2.0, 0, 0,
-            yaw, SURF_ELONG * 0.8, 1.0
-        );
-        f.brush(
-            ch.position.x + rx * off, ch.position.z + rz * off,
-            SURF_WIDTH * 0.95,
-            0, throwK * sideR * 2.0, 0, 0,
-            yaw, SURF_ELONG * 0.8, 1.0
-        );
+        if (throwK > 0.001) {
+            f.brush(
+                ch.position.x - rx * off, ch.position.z - rz * off,
+                SURF_WIDTH * 0.95,
+                0, throwK * sideL * 2.0, 0, iceVal,
+                yaw, SURF_ELONG * 0.8, 1.0
+            );
+            f.brush(
+                ch.position.x + rx * off, ch.position.z + rz * off,
+                SURF_WIDTH * 0.95,
+                0, throwK * sideR * 2.0, 0, iceVal,
+                yaw, SURF_ELONG * 0.8, 1.0
+            );
+        }
     }
 }

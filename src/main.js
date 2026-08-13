@@ -381,7 +381,7 @@ async function boot() {
             rig.addTrauma(character.landingImpact * 0.7);
             playLanding(character.landingImpact);
             if (character.landingImpact > 0.1) {
-                spray.emitLandingDust(character.position, character.landingImpact);
+                spray.emitLandingDust(character.position, character.landingImpact, character.onIce);
             }
             // Trigger Hit-Stop (freeze frame) for heavy landings
             if (character.landingImpact > 0.6) {

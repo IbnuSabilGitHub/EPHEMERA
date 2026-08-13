@@ -332,7 +332,10 @@ export class SurfWake {
         this._laid[i] = this._clock;
         // Speed sets how much snow there is to throw; the surf blend eases the
         // whole thing in and out so entering and leaving are never a switch.
-        this._strength[i] = ch.surf * clamp01((ch.speed - 2.2) / 9.0);
+        // On ice, heavy snow wake wall height is cross-faded smoothly to 0.
+        const smoothIce = (ch.surfaceState ? ch.surfaceState.smoothIce : (ch.iceFactor || 0));
+        const snowScale = (1.0 - smoothIce) * (1.0 - smoothIce);
+        this._strength[i] = ch.surf * clamp01((ch.speed - 2.2) / 9.0) * snowScale;
         this._carve[i] = ch.carve;
 
         if (this._count === 0) {
@@ -438,13 +441,55 @@ export class SurfWake {
 
     /**
      * Spray off the lip.
-     *
-     * Emitted from the crest position the mesh is drawing — same spine, same
-     * amplitude, same side weighting — so the plume leaves the wave rather than
-     * appearing near it. Rate is per metre travelled, not per second, so it does
-     * not thin out at a higher frame rate.
      */
     _plume(dt) {
+        const ch = this.controller;
+        const smoothIce = (ch.surfaceState ? ch.surfaceState.smoothIce : (ch.iceFactor || 0));
+        const snowWeight = (1.0 - smoothIce) * (1.0 - smoothIce);
+        const iceWeight = Math.pow(smoothIce, 1.5);
+
+        if (snowWeight > 0.05) {
+            this._emitSnowPlume(dt, snowWeight);
+        }
+        if (iceWeight > 0.05) {
+            this._emitIcePlume(dt, iceWeight);
+        }
+    }
+
+    _emitIcePlume(dt, iceWeight) {
+        const ch = this.controller;
+        const sp = this.spray;
+        if (!sp || !sp.emitIceSparks || ch.surf < 0.1 || ch.speed < 2.5) return;
+
+        const travelled = ch.speed * dt;
+        this._icePlumeOwed = (this._icePlumeOwed || 0) + travelled;
+
+        const perMetre = (28 + Math.abs(ch.carve) * 35) * iceWeight;
+        let count = (this._icePlumeOwed * perMetre) | 0;
+        if (count > 0) {
+            this._icePlumeOwed -= count / perMetre;
+            if (count > 25) count = 25;
+
+            const yaw = ch.facing;
+            const rx = Math.cos(yaw);
+            const rz = -Math.sin(yaw);
+            const fx = Math.sin(yaw);
+            const fz = Math.cos(yaw);
+
+            const lean = ch.carve;
+            const bx = ch.position.x + rx * lean * 0.15;
+            const bz = ch.position.z + rz * lean * 0.15;
+            const by = ch.position.y;
+
+            const vx = -fx * ch.speed * 0.25 + rx * lean * 3.2;
+            const vy = 0.8 + Math.random() * 1.4;
+            const vz = -fz * ch.speed * 0.25 + rz * lean * 3.2;
+
+            sp.emitIceSparks(bx, by, bz, vx, vy, vz, count, 1.1);
+        }
+    }
+
+    _emitSnowPlume(dt, snowWeight) {
         const ch = this.controller;
         const sp = this.spray;
         const n = this._count;
@@ -457,34 +502,12 @@ export class SurfWake {
         this._plumeOwed += travelled;
         this._driftOwed += travelled;
 
-        // Two populations, because spray off a carve is two things and trying to
-        // get both out of one emitter gets neither.
-        //
-        //   curtain   a dense, slow, short-lived sheet hugging the crest. This
-        //             is the mass of it, and it is what makes the wave look like
-        //             it is disintegrating rather than sliding.
-        //   throw     ballistic grains flung clear, which give the plume its
-        //             reach and its silhouette against the sky.
-        //
-        // Sizing is set by the curtain: at ten metres a six-centimetre puff is
-        // six pixels, and a thousand six-pixel dots at low opacity spread over
-        // twenty metres of trail is a faint haze rather than a plume.
-        const perMetre = 88 * S.wakeSpray;
+        const perMetre = 88 * S.wakeSpray * snowWeight;
         let count = (this._plumeOwed * perMetre) | 0;
         if (count > 0) {
-            this._plumeOwed -= count / perMetre;
+            this._plumeOwed -= count / (perMetre > 0.001 ? perMetre : 1);
             if (count > 150) count = 150;
 
-            // Sample the live part of the wave — roughly the first four metres,
-            // which is where a breaking crest is actually shedding. From column
-            // zero, so the plume is attached to the board: starting a metre back
-            // leaves a bare gap exactly where the eye is looking.
-            //
-            // Fractionally, which matters more than any of the sizing above.
-            // Picking a whole column puts every grain on one of fifteen points
-            // 30 cm apart and the plume comes out as fifteen clumps of dots in a
-            // row. Interpolating along the spine spreads the same count over a
-            // continuous line.
             const span = Math.min(n - 1, 15);
 
             for (let k = 0; k < count; k++) {
@@ -506,7 +529,6 @@ export class SurfWake {
                 const i2 = this._col[j2];
                 const rx = this._rx[i] + (this._rx[i2] - this._rx[i]) * t;
                 const rz = this._rz[i] + (this._rz[i2] - this._rz[i]) * t;
-                // Forward, from the same basis the shader builds.
                 const fx = -rz;
                 const fz = rx;
 
@@ -515,29 +537,12 @@ export class SurfWake {
                 const sz = this._z[i] + (this._z[i2] - this._z[i]) * t;
                 const dist = this._dist[j] + (this._dist[j2] - this._dist[j]) * t;
 
-                // Just outboard of the crest's lateral maximum, at its height.
-                // Mirrors `wakePoint`'s base offset, so the plume leaves the lip
-                // the mesh is drawing rather than a second guess at where it is.
                 const l0 = 0.24 + 0.44 * smoothstep01((dist - 0.3) / 2.3);
-                // The section's lateral maximum sits at about 0.65 of the
-                // amplitude once the squash is applied, and the lip hooks back
-                // inside that — so the shed grains leave from a band straddling
-                // it rather than from a single line.
                 const lat = l0 + (0.35 + Math.random() * 0.55) * amp;
                 const px = sx + rx * side * lat;
                 const pz = sz + rz * side * lat;
-                // Spread down the face, but weighted toward the lip: a sqrt on a
-                // uniform biases the draw upward, so most grains leave from the
-                // crest — which is where the wall is actually coming apart — while
-                // enough sheet down the face to avoid a horizontal rope of dots.
                 const py = sy + (0.30 + 0.82 * Math.sqrt(Math.random())) * amp;
 
-                // ---- curtain ------------------------------------------------
-                // Big, slow, short-lived, high drag. A puff of blown snow is a
-                // cloud rather than a crystal, and at the distance this is framed
-                // from it has to be twenty to forty centimetres across to be a
-                // shape at all. It dies before it can drift far enough for the
-                // size to look wrong.
                 if (Math.random() < 0.72) {
                     sp.emit(
                         px, py, pz,
@@ -552,7 +557,6 @@ export class SurfWake {
                     continue;
                 }
 
-                // ---- throw --------------------------------------------------
                 const out = 1.2 + Math.random() * 2.6;
                 const back = 0.4 + Math.random() * 2.2;
                 const clod = Math.random() < 0.18 ? 1 : 0;
@@ -565,23 +569,16 @@ export class SurfWake {
                     clod ? 0.020 + Math.random() * 0.022 : 0.045 + Math.random() * 0.055,
                     clod ? 0.7 + Math.random() * 0.5 : 0.9 + Math.random() * 1.3,
                     clod,
-                    // Ballistic. This is a mass of snow leaving a wave, and it
-                    // has to actually clear the wave — see `drag` in particles.js.
                     clod ? 0.7 : 1.0 + Math.random() * 0.8
                 );
             }
         }
 
-        // -----------------------------------------------------------------
-        // A separate, slower stream of fine powder hanging low over the trench.
-        // Modified for game-feel: Instead of many tiny dots, we emit fewer but 
-        // much larger "mist" clouds. This looks more voluminous and satisfying 
-        // while reducing the number of particles the CPU has to simulate.
-        const driftPerMetre = 1.2 * S.wakeSpray; // Reduced rate for larger particles
+        const driftPerMetre = 1.2 * S.wakeSpray * snowWeight;
         let drift = (this._driftOwed * driftPerMetre) | 0;
         if (drift > 0) {
-            this._driftOwed -= drift / driftPerMetre;
-            if (drift > 4) drift = 4; // Cap max emission per frame
+            this._driftOwed -= drift / (driftPerMetre > 0.001 ? driftPerMetre : 1);
+            if (drift > 4) drift = 4;
             const dspan = Math.min(n - 3, 22);
             for (let k = 0; k < drift; k++) {
                 const jf = 2 + Math.random() * dspan;
@@ -600,9 +597,7 @@ export class SurfWake {
                     (Math.random() - 0.5) * 0.5,
                     0.1 + Math.random() * 0.4,
                     (Math.random() - 0.5) * 0.5,
-                    // SIZE: Massive size for mist (0.6 to 1.4 meters)
                     0.6 + Math.random() * 0.8,
-                    // LIFE: Hangs in the air
                     2.0 + Math.random() * 1.5,
                     0,
                     // High drag: this stream is meant to hang over the trench and drift

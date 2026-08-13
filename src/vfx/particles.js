@@ -291,28 +291,56 @@ export class SprayField {
         m.setFloat("aerialStrength", S.aerialStrength);
         m.setFloat("ambientIntensity", S.ambientIntensity);
     }
-    emitLandingDust(pos, intensity) {
-        const count = 24 + Math.floor(intensity * 36);
+    emitLandingDust(pos, intensity, isIce = false) {
+        const count = isIce ? 12 + Math.floor(intensity * 18) : 24 + Math.floor(intensity * 36);
         for (let i = 0; i < count; i++) {
             const angle = Math.random() * Math.PI * 2;
-            const speed = (2.5 + Math.random() * 3.5) * intensity;
+            const speedScale = isIce ? 1.6 : 1.0;
+            const speed = (2.5 + Math.random() * 3.5) * intensity * speedScale;
             
             const vx = Math.cos(angle) * speed;
             const vz = Math.sin(angle) * speed;
-            const vy = (1.5 + Math.random() * 2.5) * intensity;
+            const vy = (isIce ? 0.8 + Math.random() * 1.8 : 1.5 + Math.random() * 2.5) * intensity;
 
-            const size = 0.15 + Math.random() * 0.25;
-            const life = 0.8 + Math.random() * 0.6;
-            const kind = 0; // powder
-            const drag = 1.2 + Math.random() * 1.5;
+            const size = isIce ? (0.008 + Math.random() * 0.012) : (0.15 + Math.random() * 0.25);
+            const life = isIce ? (0.35 + Math.random() * 0.35) : (0.8 + Math.random() * 0.6);
+            const kind = isIce ? 1 : 0; // 1 = ice clod/chip, 0 = powder puff
+            const drag = isIce ? (0.4 + Math.random() * 0.6) : (1.2 + Math.random() * 1.5);
 
             // Offset position slightly outwards radially to look like a ring expanding from the feet
-            const offsetDist = 0.2 + Math.random() * 0.15;
+            const offsetDist = 0.15 + Math.random() * 0.15;
             const px = pos.x + Math.cos(angle) * offsetDist;
-            const py = pos.y + 0.1;
+            const py = pos.y + 0.05;
             const pz = pos.z + Math.sin(angle) * offsetDist;
 
             this.emit(px, py, pz, vx, vy, vz, size, life, kind, drag);
+        }
+    }
+
+    /**
+     * Emits sharp, high-speed crystalline ice blade sparks along board carving edge.
+     */
+    emitIceSparks(x, y, z, vx, vy, vz, count = 1, speedScale = 1.0) {
+        for (let i = 0; i < count; i++) {
+            const spread = 0.25;
+            const rx = (Math.random() - 0.5) * spread;
+            const ry = Math.random() * 0.15;
+            const rz = (Math.random() - 0.5) * spread;
+
+            const px = x + rx;
+            const py = y + 0.02 + ry;
+            const pz = z + rz;
+
+            const svx = vx * speedScale + (Math.random() - 0.5) * 1.5;
+            const svy = Math.abs(vy) + 0.4 + Math.random() * 1.2;
+            const svz = vz * speedScale + (Math.random() - 0.5) * 1.5;
+
+            const size = 0.006 + Math.random() * 0.008;
+            const life = 0.2 + Math.random() * 0.25;
+            const kind = 1;
+            const drag = 0.3 + Math.random() * 0.4;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
         }
     }
 

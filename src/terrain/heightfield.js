@@ -23,6 +23,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector2, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { S } from "../core/settings.js";
 import { bakeOnce } from "../core/gpuUtil.js";
+import { SurfaceState } from "./surfaceState.js";
 
 export const WORLD_SIZE = 2048; // metres across the whole field
 export const HEIGHT_RES = 4096; // 0.5 m per texel
@@ -233,26 +234,20 @@ export class Heightfield {
     }
 
     /**
+     * Evaluates continuous SurfaceState at (x, z).
+     * @param {number} x @param {number} z
+     */
+    getSurfaceStateAt(x, z) {
+        return SurfaceState.evaluate(x, z);
+    }
+
+    /**
      * Returns 0.0 .. 1.0 representing ice surface factor at (x, z).
      * @param {number} x @param {number} z
      * @returns {number}
      */
     isIceAt(x, z) {
-        if (!S.enableLake) return 0.0;
-        const dx = x - S.lakeCenterX;
-        const dz = z - S.lakeCenterZ;
-        const dist = Math.hypot(dx, dz);
-        const angle = Math.atan2(dz, dx);
-
-        const rWobble = Math.sin(angle * 2.0) * 11.0 + Math.cos(angle * 5.0 + 1.2) * 5.5 + Math.sin(angle * 9.0 + 3.4) * 2.5;
-        const effectiveRadius = Math.max(10.0, S.lakeRadius + rWobble);
-
-        const rInner = Math.max(0.0, effectiveRadius - 6.0);
-        const rOuter = effectiveRadius + 4.0;
-        if (dist <= rInner) return 1.0;
-        if (dist >= rOuter) return 0.0;
-        const t = (dist - rInner) / (rOuter - rInner);
-        return 1.0 - (t * t * (3 - 2 * t));
+        return SurfaceState.evaluate(x, z).smoothIce;
     }
 
     /**
@@ -261,8 +256,7 @@ export class Heightfield {
      * @returns {number}
      */
     getSurfaceTypeAt(x, z) {
-        if (this.isIceAt(x, z) > 0.5) return SURFACE_ICE;
-        return SURFACE_SNOW;
+        return SurfaceState.evaluate(x, z).surfaceType;
     }
 
     dispose() {
