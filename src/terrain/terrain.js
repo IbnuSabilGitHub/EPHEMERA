@@ -388,7 +388,23 @@ export class Terrain {
         return this.heightfield.normalAt(x, z, out);
     }
 
+    /** @param {number} x @param {number} z */
+    isIceAt(x, z) {
+        return this.heightfield.isIceAt(x, z);
+    }
+
+    /** @param {number} x @param {number} z */
+    getSurfaceStateAt(x, z) {
+        return this.heightfield.getSurfaceStateAt(x, z);
+    }
+
+    /** @param {number} x @param {number} z */
+    getSurfaceTypeAt(x, z) {
+        return this.heightfield.getSurfaceTypeAt(x, z);
+    }
+
     dispose() {
+
         this.mesh.dispose();
         this.material.dispose();
         this.detailTex.dispose();

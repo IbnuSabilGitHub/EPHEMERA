@@ -84,8 +84,43 @@ export class SurfAudio {
         this.scrapeFilter.connect(this.scrapeGain);
         this.scrapeGain.connect(this.masterVolume);
 
+        // --- LAYER 4: Ice Ambient Creak (stationary/slow on solid ice)
+        // A very quiet, low-frequency rumble + occasional subtle creak that plays
+        // only when the character is standing or moving slowly on deep ice.
+        this.iceAmbientGain = this.ctx.createGain();
+        this.iceAmbientGain.gain.value = 0;
+
+        this.iceAmbientFilter = this.ctx.createBiquadFilter();
+        this.iceAmbientFilter.type = "lowpass";
+        this.iceAmbientFilter.frequency.value = 80;
+        this.iceAmbientFilter.Q.value = 3.5; // slight resonance for ice-body hum
+
+        this.noise.connect(this.iceAmbientFilter);
+        this.iceAmbientFilter.connect(this.iceAmbientGain);
+        this.iceAmbientGain.connect(this.masterVolume);
+
+        // --- LAYER 5: Blade edge screech oscillator (carving hard on ice)
+        // A synthesized high-frequency tone simulating metal edge cutting frozen surface.
+        this.edgeScreechOsc = this.ctx.createOscillator();
+        this.edgeScreechOsc.type = "sawtooth";
+        this.edgeScreechOsc.frequency.value = 2800;
+
+        this.edgeScreechFilter = this.ctx.createBiquadFilter();
+        this.edgeScreechFilter.type = "bandpass";
+        this.edgeScreechFilter.frequency.value = 3200;
+        this.edgeScreechFilter.Q.value = 4.0; // tight band for metallic quality
+
+        this.edgeScreechGain = this.ctx.createGain();
+        this.edgeScreechGain.gain.value = 0;
+
+        this.edgeScreechOsc.connect(this.edgeScreechFilter);
+        this.edgeScreechFilter.connect(this.edgeScreechGain);
+        this.edgeScreechGain.connect(this.masterVolume);
+        this.edgeScreechOsc.start(0);
+
         this._started = false;
         this._wasSurfing = false;
+        this._prevHockeyStopping = false;
     }
 
     /**
@@ -121,6 +156,85 @@ export class SurfAudio {
     }
 
     /**
+     * Plays a one-shot hockey stop screech burst.
+     * Call this once per hockey-stop event (not every frame).
+     * @param {number} speed - character speed in m/s
+     */
+    playHockeyStopScreech(speed) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const speedK = Math.min(1.0, speed / 12.0);
+
+        // Sharp metallic screech — short, percussive, high-frequency
+        const screeFilter = this.ctx.createBiquadFilter();
+        screeFilter.type = "bandpass";
+        screeFilter.frequency.value = 3800 + speedK * 1200;
+        screeFilter.Q.value = 3.0;
+
+        const screeGain = this.ctx.createGain();
+        const vol = (0.28 + speedK * 0.38) * (this.masterVolume.gain.value / 0.5);
+        screeGain.gain.setValueAtTime(0, now);
+        screeGain.gain.linearRampToValueAtTime(vol, now + 0.012); // very fast attack
+        screeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14 + speedK * 0.08);
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = this._createPinkNoiseBuffer(0.3);
+        src.playbackRate.value = 1.6 + speedK * 0.8;
+        src.connect(screeFilter);
+        screeFilter.connect(screeGain);
+        screeGain.connect(this.masterVolume);
+        src.start(now);
+
+        // Sub-layer: a short low "skid thud" for weight
+        const thudFilter = this.ctx.createBiquadFilter();
+        thudFilter.type = "lowpass";
+        thudFilter.frequency.value = 200;
+        const thudGain = this.ctx.createGain();
+        thudGain.gain.setValueAtTime(0, now);
+        thudGain.gain.linearRampToValueAtTime(0.18 * speedK, now + 0.008);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        const thudSrc = this.ctx.createBufferSource();
+        thudSrc.buffer = this._createPinkNoiseBuffer(0.2);
+        thudSrc.playbackRate.value = 0.4;
+        thudSrc.connect(thudFilter);
+        thudFilter.connect(thudGain);
+        thudGain.connect(this.masterVolume);
+        thudSrc.start(now);
+    }
+
+    /**
+     * Plays a procedural audio pulse when crossing the shoreline boundary between snow and ice.
+     * @param {number} speed
+     * @param {boolean} isEnteringIce
+     */
+    playShorelineTransition(speed, isEnteringIce) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const speedK = Math.min(1.0, Math.max(0.2, speed / 5.4));
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = isEnteringIce ? "highpass" : "bandpass";
+        filter.frequency.value = isEnteringIce ? 3800 : 900;
+        filter.Q.value = isEnteringIce ? 1.5 : 0.8;
+
+        const gainNode = this.ctx.createGain();
+        const vol = 0.35 * speedK;
+        gainNode.gain.setValueAtTime(0, now);
+        gainNode.gain.linearRampToValueAtTime(vol, now + 0.02);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = this._createPinkNoiseBuffer(0.25);
+        src.playbackRate.value = isEnteringIce ? 1.4 : 0.7;
+
+        src.connect(filter);
+        filter.connect(gainNode);
+        gainNode.connect(this.masterVolume);
+
+        src.start(now);
+    }
+
+    /**
      * Updates the surf audio based on character state.
      * @param {number} speed01 - Character speed normalized (0.0 to 1.0)
      * @param {number} speed01
@@ -128,7 +242,7 @@ export class SurfAudio {
      * @param {boolean} isSurfing
      * @param {number} [isIceFactor=0]
      */
-    updateSurf(speed01, carve, isSurfing, isIceFactor = 0) {
+    updateSurf(speed01, carve, isSurfing, isIceFactor = 0, hockeyStopping = false) {
         if (!this._started && isSurfing) {
             this.noise.start(0);
             this.chatterLfo.start(0);
@@ -144,7 +258,7 @@ export class SurfAudio {
             const targetRumble = speed01 * 0.45 * (1.0 - 0.3 * isIceFactor);
             // Hiss comes in strongly at high speed on snow, but drops on smooth ice
             const targetHiss = Math.pow(speed01, 1.5) * 0.35 * (1.0 - 0.75 * isIceFactor); 
-            // Scrape comes in when carving hard OR surfing across frozen lake es
+            // Scrape comes in when carving hard OR surfing across frozen lake ice
             const carveMagnitude = Math.abs(carve);
             const iceScrapeBonus = isIceFactor * (0.35 + carveMagnitude * 0.45);
             const targetScrape = Math.min(1.0, (carveMagnitude * 0.6 + iceScrapeBonus) * speed01);
@@ -179,6 +293,20 @@ export class SurfAudio {
             const targetChatter = speed01 * 0.1;
             this.chatterLfoGain.gain.setTargetAtTime(targetChatter, now, 0.1);
 
+            // --- [8] Blade edge screech: metallic tone proportional to ice + carve + speed
+            const edgeLoad = isIceFactor * carveMagnitude * speed01;
+            const targetEdgeScreech = edgeLoad * 0.22;
+            this.edgeScreechGain.gain.setTargetAtTime(targetEdgeScreech, now, 0.08);
+            // Screech pitch rises with speed and carve depth
+            const screechFreq = 2400 + carveMagnitude * 1800 + speed01 * 800;
+            this.edgeScreechOsc.frequency.setTargetAtTime(screechFreq, now, 0.05);
+            this.edgeScreechFilter.frequency.setTargetAtTime(screechFreq * 1.1, now, 0.05);
+
+            // --- [9b] Hockey stop: fire one-shot screech on transition into stop
+            if (hockeyStopping && !this._prevHockeyStopping) {
+                this.playHockeyStopScreech(speed01 * 19.5);
+            }
+
         } else {
             // Fade out completely when not surfing or airborne
             if (this._wasSurfing) {
@@ -195,13 +323,22 @@ export class SurfAudio {
                 this.scrapeGain.gain.linearRampToValueAtTime(0, now + 0.2);
                 
                 this.chatterLfoGain.gain.setTargetAtTime(0, now, 0.2);
+                this.edgeScreechGain.gain.setTargetAtTime(0, now, 0.15);
             } else {
                 this.rumbleGain.gain.setTargetAtTime(0, now, 0.1);
                 this.hissGain.gain.setTargetAtTime(0, now, 0.1);
                 this.scrapeGain.gain.setTargetAtTime(0, now, 0.1);
+                this.edgeScreechGain.gain.setTargetAtTime(0, now, 0.1);
             }
         }
 
+        // --- [7] Ice ambient creak: low hum when standing/slow on solid ice
+        // Only active outside of active surfing (walking, idle on ice)
+        const iceStandingK = isIceFactor * Math.max(0, 1.0 - speed01 * 3.5);
+        const targetAmbient = iceStandingK * 0.09;
+        this.iceAmbientGain.gain.setTargetAtTime(targetAmbient, now, 0.6); // slow fade
+
         this._wasSurfing = isSurfing;
+        this._prevHockeyStopping = hockeyStopping;
     }
 }

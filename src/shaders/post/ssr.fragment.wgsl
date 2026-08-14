@@ -80,7 +80,7 @@ fn reflectionAt(uv: vec2f, pix: vec2f, z: f32, mask: f32) -> vec4f {
     for (var i = 0; i < STEPS; i++) {
         let Q = P + R * t;
         let sUV = uvFromView(Q, uniforms.projInfo);
-        if (any(sUV < vec2f(0.0)) || any(sUV > vec2f(1.0))) { break; }
+        if (sUV.x < 0.0 || sUV.y < 0.0 || sUV.x > 1.0 || sUV.y > 1.0) { break; }
 
         let sz = textureSampleLevel(depthTex, depthTexSampler, sUV, 0.0).r;
         let diff = Q.z - sz;
@@ -120,7 +120,7 @@ fn reflectionAt(uv: vec2f, pix: vec2f, z: f32, mask: f32) -> vec4f {
     let f = 0.045 + 0.955 * pow(1.0 - clamp(dot(-V, N), 0.0, 1.0), 5.0);
 
     let refl = textureSampleLevel(textureSampler, textureSamplerSampler, hitUV, 0.0).rgb;
-    return vec4f(refl, clamp(mask * f * edgeFade * uniforms.strength, 0.0, 1.0));
+    return vec4f(refl.x, refl.y, refl.z, clamp(mask * f * edgeFade * uniforms.strength, 0.0, 1.0));
 }
 
 @fragment
@@ -132,7 +132,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     var outCol = src.rgb;
     if (uniforms.enabled > 0.5 && g.g >= 0.02 && !isBackground(g.r)) {
         let r = reflectionAt(uv, input.position.xy, g.r, g.g);
-        if (r.w > 0.0) { outCol = mix(src.rgb, r.rgb, r.w); }
+        if (r.w > 0.0) { outCol = mix(src.rgb, r.rgb, vec3f(r.w)); }
     }
 
     fragmentOutputs.color = vec4f(outCol, src.a);

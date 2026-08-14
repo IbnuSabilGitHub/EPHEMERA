@@ -56,13 +56,16 @@ export function initFootstep(audioCtx, destination = audioCtx.destination) {
     }
 }
 
-export function playFootstep(speed, x, y, z, isIce = false) {
+export function playFootstep(speed, x, y, z, iceFactor = 0) {
     if (!_audioCtx || !_noiseBuffer) return;
 
+    const iceVal = typeof iceFactor === "boolean" ? (iceFactor ? 1.0 : 0.0) : Math.max(0, Math.min(1, iceFactor));
     const isSprinting = speed > 3.0;
     
-    // Pitch: higher and sharper on solid ice (crystalline click) vs deeper thud on soft snow
-    let pitch = isIce ? (1.5 + Math.random() * 0.35) : (0.5 + Math.random() * 0.15); 
+    // Pitch: smooth blend between snow thud pitch and ice click pitch
+    const snowPitch = 0.5 + Math.random() * 0.15;
+    const icePitch = 1.5 + Math.random() * 0.35;
+    let pitch = snowPitch * (1.0 - iceVal) + icePitch * iceVal; 
     if (isSprinting) {
         pitch += 0.2;
     }
@@ -77,9 +80,11 @@ export function playFootstep(speed, x, y, z, isIce = false) {
     const node = _pool[_poolIdx];
     _poolIdx = (_poolIdx + 1) % POOL_SIZE;
 
-    // Filter adjustments for ice vs snow
-    node.filter.type = isIce ? "highpass" : "lowpass";
-    node.filter.frequency.value = isIce ? 3400 : (isSprinting ? 1600 : 1200);
+    // Filter adjustments for continuous ice transition
+    node.filter.type = iceVal > 0.65 ? "highpass" : (iceVal < 0.25 ? "lowpass" : "bandpass");
+    const freqSnow = isSprinting ? 1600 : 1200;
+    const freqIce = 3400;
+    node.filter.frequency.value = freqSnow * (1.0 - iceVal) + freqIce * iceVal;
 
     const source = _audioCtx.createBufferSource();
     source.buffer = _noiseBuffer;
@@ -91,21 +96,12 @@ export function playFootstep(speed, x, y, z, isIce = false) {
     node.gainNode.gain.cancelScheduledValues(now);
     node.gainNode.gain.setValueAtTime(0, now);
     
-    if (isIce) {
-        // Ice click: sharp attack, quick decay
-        node.gainNode.gain.linearRampToValueAtTime(finalGain * 0.8, now + 0.008);
-        node.gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    } else if (isSprinting) {
-        // Sprint on snow
-        node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.015);
-        node.gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        node.gainNode.gain.linearRampToValueAtTime(0, now + 0.17);
-    } else {
-        // Walk on snow
-        node.gainNode.gain.linearRampToValueAtTime(finalGain, now + 0.04);
-        node.gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-        node.gainNode.gain.linearRampToValueAtTime(0, now + 0.35);
-    }
+    // Smooth envelope blending between click (fast) and step (sustained)
+    const attackTime = 0.04 * (1.0 - iceVal) + 0.008 * iceVal;
+    const decayTime = (isSprinting ? 0.15 : 0.25) * (1.0 - iceVal) + 0.08 * iceVal;
+    
+    node.gainNode.gain.linearRampToValueAtTime(finalGain * (1.0 - 0.2 * iceVal), now + attackTime);
+    node.gainNode.gain.exponentialRampToValueAtTime(0.001, now + attackTime + decayTime);
 
     source.start(now);
 }
@@ -114,53 +110,64 @@ export function setSFXVolume(v) {
     _volumeSFX = Math.max(0, Math.min(1, v));
 }
 
-export function playLanding(impact) {
+export function playLanding(impact, iceFactor = 0) {
     if (!_audioCtx || !_noiseBuffer || impact <= 0) return;
 
+    const iceVal = typeof iceFactor === "boolean" ? (iceFactor ? 1.0 : 0.0) : Math.max(0, Math.min(1, iceFactor));
     const now = _audioCtx.currentTime;
     
-    // 1. Thud Layer (Low frequency thump)
-    const thudFilter = _audioCtx.createBiquadFilter();
-    thudFilter.type = "lowpass";
-    thudFilter.frequency.value = 150 + (impact * 200); 
-    thudFilter.Q.value = 1.0;
+    // 1. Thud Layer (Low frequency thump, active on snow & semi-ice)
+    const thudWeight = 1.0 - 0.5 * iceVal;
+    if (thudWeight > 0.1) {
+        const thudFilter = _audioCtx.createBiquadFilter();
+        thudFilter.type = "lowpass";
+        thudFilter.frequency.value = 150 + (impact * 200); 
+        thudFilter.Q.value = 1.0;
 
-    const thudGain = _audioCtx.createGain();
-    const thudVol = (0.5 + impact * 0.8) * _volumeSFX;
-    thudGain.gain.setValueAtTime(0, now);
-    thudGain.gain.linearRampToValueAtTime(thudVol, now + 0.015);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2 + (impact * 0.2));
-    
-    const thudSource = _audioCtx.createBufferSource();
-    thudSource.buffer = _noiseBuffer;
-    thudSource.playbackRate.value = 0.2 + (impact * 0.1); 
+        const thudGain = _audioCtx.createGain();
+        const thudVol = (0.5 + impact * 0.8) * _volumeSFX * thudWeight;
+        thudGain.gain.setValueAtTime(0, now);
+        thudGain.gain.linearRampToValueAtTime(thudVol, now + 0.015);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2 + (impact * 0.2));
+        
+        const thudSource = _audioCtx.createBufferSource();
+        thudSource.buffer = _noiseBuffer;
+        thudSource.playbackRate.value = 0.2 + (impact * 0.1); 
 
-    thudSource.connect(thudFilter);
-    thudFilter.connect(thudGain);
-    thudGain.connect(_destination);
+        thudSource.connect(thudFilter);
+        thudFilter.connect(thudGain);
+        thudGain.connect(_destination);
+        thudSource.start(now);
+    }
     
     // 2. Crunch Layer (Mid/High frequency snow break)
-    const crunchFilter = _audioCtx.createBiquadFilter();
-    crunchFilter.type = "bandpass";
-    crunchFilter.frequency.value = 800 + (impact * 600); 
-    crunchFilter.Q.value = 0.7;
+    const crunchWeight = 1.0 - iceVal;
+    if (crunchWeight > 0.05) {
+        const crunchFilter = _audioCtx.createBiquadFilter();
+        crunchFilter.type = "bandpass";
+        crunchFilter.frequency.value = 800 + (impact * 600); 
+        crunchFilter.Q.value = 0.7;
 
-    const crunchGain = _audioCtx.createGain();
-    const crunchVol = (0.3 + impact * 0.6) * _volumeSFX;
-    crunchGain.gain.setValueAtTime(0, now);
-    crunchGain.gain.linearRampToValueAtTime(crunchVol, now + 0.01);
-    crunchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15 + (impact * 0.15));
+        const crunchGain = _audioCtx.createGain();
+        const crunchVol = (0.3 + impact * 0.6) * _volumeSFX * crunchWeight;
+        crunchGain.gain.setValueAtTime(0, now);
+        crunchGain.gain.linearRampToValueAtTime(crunchVol, now + 0.01);
+        crunchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15 + (impact * 0.15));
 
-    const crunchSource = _audioCtx.createBufferSource();
-    crunchSource.buffer = _noiseBuffer;
-    crunchSource.playbackRate.value = 0.8 + (Math.random() * 0.4);
+        const crunchSource = _audioCtx.createBufferSource();
+        crunchSource.buffer = _noiseBuffer;
+        crunchSource.playbackRate.value = 0.8 + (Math.random() * 0.4);
 
-    crunchSource.connect(crunchFilter);
-    crunchFilter.connect(crunchGain);
-    crunchGain.connect(_destination);
+        crunchSource.connect(crunchFilter);
+        crunchFilter.connect(crunchGain);
+        crunchGain.connect(_destination);
+        crunchSource.start(now);
+    }
 
-    thudSource.start(now);
-    crunchSource.start(now);
+    // 3. Ice Crack & Snap Layer (Active when iceFactor > 0.1)
+    if (iceVal > 0.1) {
+        playIceCrackImpact(impact * iceVal);
+    }
 }
 
 export function playIceCrackImpact(impact) {
@@ -206,4 +213,26 @@ export function playIceCrackImpact(impact) {
 
     snapSource.start(now);
     boomSource.start(now);
+
+    // 3. Ice Plate Resonance Tail (Mid 280-500Hz, long decay — sound traveling through ice)
+    // A frozen lake is a large rigid plate: a crack propagates as a low rumble that
+    // reverberates for several hundred milliseconds, like distant thunder in the ice.
+    const resonanceFilter = _audioCtx.createBiquadFilter();
+    resonanceFilter.type = "bandpass";
+    resonanceFilter.frequency.value = 280 + impact * 120; // 280–400Hz sweet spot for ice plate
+    resonanceFilter.Q.value = 6.0; // narrow resonance — ice plate has a specific natural frequency
+
+    const resonanceGain = _audioCtx.createGain();
+    const resonanceVol = (0.18 + impact * 0.28) * _volumeSFX;
+    resonanceGain.gain.setValueAtTime(0, now);
+    resonanceGain.gain.linearRampToValueAtTime(resonanceVol, now + 0.035); // slightly slower onset
+    resonanceGain.gain.setTargetAtTime(0.001, now + 0.12, 0.14 + impact * 0.22); // long tail
+
+    const resonanceSource = _audioCtx.createBufferSource();
+    resonanceSource.buffer = _noiseBuffer;
+    resonanceSource.playbackRate.value = 0.55 + impact * 0.2;
+    resonanceSource.connect(resonanceFilter);
+    resonanceFilter.connect(resonanceGain);
+    resonanceGain.connect(_destination);
+    resonanceSource.start(now);
 }

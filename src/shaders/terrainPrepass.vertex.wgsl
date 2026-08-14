@@ -69,7 +69,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // note in snow.vertex.wgsl.
     var mask = 0.0;
     if (cv.spacing < 1.0) {
-        let dfade = 1.0 - smoothstep(0.5, 1.0, cv.spacing);
+        let dfade = (1.0 - smoothstep(0.5, 1.0, cv.spacing)) * (1.0 - iceMask);
         h += deformHeight(
             deformTex, deformTexSampler, worldXZ,
             uniforms.deformCenter, uniforms.deformSize, uniforms.deformDepthScale,

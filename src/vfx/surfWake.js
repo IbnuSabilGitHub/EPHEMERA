@@ -333,10 +333,11 @@ export class SurfWake {
         // Speed sets how much snow there is to throw; the surf blend eases the
         // whole thing in and out so entering and leaving are never a switch.
         // On ice, heavy snow wake wall height is cross-faded smoothly to 0.
-        const smoothIce = (ch.surfaceState ? ch.surfaceState.smoothIce : (ch.iceFactor || 0));
+        const smoothIce = (this.terrain && this.terrain.isIceAt) ? this.terrain.isIceAt(bx, bz) : (ch.iceFactor || 0);
         const snowScale = (1.0 - smoothIce) * (1.0 - smoothIce);
         this._strength[i] = ch.surf * clamp01((ch.speed - 2.2) / 9.0) * snowScale;
         this._carve[i] = ch.carve;
+
 
         if (this._count === 0) {
             this._count = 1;
@@ -413,12 +414,12 @@ export class SurfWake {
             // Straight running throws a modest wall each side; a hard carve puts
             // nearly all of it outboard and almost nothing inboard. The spread
             // between those two is the whole reason to steer.
-            const ampL = base * clampRange(0.45 + 0.55 * biasL, 0.05, 1.0);
-            const ampR = base * clampRange(0.45 + 0.55 * biasR, 0.05, 1.0);
-            // A wall that is barely there does not curl; a hard carve throws snow
-            // far enough over that the lip hangs back across its own face.
-            // A wall that is barely there does not curl; a hard carve throws snow
-            // far enough over that the lip hangs back across its own face.
+            // On ice, wake wall height is collapsed to 0 based on direct terrain lookup.
+            const sampleIce = (this.terrain && this.terrain.isIceAt) ? this.terrain.isIceAt(this._x[i], this._z[i]) : 0;
+            const snowScale = (1.0 - sampleIce) * (1.0 - sampleIce);
+
+            const ampL = base * clampRange(0.45 + 0.55 * biasL, 0.05, 1.0) * snowScale;
+            const ampR = base * clampRange(0.45 + 0.55 * biasR, 0.05, 1.0) * snowScale;
             const curlL = clampRange(0.42 + 0.58 * biasL, 0.26, 1.0);
             const curlR = clampRange(0.42 + 0.58 * biasR, 0.26, 1.0);
 
@@ -444,27 +445,38 @@ export class SurfWake {
      */
     _plume(dt) {
         const ch = this.controller;
-        const smoothIce = (ch.surfaceState ? ch.surfaceState.smoothIce : (ch.iceFactor || 0));
-        const snowWeight = (1.0 - smoothIce) * (1.0 - smoothIce);
-        const iceWeight = Math.pow(smoothIce, 1.5);
+        const iceMask = (this.terrain && this.terrain.isIceAt) ? this.terrain.isIceAt(ch.position.x, ch.position.z) : 0;
+        const snowWeight = (1.0 - iceMask) * (1.0 - iceMask);
+        const iceWeight = Math.pow(iceMask, 1.5);
 
         if (snowWeight > 0.05) {
             this._emitSnowPlume(dt, snowWeight);
+        } else {
+            this._plumeOwed = 0;
+            this._driftOwed = 0;
         }
         if (iceWeight > 0.05) {
             this._emitIcePlume(dt, iceWeight);
+        } else {
+            this._icePlumeOwed = 0;
         }
     }
+
 
     _emitIcePlume(dt, iceWeight) {
         const ch = this.controller;
         const sp = this.spray;
-        if (!sp || !sp.emitIceSparks || ch.surf < 0.1 || ch.speed < 2.5) return;
+        if (!sp || !sp.emitIceSkateShavings || ch.speed < 1.4) return;
+
+        const carve = Math.abs(ch.carve);
+        // Allow emission during surfing OR during hard carving/turning while running/gliding
+        if (ch.surf < 0.1 && carve < 0.15) return;
 
         const travelled = ch.speed * dt;
         this._icePlumeOwed = (this._icePlumeOwed || 0) + travelled;
 
-        const perMetre = (28 + Math.abs(ch.carve) * 35) * iceWeight;
+        // Density scales with carve intensity and speed on ice (thin, crisp ice blade shavings sheet)
+        const perMetre = (18 + carve * 55) * iceWeight;
         let count = (this._icePlumeOwed * perMetre) | 0;
         if (count > 0) {
             this._icePlumeOwed -= count / perMetre;
@@ -477,17 +489,20 @@ export class SurfWake {
             const fz = Math.cos(yaw);
 
             const lean = ch.carve;
-            const bx = ch.position.x + rx * lean * 0.15;
-            const bz = ch.position.z + rz * lean * 0.15;
+            const sideDir = lean >= 0 ? 1 : -1; // Outside of carve turn
+            const bx = ch.position.x + rx * sideDir * 0.18;
+            const bz = ch.position.z + rz * sideDir * 0.18;
             const by = ch.position.y;
 
-            const vx = -fx * ch.speed * 0.25 + rx * lean * 3.2;
-            const vy = 0.8 + Math.random() * 1.4;
-            const vz = -fz * ch.speed * 0.25 + rz * lean * 3.2;
+            // Thin sheet of ice blade shavings thrown out of the turn
+            const vx = -fx * ch.speed * 0.20 + rx * sideDir * (2.6 + carve * 3.2);
+            const vy = 0.5 + Math.random() * 1.2;
+            const vz = -fz * ch.speed * 0.20 + rz * sideDir * (2.6 + carve * 3.2);
 
-            sp.emitIceSparks(bx, by, bz, vx, vy, vz, count, 1.1);
+            sp.emitIceSkateShavings(bx, by, bz, vx, vy, vz, count);
         }
     }
+
 
     _emitSnowPlume(dt, snowWeight) {
         const ch = this.controller;

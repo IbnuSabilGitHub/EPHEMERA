@@ -22,6 +22,11 @@ This registry serves as a quick reference guide for AI Agents to determine which
 | **WebGPU** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\webgpu\SKILL.md` | Needs help with WebGPU concepts, WGSL shaders, rendering pipelines, compute shaders, or high-performance graphics optimizations. |
 | **Procedural Generation** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\procedural-gen\SKILL.md` | Wants to generate procedural environments, terrain, nature elements, or dynamic content using algorithms. |
 | **Web Audio API** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\web-audio-api\SKILL.md` | Needs help with Web Audio API, synthesizer generation, sound effects, HUD audio feedback, audio context configurations, or general web audio processing. |
+| **Frontend Design** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\frontend-design\SKILL.md` | Wants to build a new UI or reshape an existing one, needs guidance for distinctive, intentional visual design, layout, or typography. |
+| **Game Designer** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\game-designer\SKILL.md` | Wants to design game feel, feedback systems, or animations that enhance gameplay and player satisfaction. |
+| **Game Engine** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\game-engine\SKILL.md` | Wants to build web-based game engines, handle physics, collision detection, game loops, sprites, or general 2D/3D graphics rendering using WebGL/Canvas. |
+| **Game UI/UX** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\game-ui-ux\SKILL.md` | Wants to design/build HUDs, health bars, main/pause menus, UI scaling, responsive anchor layouts, gamepad/keyboard focus navigation, or wire UI to game state. |
+| **Ponytail** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\ponytail\SKILL.md` | Wants to find the simplest, shortest, most minimal solution (YAGNI), complains about bloat/over-engineering, or mentions keywords like "be lazy", "lazy mode", or "do less". |
 
 *(Note: The global path `C:\Users\ibnu\.agents\skills\...` or the local project path `.agents\skills\...` should be used depending on where the skill was installed.)*
 

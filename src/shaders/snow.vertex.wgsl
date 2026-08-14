@@ -100,7 +100,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // terrainDepth.vertex.wgsl, or the terrain will shadow against a surface it
     // is not drawing.
     if (cv.spacing < 1.0) {
-        let dfade = 1.0 - smoothstep(0.5, 1.0, cv.spacing);
+        let dfade = (1.0 - smoothstep(0.5, 1.0, cv.spacing)) * (1.0 - iceMask);
         h += deformHeight(
             deformTex, deformTexSampler, worldXZ,
             uniforms.deformCenter, uniforms.deformSize, uniforms.deformDepthScale,

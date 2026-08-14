@@ -356,9 +356,13 @@ async function boot() {
         tickMilestones(dt, { character, spells, terrain, time });
         
         // Update ambient and surf audio
-        updateAmbient(character.speed01, character.surfActive && character.surf > 0.5, dt);
+        updateAmbient(character.speed01, character.surfActive && character.surf > 0.5, dt, character.iceFactor);
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
-        surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround, character.iceFactor);
+        surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround, character.iceFactor, character.hockeyStopping || false);
+
+        if (character.shorelineCrossing && character.speed > 1.2) {
+            surfAudio.playShorelineTransition(character.speed, character.justEnteredIce);
+        }
 
         // Update 3D Audio Listener to match the camera
         const listener = audioCtx.listener;
@@ -378,43 +382,47 @@ async function boot() {
         // landingImpact is 0 on all frames except the one where the character
         // touches down; on that frame it is 0..1 proportional to drop speed.
         if (character.landingImpact > 0) {
-            rig.addTrauma(character.landingImpact * 0.7);
+            const impact = character.landingImpact;
+            character.landingImpact = 0; // Clear immediately to prevent re-triggering freeze loop
+
+            rig.addTrauma(impact * 0.7);
             
-            if (character.onIce) {
-                playIceCrackImpact(character.landingImpact);
-                if (snowContact && snowContact.stampIceFracture && character.landingImpact > 0.35) {
-                    snowContact.stampIceFracture(character.position.x, character.position.z, character.landingImpact);
-                }
-                if (spray && spray.emitIceSparks && character.landingImpact > 0.2) {
-                    spray.emitIceSparks(character.position.x, character.position.y, character.position.z, 0, 1.5, 0, 16, 1.4);
-                }
-            } else {
-                playLanding(character.landingImpact);
+            playLanding(impact, character.iceFactor);
+
+            if (character.iceFactor > 0.25 && contact && contact.stampIceFracture && impact > 0.35) {
+                contact.stampIceFracture(character.position.x, character.position.z, impact * character.iceFactor);
             }
 
-            if (character.landingImpact > 0.1) {
-                spray.emitLandingDust(character.position, character.landingImpact, character.onIce);
+            if (character.iceFactor > 0.15 && spray && spray.emitIceSparks && impact > 0.2) {
+                spray.emitIceSparks(character.position.x, character.position.y, character.position.z, 0, 1.5, 0, Math.round(24 * character.iceFactor), 1.4);
             }
-            // Trigger Hit-Stop (freeze frame) for heavy landings
-            if (character.landingImpact > 0.6) {
-                // Freeze for up to 80ms based on impact severity
-                hitStopTimer = 0.03 + (character.landingImpact - 0.6) * 0.125;
+
+            if (impact > 0.1) {
+                spray.emitLandingDust(character.position, impact, character.iceFactor);
+            }
+            // Trigger Hit-Stop (freeze frame) for heavy landings (crisper threshold on ice)
+            const iceHitThreshold = character.iceFactor > 0.3 ? 0.35 : 0.6;
+            if (impact > iceHitThreshold) {
+                hitStopTimer = 0.03 + (impact - iceHitThreshold) * 0.12;
             }
         }
+
+
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
         figure.update(dt);
         if (figure.stepsThisFrame > 0) {
             for (let i = 0; i < figure.stepsThisFrame; i++) {
-                playFootstep(character.speed, character.position.x, character.position.y, character.position.z, character.onIce);
+                playFootstep(character.speed, character.position.x, character.position.y, character.position.z, character.iceFactor);
                 
                 // Snow kicks: kick up a small powder spray on running strides
                 if (character.speed > 3.0 && character.surf <= 0.1) {
-                    spray.emitLandingDust(character.position, 0.15);
+                    spray.emitLandingDust(character.position, 0.15 * (1.0 - character.iceFactor));
                 }
             }
         }
+
 
         contact.update(dt);
         const tChar = performance.now();

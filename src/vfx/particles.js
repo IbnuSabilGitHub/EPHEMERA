@@ -292,20 +292,28 @@ export class SprayField {
         m.setFloat("ambientIntensity", S.ambientIntensity);
     }
     emitLandingDust(pos, intensity, isIce = false) {
-        const count = isIce ? 12 + Math.floor(intensity * 18) : 24 + Math.floor(intensity * 36);
+        if (intensity <= 0.001) return;
+        const iceVal = typeof isIce === "boolean" ? (isIce ? 1.0 : 0.0) : Math.max(0, Math.min(1, isIce));
+        
+        // Scale count directly by intensity so zero/low intensity emits zero/few particles
+        const rawCount = iceVal > 0.5 ? (12 + Math.floor(intensity * 18)) : (24 + Math.floor(intensity * 36));
+        const count = Math.floor(rawCount * Math.min(1.0, intensity * 2.5));
+        if (count <= 0) return;
+
         for (let i = 0; i < count; i++) {
             const angle = Math.random() * Math.PI * 2;
-            const speedScale = isIce ? 1.6 : 1.0;
+            const particleIsIce = Math.random() < iceVal;
+            const speedScale = particleIsIce ? 1.6 : 1.0;
             const speed = (2.5 + Math.random() * 3.5) * intensity * speedScale;
             
             const vx = Math.cos(angle) * speed;
             const vz = Math.sin(angle) * speed;
-            const vy = (isIce ? 0.8 + Math.random() * 1.8 : 1.5 + Math.random() * 2.5) * intensity;
+            const vy = (particleIsIce ? 0.8 + Math.random() * 1.8 : 1.5 + Math.random() * 2.5) * intensity;
 
-            const size = isIce ? (0.008 + Math.random() * 0.012) : (0.15 + Math.random() * 0.25);
-            const life = isIce ? (0.35 + Math.random() * 0.35) : (0.8 + Math.random() * 0.6);
-            const kind = isIce ? 1 : 0; // 1 = ice clod/chip, 0 = powder puff
-            const drag = isIce ? (0.4 + Math.random() * 0.6) : (1.2 + Math.random() * 1.5);
+            const size = particleIsIce ? (0.008 + Math.random() * 0.012) : (0.15 + Math.random() * 0.25);
+            const life = particleIsIce ? (0.35 + Math.random() * 0.35) : (0.8 + Math.random() * 0.6);
+            const kind = particleIsIce ? 1 : 0; // 1 = ice clod/chip, 0 = powder puff
+            const drag = particleIsIce ? (0.4 + Math.random() * 0.6) : (1.2 + Math.random() * 1.5);
 
             // Offset position slightly outwards radially to look like a ring expanding from the feet
             const offsetDist = 0.15 + Math.random() * 0.15;
@@ -317,32 +325,61 @@ export class SprayField {
         }
     }
 
+
     /**
      * Emits sharp, high-speed crystalline ice blade sparks along board carving edge.
      */
     emitIceSparks(x, y, z, vx, vy, vz, count = 1, speedScale = 1.0) {
         for (let i = 0; i < count; i++) {
-            const spread = 0.25;
+            const spread = 0.35;
             const rx = (Math.random() - 0.5) * spread;
-            const ry = Math.random() * 0.15;
+            const ry = Math.random() * 0.20;
             const rz = (Math.random() - 0.5) * spread;
 
             const px = x + rx;
-            const py = y + 0.02 + ry;
+            const py = y + 0.03 + ry;
             const pz = z + rz;
 
-            const svx = vx * speedScale + (Math.random() - 0.5) * 1.5;
-            const svy = Math.abs(vy) + 0.4 + Math.random() * 1.2;
-            const svz = vz * speedScale + (Math.random() - 0.5) * 1.5;
+            const svx = vx * speedScale + (Math.random() - 0.5) * 2.2;
+            const svy = Math.abs(vy) + 0.6 + Math.random() * 1.8;
+            const svz = vz * speedScale + (Math.random() - 0.5) * 2.2;
 
-            const size = 0.006 + Math.random() * 0.008;
-            const life = 0.2 + Math.random() * 0.25;
+            const size = 0.025 + Math.random() * 0.040;
+            const life = 0.35 + Math.random() * 0.40;
             const kind = 1;
-            const drag = 0.3 + Math.random() * 0.4;
+            const drag = 0.4 + Math.random() * 0.5;
 
             this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
         }
     }
+
+    /**
+     * Emits fine crystalline ice skate shavings along boots/skate edges on frozen ice.
+     */
+    emitIceSkateShavings(x, y, z, vx, vy, vz, count = 2) {
+        for (let i = 0; i < count; i++) {
+            const spread = 0.25;
+            const rx = (Math.random() - 0.5) * spread;
+            const rz = (Math.random() - 0.5) * spread;
+
+            const px = x + rx;
+            const py = y + 0.03;
+            const pz = z + rz;
+
+            const svx = vx * 0.7 + (Math.random() - 0.5) * 2.8;
+            const svy = 0.4 + Math.random() * 1.2;
+            const svz = vz * 0.7 + (Math.random() - 0.5) * 2.8;
+
+            const size = 0.028 + Math.random() * 0.048;
+            const life = 0.40 + Math.random() * 0.45;
+            const kind = 1; // 1 = ice crystal chip
+            const drag = 0.5 + Math.random() * 0.6;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
+        }
+    }
+
+
 
     async warmUp() {
         await whenReady(this.material, "spray material", [this.mesh, false]);

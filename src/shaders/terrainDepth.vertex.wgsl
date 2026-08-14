@@ -69,7 +69,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // band-limited it differently — the terrain would shadow against a surface
     // that is not the one being drawn, and every berm would acne.
     if (cv.spacing < 1.0) {
-        let dfade = 1.0 - smoothstep(0.5, 1.0, cv.spacing);
+        let dfade = (1.0 - smoothstep(0.5, 1.0, cv.spacing)) * (1.0 - iceMask);
         h += deformHeight(
             deformTex, deformTexSampler, worldXZ,
             uniforms.deformCenter, uniforms.deformSize, uniforms.deformDepthScale,

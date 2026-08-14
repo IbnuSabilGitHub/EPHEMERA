@@ -80,7 +80,7 @@ export function initInput(canvas, hooks) {
 
     document.addEventListener("mousedown", (e) => {
         if (!input.locked || !isPlaying()) return;
-        if (e.button === 2) {
+        if (e.button === 2 || e.button === 0) {
             input.surf = true;
             input.snowSurfPressed = true;
         }
@@ -90,9 +90,10 @@ export function initInput(canvas, hooks) {
     });
 
     document.addEventListener("mouseup", (e) => {
-        if (e.button === 2) input.surf = false;
+        if (e.button === 2 || e.button === 0) input.surf = false;
         if (e.button === 0) input.spellHeld2 = false;
     });
+
 
     document.addEventListener(
         "wheel",

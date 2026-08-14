@@ -109,7 +109,12 @@ export class CharacterController {
 
         /** Ice interaction state */
         this.iceFactor = 0;
+        this.prevIceFactor = 0;
         this.onIce = false;
+        this.justEnteredIce = false;
+        this.justExitedIce = false;
+        this.shorelineCrossing = false;
+        this.shorelineDirection = 0; // 1 = entering ice, -1 = exiting ice
 
         /**
          * 0 = not casting, 1 = fully in the bending stance. Written by the spell
@@ -213,6 +218,12 @@ export class CharacterController {
 
         /** Whether the Ribbon spell is currently being held. */
         this.ribbonHeld = false;
+
+        // ------------------------------------------------- ice transition state
+        /** Decaying extra friction timer when re-entering snow from ice (seconds). */
+        this._snowReEntryTimer = 0;
+        /** Camera chatter interval timer on ice (seconds). */
+        this._iceChatTimer = 0;
     }
 
     /**
@@ -234,14 +245,55 @@ export class CharacterController {
         rig.getFlatRight(_right);
 
         // Sample terrain ice factor at current position
+        this.prevIceFactor = this.iceFactor;
         this.iceFactor = this.terrain.isIceAt ? this.terrain.isIceAt(this.position.x, this.position.z) : 0;
         this.onIce = this.iceFactor > 0.3;
+
+        // Detect shoreline crossing (crossing the 0.5 boundary)
+        const crossedIntoIce = this.prevIceFactor < 0.5 && this.iceFactor >= 0.5;
+        const crossedOutofIce = this.prevIceFactor >= 0.5 && this.iceFactor < 0.5;
+        
+        this.justEnteredIce = crossedIntoIce;
+        this.justExitedIce = crossedOutofIce;
+        this.shorelineCrossing = crossedIntoIce || crossedOutofIce;
+        this.shorelineDirection = crossedIntoIce ? 1 : (crossedOutofIce ? -1 : 0);
+
+        // --- [1] Ice entry momentum lurch ---
+        // When first crossing onto ice at meaningful speed, inject a brief forward push
+        // and camera pop — the character feels the surface suddenly go frictionless.
+        if (crossedIntoIce && this.speed > 3.5) {
+            const lurchK = Math.min(1.0, (this.speed - 3.5) / 8.0);
+            const fx = Math.sin(this.facing);
+            const fz = Math.cos(this.facing);
+            this.velocity.x += fx * lurchK * 1.4;
+            this.velocity.z += fz * lurchK * 1.4;
+            rig.addTrauma(0.18 + lurchK * 0.20);
+        }
+
+        // --- [3] Snow re-entry drag state ---
+        if (crossedOutofIce) {
+            // Start a short decaying drag period when stepping back onto snow
+            this._snowReEntryTimer = 0.45;
+        }
+        this._snowReEntryTimer = Math.max(0, this._snowReEntryTimer - h);
 
         if (this.grounded) {
             if (this.surf > 0.5) this._surfStep(h, rig);
             else this._walkStep(h);
         } else {
             this._airCoastStep(h);
+        }
+
+        // --- [3] Apply snow re-entry drag spike ---
+        if (this._snowReEntryTimer > 0 && this.iceFactor < 0.3) {
+            const dragK = this._snowReEntryTimer / 0.45; // 1.0 → 0.0 decay
+            const s = Math.hypot(this.velocity.x, this.velocity.z);
+            if (s > 0.001) {
+                const extraDrag = 8.0 * dragK * h;
+                const k = Math.max(0, s - extraDrag) / s;
+                this.velocity.x *= k;
+                this.velocity.z *= k;
+            }
         }
 
         // ---------------------------------------------------- integrate + snap
@@ -305,7 +357,12 @@ export class CharacterController {
     }
 
     _walkStep(h) {
-        const maxSpeed = input.sprint ? RUN_SPEED : WALK_SPEED;
+        // ON ICE: Walk and Run are heavily NERFED due to boot slippage on smooth ice.
+        // - Top speed drops by up to 45% (hard to run fast on ice without slipping).
+        // - Acceleration & turning response drop sharply (foot slippage, skidding inertia).
+        // - Kinetic friction when releasing WASD drops (coasting slide on foot).
+        const iceSpeedScale = 1.0 - 0.45 * this.iceFactor;
+        const maxSpeed = (input.sprint ? RUN_SPEED : WALK_SPEED) * iceSpeedScale;
 
         _wish.set(
             _fwd.x * input.moveZ + _right.x * input.moveX,
@@ -318,24 +375,27 @@ export class CharacterController {
             _wish.x = (_wish.x / wishLen) * maxSpeed;
             _wish.z = (_wish.z / wishLen) * maxSpeed;
 
-            // On ice: acceleration & turning rates drop as feet slip on smooth ice
+            // Acceleration drops heavily on ice (boot slippage)
             const baseAccel = input.sprint ? 14 : 11;
-            const accelRate = baseAccel * (1 - 0.77 * this.iceFactor);
+            const accelRate = baseAccel * (1.0 - 0.82 * this.iceFactor);
             this.velocity.x = expDamp(this.velocity.x, _wish.x, accelRate, h);
             this.velocity.z = expDamp(this.velocity.z, _wish.z, accelRate, h);
 
-            // Face the direction of travel, eased (slower turning response on ice)
+            // Slower turning response on ice (skidding inertia / slipping out)
             const want = Math.atan2(_wish.x, _wish.z);
-            const turnRate = 11 * (1 - 0.70 * this.iceFactor);
+            const turnRate = 11 * (1.0 - 0.78 * this.iceFactor);
             this.facing = angleDamp(this.facing, want, turnRate, h);
+
+            // Visual feedback: foot-slip stance wobble when turning on ice
+            if (this.iceFactor > 0.25) {
+                this.leanVel += (Math.random() - 0.5) * 5.0 * this.iceFactor;
+            }
         } else {
-            // Momentum & Friction System
-            // When input is released, the character coasts to a stop.
-            // On ice: kinetic friction drops dramatically (down to ~0.45), causing smooth gliding / sliding.
+            // Releasing WASD on ice causes long, slippery coasting slide
             const s = Math.hypot(this.velocity.x, this.velocity.z);
             if (s > 0.0001) {
-                const baseFriction = WALK_FRICTION * (1 - 0.94 * this.iceFactor);
-                const dragCoeff = 0.12 * (1 - 0.6 * this.iceFactor);
+                const baseFriction = WALK_FRICTION * (1.0 - 0.90 * this.iceFactor);
+                const dragCoeff = 0.12 * (1.0 - 0.70 * this.iceFactor);
                 const decel = baseFriction + (s * s * dragCoeff);
                 const drop = decel * h;
                 const k = Math.max(0, s - drop) / s;
@@ -358,76 +418,101 @@ export class CharacterController {
     }
 
     _surfStep(h, rig) {
-        // Steer from the mouse (camera yaw drift) plus explicit A/D.
+        // ON ICE: Surfing & Gliding are heavily BUFFED!
+        // - Top surf speed increases up to +40% (high-speed ice gliding).
+        // - Thrust is snappier & friction/drag drop by up to 80% (infinite momentum slide).
+        // - Steer & carve response are enhanced for high-speed ice carving.
+        const turnRateScale = 1.0 + 0.35 * this.iceFactor;
         const steer = Scalar.Clamp(
             input.moveX * 0.85 + angleDelta(this.facing, rig.yaw) * 1.25,
             -1,
             1
         );
-        this.facing += steer * SURF_TURN * h;
+        this.facing += steer * SURF_TURN * turnRateScale * h;
+
+        const maxSurfSpeed = SURF_MAX * (1.0 + 0.40 * this.iceFactor);
 
         // Camera shake: combination of edge carving (load) and pure speed (chatter).
-        const load = Math.abs(steer) * (this.speed / SURF_MAX);
+        const load = Math.abs(steer) * (this.speed / maxSurfSpeed);
         
-        // Edge load trauma: only active during hard carves
         if (load > 0.25) rig.addTrauma((load - 0.25) * 1.35 * h);
-        
-        // Board chatter trauma: continuous subtle vibration at high speeds
-        if (this.speed01 > 0.4) {
-            rig.addTrauma((this.speed01 - 0.4) * 0.45 * h);
+
+        // --- [10] Camera behavior on ice: smoother ride but with random micro-chatter ---
+        // On snow: speed trauma is consistent. On ice: reduce continuous trauma by 40%,
+        // but add intermittent micro-spikes simulating blade chattering on hard frozen surface.
+        const speedTraumaBase = this.speed01 > 0.4 ? (this.speed01 - 0.4) * 0.45 * h : 0;
+        if (this.iceFactor < 0.3) {
+            // Normal snow: full speed trauma
+            if (speedTraumaBase > 0) rig.addTrauma(speedTraumaBase);
+        } else {
+            // On ice: reduced base (smoother glide), but chatter spikes
+            if (speedTraumaBase > 0) rig.addTrauma(speedTraumaBase * 0.55 * (1.0 - this.iceFactor * 0.4));
+            // Chatter: random micro-spike every 0.3–0.8s at speed
+            this._iceChatTimer -= h;
+            if (this._iceChatTimer <= 0 && this.speed > 6.0) {
+                const chatIntensity = this.iceFactor * (this.speed01 - 0.3) * 0.28;
+                if (chatIntensity > 0) rig.addTrauma(chatIntensity);
+                this._iceChatTimer = 0.30 + Math.random() * 0.50;
+            }
         }
 
         const fx = Math.sin(this.facing);
         const fz = Math.cos(this.facing);
 
-        // Slope: heading downhill adds speed, uphill scrubs it.
-        this.terrain.normalAt(this.position.x, this.position.z, _n);
-        const slopeAssist = (_n.x * fx + _n.z * fz) * 26;
+        // Slope assist is amplified on frictionless ice
+        const slopeAssist = (_n.x * fx + _n.z * fz) * (26 * (1.0 + 0.40 * this.iceFactor));
 
-        // Thrust is now intentional. If you don't hold W, you coast on momentum.
         let thrust = slopeAssist;
         if (input.moveZ > 0) {
-            thrust += SURF_THRUST; // Push forward
+            thrust += SURF_THRUST * (1.0 + 0.50 * this.iceFactor); // Forward push is extra powerful on ice
+            this.hockeyStopping = false;
         } else if (input.moveZ < 0) {
-            thrust -= 16.0; // Hard brake
+            thrust -= 16.0 * (1.0 - 0.50 * this.iceFactor); // Hard brake is slicker on ice
+            // Hockey Stop Power-Brake feedback on ice
+            if (this.iceFactor > 0.3 && this.speed > 2.5) {
+                rig.addTrauma(0.35 * h);
+                this.hockeyStopping = true;
+            } else {
+                this.hockeyStopping = false;
+            }
+        } else {
+            this.hockeyStopping = false;
         }
+
 
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
 
-        // Lateral grip: kill sideways velocity, but not entirely — the residual
-        // is what reads as a drift when you overcook the turn.
-        // On ice: lateral grip drops heavily, producing wide power-drifts.
+        // Lateral grip: allows power-drifts on ice
         const rx = Math.cos(this.facing);
         const rz = -Math.sin(this.facing);
         const lat = this.velocity.x * rx + this.velocity.z * rz;
-        const surfGripVal = SURF_GRIP * (1 - 0.80 * this.iceFactor);
+        const surfGripVal = SURF_GRIP * (1.0 - 0.65 * this.iceFactor);
         const grip = Math.min(1, surfGripVal * h);
         this.velocity.x -= rx * lat * grip;
         this.velocity.z -= rz * lat * grip;
 
-        // Friction & Aerodynamic Drag System
+        // Friction & Aerodynamic Drag System on Ice
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
-            // Lubrication / Ice: standing on ice or having active shards reduces drag and friction
             const lubricated = (this.ribbonHeld || this.glacialShardsActive) && this.surfActive;
             const baseFriction = (input.moveZ > 0)
-                ? (lubricated ? 0.45 : 0.9 * (1 - 0.6 * this.iceFactor))
-                : (lubricated ? 1.2 : 2.5 * (1 - 0.6 * this.iceFactor));
-            const dragCoeff = lubricated ? SURF_DRAG * 0.70 : SURF_DRAG * (1 - 0.3 * this.iceFactor);
+                ? (lubricated ? 0.20 : 0.40 * (1.0 - 0.75 * this.iceFactor))
+                : (lubricated ? 0.80 : 1.20 * (1.0 - 0.70 * this.iceFactor));
+            const dragCoeff = lubricated ? SURF_DRAG * 0.40 : SURF_DRAG * (1.0 - 0.75 * this.iceFactor);
 
-            // Quadratic drag -> terminal velocity
             const drag = dragCoeff * s * s * 0.02 + baseFriction;
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
         }
-        if (s > SURF_MAX) {
-            const k = SURF_MAX / s;
+        if (s > maxSurfSpeed) {
+            const k = maxSurfSpeed / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
         }
     }
+
 
     // --------------------------------------------------------- airborne system
 

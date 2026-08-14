@@ -318,14 +318,17 @@ export function initAmbient(audioCtx, destination = audioCtx.destination) {
     _pressureLFO.start(now);
 }
 
+let _smoothedIce = 0.0;
+
 /**
  * Called every frame from main.js.
  *
  * @param {number} playerSpeed  0..1  — normalized player speed
  * @param {boolean} isSurfing   — is the player currently surfing?
  * @param {number} dt           — delta time in seconds
+ * @param {number} [iceFactor=0] — continuous ice factor at current position (0..1)
  */
-export function updateAmbient(playerSpeed, isSurfing, dt) {
+export function updateAmbient(playerSpeed, isSurfing, dt, iceFactor = 0) {
     if (!_ctx || _ctx.state !== 'running') return;
     const now = _ctx.currentTime;
     
@@ -336,10 +339,12 @@ export function updateAmbient(playerSpeed, isSurfing, dt) {
     _smoothedWind  += (windLevel  - _smoothedWind)  * Math.min(1, dt / 1.5);
     // Speed: faster smooth (0.3s) — player speed changes quickly
     _smoothedSpeed += (playerSpeed - _smoothedSpeed) * Math.min(1, dt / 0.3);
+    _smoothedIce   += (iceFactor   - _smoothedIce)   * Math.min(1, dt / 1.0);
     _isSurfing = isSurfing;
 
     const w = _smoothedWind;   // shorthand
     const s = _smoothedSpeed;
+    const ice = _smoothedIce;
 
     // ── Gust Envelope (JS-based to prevent Web Audio scheduling conflicts) ───
     if (_gustState === 'ATTACK') {
@@ -371,7 +376,7 @@ export function updateAmbient(playerSpeed, isSurfing, dt) {
     // ── [A] Base Drone ───────────────────────────────────────────────────
     // Always present but very quiet, slightly louder when wind is stronger.
     // Time constant 2.0s = gradual, never abrupt.
-    const droneTarget = 0.08 + w * 0.12;
+    const droneTarget = 0.08 + w * 0.12 + ice * 0.03;
     _droneGain.gain.setTargetAtTime(droneTarget, now, 2.0);
 
     // ── [B] Wind Body ────────────────────────────────────────────────────
@@ -386,20 +391,20 @@ export function updateAmbient(playerSpeed, isSurfing, dt) {
     // Time constant 0.8s for body — responds noticeably but not instantly
     _bodyModGain.gain.setTargetAtTime(bodyTarget, now, 0.8);
 
-    // Shift body LP cutoff slightly with wind — stronger wind = more mids present
-    const lpCutoffTarget = 280 + w * 200 + s * 180 + gustLPMod;
+    // Shift body LP cutoff slightly with wind & open ice expanse
+    const lpCutoffTarget = 280 + w * 200 + s * 180 + ice * 120 + gustLPMod;
     _bodyLP.frequency.setTargetAtTime(lpCutoffTarget, now, 1.2);
 
     // ── [C] Sibilance / Whisper ──────────────────────────────────────────
-    // Only appears above wind ~0.3. Much quieter than body — just texture.
-    // Player movement dominates the sibilance (rushing air through ears)
+    // Only appears above wind ~0.3 or on open ice. Texture of icy wind.
     let sibTarget = 0.0;
     if (w > 0.25) {
         sibTarget = ((w - 0.25) / 0.75) * 0.055;
     }
-    sibTarget += s * 0.055; // high speed = loud hiss
+    sibTarget += s * 0.055 + ice * 0.025; // high speed or open ice = crisp sibilance
     if (isSurfing) sibTarget += 0.010; 
     _sibGain.gain.setTargetAtTime(sibTarget + gustSibMod, now, 0.5);
+
 
     // ── [D] Gust timing ─────────────────────────────────────────────────
     _gustTimer -= dt;
