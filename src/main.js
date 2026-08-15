@@ -28,6 +28,7 @@ import { Character } from "./character/character.js";
 import { SnowContact } from "./character/snowContact.js";
 import { SprayField, SublimationEmitter } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
+import { AuroraSilkSystem } from "./vfx/auroraSilk.js";
 import { SpellSystem } from "./spells/spellSystem.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
@@ -174,6 +175,9 @@ async function boot() {
         wake.material, spray.material
     );
     spells.registerPrepass(depthPass);
+
+    // Aurora Silk booster trail VFX
+    const auroraSilk = new AuroraSilkSystem(scene, terrain, spells);
 
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
@@ -576,6 +580,7 @@ async function boot() {
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
+        auroraSilk.update(dt, character, time, rig);
         sublimation.update(dt, character.position);
         spray.update(dt, rig.camera.position);
         const tVfx = performance.now();
@@ -611,7 +616,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, spells,
+        engine, scene, rig, character, figure, contact, spray, wake, auroraSilk, spells,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats, milestoneNotif: notif,
     };

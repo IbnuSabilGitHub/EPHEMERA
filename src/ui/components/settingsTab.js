@@ -96,15 +96,93 @@ export function createSettingsTab() {
     );
     container.appendChild(audioSection);
 
+    // --- Aurora Silk (Booster VFX) ---
+    const auroraAlwaysToggle = Toggle('AURORA_ALWAYS_ON', S, 'auroraAlwaysOn', (val) => set('auroraAlwaysOn', val));
+    
+    // Palette Selector Buttons
+    const palContainer = el('div', { class: 'flex border border-white/10 bg-black/20 my-2' });
+    const palettes = ['Borealis', 'Twilight', 'Ember', 'Spectrum'];
+    const palBtns = {};
+    const updatePalettes = (activePal) => {
+        Object.keys(palBtns).forEach(p => {
+            if (p.toLowerCase() === (activePal || '').toLowerCase()) {
+                palBtns[p].classList.add('active');
+            } else {
+                palBtns[p].classList.remove('active');
+            }
+        });
+    };
+
+    palettes.forEach(p => {
+        const btn = ButtonPreset(p.toUpperCase(), (S.auroraPalette || 'Borealis').toLowerCase() === p.toLowerCase(), () => {
+            set('auroraPalette', p);
+            updatePalettes(p);
+        });
+        palBtns[p] = btn;
+        palContainer.appendChild(btn);
+    });
+
+    const heightSlider = Slider('CURTAIN_HEIGHT', S, 'auroraHeight', {
+        min: 0.2, max: 3.0, step: 0.05,
+        formatVal: v => `[${v.toFixed(2)}m]`
+    }, (val) => set('auroraHeight', val));
+
+    const waveSlider = Slider('BILLOW_WAVE', S, 'auroraWave', {
+        min: 0.0, max: 1.5, step: 0.05,
+        formatVal: v => `[${v.toFixed(2)}]`
+    }, (val) => set('auroraWave', val));
+
+    const flowSlider = Slider('FLOW_SPEED', S, 'auroraFlow', {
+        min: 0.0, max: 3.0, step: 0.05,
+        formatVal: v => `[${v.toFixed(2)}]`
+    }, (val) => set('auroraFlow', val));
+
+    const raysSlider = Slider('RAY_STREAKS', S, 'auroraRays', {
+        min: 0.0, max: 1.0, step: 0.01,
+        formatVal: v => `[${v.toFixed(2)}]`
+    }, (val) => set('auroraRays', val));
+
+    const brightSlider = Slider('BRIGHTNESS', S, 'auroraBrightness', {
+        min: 0.2, max: 3.5, step: 0.05,
+        formatVal: v => `[${v.toFixed(2)}]`
+    }, (val) => set('auroraBrightness', val));
+
+    const motesSlider = Slider('STAR_MOTES', S, 'auroraSparkles', {
+        min: 0, max: 240, step: 10,
+        formatVal: v => `[${Math.round(v)}]`
+    }, (val) => set('auroraSparkles', val));
+
+    const durSlider = Slider('TRAIL_DURATION', S, 'auroraTrailDuration', {
+        min: 2.0, max: 20.0, step: 0.5,
+        formatVal: v => `[${v.toFixed(1)}s]`
+    }, (val) => set('auroraTrailDuration', val));
+
+    const auroraSection = el('div', { class: 'flex flex-col gap-3' },
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '04. Aurora Silk (Booster VFX)'),
+        auroraAlwaysToggle,
+        el('div', { class: 'flex flex-col gap-1 my-1' },
+            el('span', { class: 'text-[9px] font-mono text-white/40 uppercase tracking-widest' }, 'COLOR_PALETTE'),
+            palContainer
+        ),
+        el('div', { class: 'py-1' }, heightSlider),
+        el('div', { class: 'py-1' }, waveSlider),
+        el('div', { class: 'py-1' }, flowSlider),
+        el('div', { class: 'py-1' }, raysSlider),
+        el('div', { class: 'py-1' }, brightSlider),
+        el('div', { class: 'py-1' }, motesSlider),
+        el('div', { class: 'py-1' }, durSlider)
+    );
+    container.appendChild(auroraSection);
+
     // --- Controls ---
     const controlsList = [
         { key: 'W A S D', desc: 'Bergerak' },
-        { key: 'Shift', desc: 'Sprint' },
+        { key: 'RMB', desc: 'Snow Surf' },
+        { key: 'Shift (Hold saat Surf)', desc: 'Booster + Aurora Silk' },
         { key: '1, 3 – 6', desc: 'Spell (Radial/Domain)' },
         { key: '2', desc: 'Mode Glacial Shards' },
         { key: 'LMB', desc: 'Pancar Ribbon / Tembak Shards' },
         { key: 'Space', desc: 'Lompat' },
-        { key: 'RMB', desc: 'Snow Surf' },
         { key: 'H', desc: 'Toggle HUD' },
         { key: 'F1 / `', desc: 'Overlay Debug' }
     ];
@@ -117,7 +195,7 @@ export function createSettingsTab() {
     );
 
     const controlsSection = el('div', { class: 'flex flex-col gap-4' },
-        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '04. Game Controls'),
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '05. Game Controls'),
         el('div', { class: 'flex flex-col gap-1 py-2' }, ...controlRows)
     );
     container.appendChild(controlsSection);

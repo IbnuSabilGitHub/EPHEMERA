@@ -15,6 +15,7 @@ zoomDelta: 0,
 
 surf: false, // RMB held
 sprint: false, // shift
+boost: false, // shift or boost held during surf
 jumpPressed: false, // Space key impulse
 hudPressed: false, // H key impulse
 skinPressed: false, // K key impulse
@@ -215,6 +216,7 @@ export function pollInput() {
     input.moveZ = z;
     input.moving = len > 0.001;
     input.sprint = !!(keys.ShiftLeft || keys.ShiftRight);
+    input.boost = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyB);
 }
 
 /** Clear per-frame accumulators. Called at the very end of the frame. */

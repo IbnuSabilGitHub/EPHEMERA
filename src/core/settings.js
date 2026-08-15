@@ -75,6 +75,18 @@ export const S = {
     windStreaks: true,
     streakStrength: 1.0,
 
+    // ----------------------------------------------------------- aurora-silk
+    auroraAlwaysOn: false,
+    auroraPalette: "Borealis", // "Borealis" | "Twilight" | "Ember" | "Spectrum"
+    auroraHeight: 1.2,
+    auroraWave: 0.65,
+    auroraFlow: 1.2,
+    auroraRays: 0.75,
+    auroraBrightness: 1.6,
+    auroraSparkles: 160,
+    auroraLightSpill: 1.2,
+    auroraTrailDuration: 8.0,
+
     // ---------------------------------------------------------------- spells
     /** Master toggle. Off cancels everything in flight and hides both meshes. */
     showSpells: true,
@@ -179,6 +191,20 @@ export const SCHEMA = [
             { k: "windStreaks", l: "Speed streaks", t: "b" },
             { k: "streakStrength", l: "Streak amt", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "showWake", l: "Wake mesh", t: "b" },
+        ],
+    },
+    {
+        group: "Aurora Silk (Booster)",
+        items: [
+            { k: "auroraAlwaysOn", l: "Always on (Test)", t: "b" },
+            { k: "auroraPalette", l: "Palette", t: "e", opts: ["Borealis", "Twilight", "Ember", "Spectrum"] },
+            { k: "auroraHeight", l: "Curtain height", t: "f", min: 0.2, max: 3.0, step: 0.05 },
+            { k: "auroraWave", l: "Billow wave", t: "f", min: 0.0, max: 1.5, step: 0.05 },
+            { k: "auroraFlow", l: "Flow speed", t: "f", min: 0.0, max: 3.0, step: 0.05 },
+            { k: "auroraRays", l: "Ray streaks", t: "f", min: 0.0, max: 1.0, step: 0.01 },
+            { k: "auroraBrightness", l: "Brightness", t: "f", min: 0.2, max: 3.5, step: 0.05 },
+            { k: "auroraSparkles", l: "Star motes", t: "f", min: 0, max: 240, step: 10 },
+            { k: "auroraTrailDuration", l: "Trail duration", t: "f", min: 2.0, max: 20.0, step: 0.5 },
         ],
     },
     {
