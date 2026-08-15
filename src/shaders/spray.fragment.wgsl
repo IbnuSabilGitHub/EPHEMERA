@@ -72,23 +72,24 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let state = input.vState;
     let kind = state.z;
 
-    // Break the disc's edge. A perfectly circular puff is the tell that gives
-    // billboards away; a hashed radial wobble costs one noise fetch.
+    // Break the disc's edge:
+    // For powder (kind = 0), soft natural organic wobble.
+    // For ice chips (kind = 1), faceted trigonal/diamond crystal contour.
     let ang = atan2(input.vCorner.y, input.vCorner.x);
-    let wob = 1.0 + 0.34 * noise2(vec2f(cos(ang), sin(ang)) * 2.4 + state.y * 37.0);
+    let crystalWob = 1.0 + 0.38 * abs(cos(ang * 3.0 + state.y * 19.0));
+    let powderWob = 1.0 + 0.34 * noise2(vec2f(cos(ang), sin(ang)) * 2.4 + state.y * 37.0);
+    let wob = mix(powderWob, crystalWob, smoothstep(0.3, 0.8, kind));
     let r = sqrt(r2) / wob;
     if (r > 1.0) { discard; }
 
-    // Soft-edged for powder, harder for a clod of thrown snow.
+    // Soft-edged for powder, crisp faceted edge for ice chips
     let edge = mix(
         pow(clamp(1.0 - r * r, 0.0, 1.0), 1.6),
-        smoothstep(1.0, 0.65, r),
+        smoothstep(1.0, 0.70, r),
         kind
     );
-    // Powder is close to transparent on its own; density has to come from many
-    // grains overlapping, or a single one turns into a decal. 0.26 was low enough
-    // that even fifteen hundred live grains read as haze rather than as spray.
-    var alpha = state.w * edge * mix(0.36, 0.55, kind);
+    // Powder is close to transparent on its own; ice chips are clean, translucent crystals
+    var alpha = state.w * edge * mix(0.32, 0.48, kind);
     if (alpha < 0.004) { discard; }
 
     // Spherical normal from the billboard's own coordinates.
@@ -107,22 +108,23 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     const INV_PI: f32 = 0.31830988618;
 
     // Snow crystals in air scatter almost isotropically at the surface and very
-    // strongly forward through the volume, so both terms are needed.
-    let albedo = vec3f(0.92, 0.94, 0.98);
+    // strongly forward through the volume.
+    let albedo = mix(vec3f(0.92, 0.94, 0.98), vec3f(0.86, 0.94, 1.00), kind * 0.7);
     let diff = wrapDiffuse(dot(N, L), 0.75);
     var color = albedo * INV_PI * sun * diff * shadow;
 
-    // Forward scatter through the puff. `mu` is 1 looking straight into the sun.
-    //
-    // The coefficient is small and has to be. A phase function is normalised
-    // over the sphere, so using it as a direct multiplier on radiance — without
-    // the optical depth and scattering albedo that belong in front of it —
-    // overstates the peak by more than an order of magnitude: at 4.2 a footfall
-    // puff comes out four times brighter than sunlit snow and clips to flat
-    // white.
+    // Forward scatter through the puff.
     let mu = dot(-V, L);
     let fwd = phaseMie(mu, 0.55) * 0.85;
     color += sun * albedo * fwd * mix(0.25, 1.0, shadow) * (1.0 - kind * 0.5);
+
+    // Subtle crystalline specular glint on ice chips (kind > 0.5) when catching direct sunlight
+    if (kind > 0.5) {
+        let H = normalize(V + L);
+        let NdotH = clamp(dot(N, H), 0.0, 1.0);
+        let glint = pow(NdotH, 20.0) * (0.6 + 0.4 * abs(sin(state.y * 42.0 + state.x * 18.0)));
+        color += sun * vec3f(0.90, 0.96, 1.00) * (glint * 0.85) * shadow * kind;
+    }
 
     // Sky, which is what fills the shadowed side and keeps it blue.
     color += albedo * INV_PI * shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity;

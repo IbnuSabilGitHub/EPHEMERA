@@ -355,25 +355,50 @@ export class SprayField {
 
     /**
      * Emits fine crystalline ice skate shavings along boots/skate edges on frozen ice.
+     * Delicate, non-exaggerated chips with crisp low-trajectory fan.
      */
     emitIceSkateShavings(x, y, z, vx, vy, vz, count = 2) {
         for (let i = 0; i < count; i++) {
-            const spread = 0.25;
+            const spread = 0.18;
             const rx = (Math.random() - 0.5) * spread;
             const rz = (Math.random() - 0.5) * spread;
 
             const px = x + rx;
-            const py = y + 0.03;
+            const py = y + 0.025;
             const pz = z + rz;
 
-            const svx = vx * 0.7 + (Math.random() - 0.5) * 2.8;
-            const svy = 0.4 + Math.random() * 1.2;
-            const svz = vz * 0.7 + (Math.random() - 0.5) * 2.8;
+            const svx = vx * 0.60 + (Math.random() - 0.5) * 1.2;
+            const svy = 0.30 + Math.random() * 0.45;
+            const svz = vz * 0.60 + (Math.random() - 0.5) * 1.2;
 
-            const size = 0.028 + Math.random() * 0.048;
-            const life = 0.40 + Math.random() * 0.45;
-            const kind = 1; // 1 = ice crystal chip
-            const drag = 0.5 + Math.random() * 0.6;
+            const size = 0.014 + Math.random() * 0.018; // delicate, realistic scale
+            const life = 0.26 + Math.random() * 0.20;
+            const kind = 1; // 1 = faceted ice crystal chip
+            const drag = 0.8 + Math.random() * 0.6;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
+        }
+    }
+
+    /**
+     * Emits subtle, low-lying cold ice mist along the wake path on frozen lake.
+     * Delicate, non-intrusive micro-particles that settle quickly.
+     */
+    emitIceMist(x, y, z, vx, vy, vz, count = 1) {
+        for (let i = 0; i < count; i++) {
+            const spread = 0.22;
+            const px = x + (Math.random() - 0.5) * spread;
+            const py = y + 0.02 + Math.random() * 0.03;
+            const pz = z + (Math.random() - 0.5) * spread;
+
+            const svx = vx * 0.30 + (Math.random() - 0.5) * 0.35;
+            const svy = 0.12 + Math.random() * 0.20;
+            const svz = vz * 0.30 + (Math.random() - 0.5) * 0.35;
+
+            const size = 0.035 + Math.random() * 0.030;
+            const life = 0.24 + Math.random() * 0.18;
+            const kind = 0; // soft semi-transparent cold mist
+            const drag = 4.2 + Math.random() * 1.5;
 
             this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
         }

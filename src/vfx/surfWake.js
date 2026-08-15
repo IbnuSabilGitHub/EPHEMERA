@@ -475,12 +475,12 @@ export class SurfWake {
         const travelled = ch.speed * dt;
         this._icePlumeOwed = (this._icePlumeOwed || 0) + travelled;
 
-        // Density scales with carve intensity and speed on ice (thin, crisp ice blade shavings sheet)
-        const perMetre = (18 + carve * 55) * iceWeight;
+        // Controlled, tasteful particle density (not exaggerated)
+        const perMetre = (12 + carve * 32) * iceWeight;
         let count = (this._icePlumeOwed * perMetre) | 0;
         if (count > 0) {
             this._icePlumeOwed -= count / perMetre;
-            if (count > 25) count = 25;
+            if (count > 16) count = 16;
 
             const yaw = ch.facing;
             const rx = Math.cos(yaw);
@@ -490,16 +490,22 @@ export class SurfWake {
 
             const lean = ch.carve;
             const sideDir = lean >= 0 ? 1 : -1; // Outside of carve turn
-            const bx = ch.position.x + rx * sideDir * 0.18;
-            const bz = ch.position.z + rz * sideDir * 0.18;
+            const bx = ch.position.x + rx * sideDir * 0.16;
+            const bz = ch.position.z + rz * sideDir * 0.16;
             const by = ch.position.y;
 
-            // Thin sheet of ice blade shavings thrown out of the turn
-            const vx = -fx * ch.speed * 0.20 + rx * sideDir * (2.6 + carve * 3.2);
-            const vy = 0.5 + Math.random() * 1.2;
-            const vz = -fz * ch.speed * 0.20 + rz * sideDir * (2.6 + carve * 3.2);
+            // Low-trajectory fan of delicate ice blade shavings thrown outward
+            const vx = -fx * ch.speed * 0.16 + rx * sideDir * (1.8 + carve * 2.2);
+            const vy = 0.35 + Math.random() * 0.50;
+            const vz = -fz * ch.speed * 0.16 + rz * sideDir * (1.8 + carve * 2.2);
 
             sp.emitIceSkateShavings(bx, by, bz, vx, vy, vz, count);
+
+            // Subtle cold ice mist trailing right above the lake surface
+            if (sp.emitIceMist && Math.random() < 0.65) {
+                const mistCount = Math.min(3, Math.ceil(count * 0.35));
+                sp.emitIceMist(ch.position.x, by, ch.position.z, -fx * ch.speed * 0.20, vy * 0.3, -fz * ch.speed * 0.20, mistCount);
+            }
         }
     }
 
