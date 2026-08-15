@@ -624,6 +624,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             uniforms.sssStrength * (1.0 - rockExposed), uniforms.sssRadius,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
         );
+
+        // Specular reflections of spell lights on glossy ice sheets
+        if (iceAmount > 0.003) {
+            let iceSpec = spellLightingSurface(
+                world, N, V, vec3f(0.0), f0, roughness, 0.05,
+                uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
+            );
+            color += iceSpec * (1.0 - rockExposed) * iceAmount;
+        }
     }
 
     // --- glints ------------------------------------------------------------
