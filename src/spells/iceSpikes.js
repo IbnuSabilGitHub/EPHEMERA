@@ -90,6 +90,37 @@ export class IceSpikes {
         // Deactivate once the propagation time is complete
         if (this.t >= DURATION) {
             this.active = false;
+            return;
+        }
+
+        // --- Active frame-by-frame spell lights ---
+        // 1. Moving front light: follows the propagation of the spike wave front
+        const maxDist = (TOTAL_STEPS - 1) * SPIKE_SPACING;
+        const lx = this.ox + this.dx * currentDistance;
+        const lz = this.oz + this.dz * currentDistance;
+        const ly = ctx.terrain.heightAt(lx, lz) + 0.35;
+        const ratio = currentDistance / maxDist;
+
+        const env = Math.sin(Math.min(this.t / DURATION, 1.0) * Math.PI);
+        const radius = 6.0 + ratio * 8.0;
+        const intensity = (4.0 + ratio * 8.0) * env;
+
+        ctx.lights.add(
+            lx, ly, lz,
+            radius,
+            0.15, 0.65, 1.0, // Cyan/blue glow matching the spikes
+            intensity
+        );
+
+        // 2. Lingering origin light: stays at the base where the first massive spikes erupted
+        const baseFade = Math.max(0, 1.0 - this.t / DURATION);
+        if (baseFade > 0.05) {
+            ctx.lights.add(
+                this.ox, this.oy + 0.3, this.oz,
+                8.0,
+                0.10, 0.40, 1.0, // Darker blue base glow
+                6.0 * baseFade
+            );
         }
     }
 
@@ -266,11 +297,7 @@ export class IceSpikes {
             }
         }
 
-        // --- Spell light at the center ---
-        const lightRadius = 6.0 + progress01 * 12.0;
-        const lightIntensity = 3.5 + progress01 * 6.0;
-        // Deep blue to cyan glowing light matching the reference image
-        ctx.lights.add(sx, sy + 0.2, sz, lightRadius, 0.15, 0.65, 1.0, lightIntensity);
+        // (Light is now managed continuously on every frame inside the update loop)
 
         // --- Camera shake ---
         const shakeTrauma = 0.15 + progressSq * 0.45; // Massive shake for massive spikes
