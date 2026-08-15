@@ -28,6 +28,12 @@ const HEIGHT_SEGS = 14;
 const MAX_MOTES_PER_SEGMENT = 180;
 const MAX_POINTS_PER_SEGMENT = 140;
 
+function dampVector(current, target, rate, dt) {
+    current.x = target.x + (current.x - target.x) * Math.exp(-rate * dt);
+    current.y = target.y + (current.y - target.y) * Math.exp(-rate * dt);
+    current.z = target.z + (current.z - target.z) * Math.exp(-rate * dt);
+}
+
 export const AURORA_PALETTES = {
     Borealis: {
         hem: Color3.FromHexString("#3cffa8").toLinearSpace(),
@@ -493,6 +499,12 @@ export class AuroraSilkSystem {
         this._wasBoosting = false;
         this._seed = 1337;
 
+        this._follower1 = new Vector3();
+        this._follower2 = new Vector3();
+        this._follower3 = new Vector3();
+        this._firstFollow = true;
+        this._boostEnv = 0.0;
+
         this.settings = {
             palette: S.auroraPalette || "Borealis",
             height: S.auroraHeight || 1.2,
@@ -610,94 +622,53 @@ export class AuroraSilkSystem {
             }
         }
 
+        // Smoothly damp followers and calculate boost intensity envelope
+        if (isBoosting) {
+            if (this._firstFollow) {
+                this._follower1.copyFrom(character.position);
+                this._follower2.copyFrom(character.position);
+                this._follower3.copyFrom(character.position);
+                this._firstFollow = false;
+            } else {
+                dampVector(this._follower1, character.position, 6.0, dt);
+                dampVector(this._follower2, this._follower1, 4.0, dt);
+                dampVector(this._follower3, this._follower2, 2.5, dt);
+            }
+            this._boostEnv = this._boostEnv + (1.0 - this._boostEnv) * (1.0 - Math.exp(-4.0 * dt));
+        } else {
+            this._firstFollow = true;
+            this._boostEnv = this._boostEnv + (0.0 - this._boostEnv) * (1.0 - Math.exp(-2.0 * dt));
+
+            dampVector(this._follower1, character.position, 4.0, dt);
+            dampVector(this._follower2, this._follower1, 3.0, dt);
+            dampVector(this._follower3, this._follower2, 2.0, dt);
+        }
+
         // Dynamic light spill injection to the spells light pool (subsurface light on snow/robe/spray)
-        if (this.spells && this.spells.lights && this.settings.lightSpill > 0.05) {
+        if (this.spells && this.spells.lights && this.settings.lightSpill > 0.05 && this._boostEnv > 0.005) {
             const palName = this.settings.palette || "Borealis";
             const pal = AURORA_PALETTES[palName === "Spectrum" ? "Borealis" : palName] || AURORA_PALETTES.Borealis;
 
-            // Gather all path points with their respective fade factors (newest to oldest)
-            const allPoints = [];
+            const numLights = 4;
+            const targetRadii = [9.0, 8.0, 7.0, 6.0];
+            const targetIntensities = [28.0, 20.0, 14.0, 8.0];
+            const positions = [character.position, this._follower1, this._follower2, this._follower3];
 
-            // Active path is fully alive (alpha = 1.0):
-            for (let i = this._activePath.length - 1; i >= 0; i--) {
-                allPoints.push({ pos: this._activePath[i].pos, alpha: 1.0 });
-            }
-            // Segments fade out over time:
-            for (let s = this.segments.length - 1; s >= 0; s--) {
-                const seg = this.segments[s];
-                if (seg.lifeAlpha > 0.01) {
-                    for (let i = seg.path.length - 1; i >= 0; i--) {
-                        allPoints.push({ pos: seg.path[i].pos, alpha: seg.lifeAlpha });
-                    }
-                }
-            }
+            for (let l = 0; l < numLights; l++) {
+                const pos = positions[l];
+                const breathe = 0.75 + 0.25 * Math.sin(time * 1.5 * this.settings.flow + l * 2.0);
+                const intensity = targetIntensities[l] * this.settings.brightness * (this.settings.lightSpill / 1.2) * breathe * this._boostEnv;
+                const radius = targetRadii[l] * (0.85 + 0.15 * Math.sin(time * 0.8 + l));
+                const lColor = l % 2 === 1 ? pal.top : pal.hem;
 
-            if (allPoints.length > 0) {
-                const numLights = 4;
-                // Target distances (in meters) behind the player board to place our 4 cascading lights
-                const targetSpacing = [0.0, 7.0, 16.0, 27.0];
-                const targetRadii = [9.0, 8.0, 7.0, 6.0];
-                // Base intensities (can be high for massive neon emission)
-                const targetIntensities = [28.0, 20.0, 14.0, 8.0];
+                const py = this.terrain ? this.terrain.heightAt(pos.x, pos.z) : pos.y;
 
-                let currentIdx = 0;
-                let currentDist = 0;
-
-                for (let l = 0; l < numLights; l++) {
-                    const targetD = targetSpacing[l];
-
-                    // Advance along allPoints until we reach targetD
-                    while (currentIdx < allPoints.length - 1 && currentDist < targetD) {
-                        const p1 = allPoints[currentIdx];
-                        const p2 = allPoints[currentIdx + 1];
-                        const d = Vector3.Distance(p1.pos, p2.pos);
-                        if (currentDist + d > targetD) {
-                            // Interpolate and place the light
-                            const t = (targetD - currentDist) / d;
-                            const pos = Vector3.Lerp(p1.pos, p2.pos, t);
-                            const alpha = p1.alpha + (p2.alpha - p1.alpha) * t;
-
-                            const breathe = 0.75 + 0.25 * Math.sin(time * 1.5 * this.settings.flow + l * 2.0);
-                            const intensity = targetIntensities[l] * this.settings.brightness * (this.settings.lightSpill / 1.2) * breathe * alpha;
-                            const radius = targetRadii[l] * (0.85 + 0.15 * Math.sin(time * 0.8 + l));
-                            const lColor = l % 2 === 1 ? pal.top : pal.hem;
-
-                            this.spells.lights.add(
-                                pos.x, pos.y + 0.25, pos.z,
-                                radius,
-                                lColor.r, lColor.g, lColor.b,
-                                intensity
-                            );
-
-                            currentDist = targetD;
-                            break;
-                        }
-                        currentDist += d;
-                        currentIdx++;
-                    }
-
-                    // Fallback: if we run out of path but still have lights, place at the oldest trail point with decay
-                    if (currentIdx >= allPoints.length - 1 && l < numLights) {
-                        const pt = allPoints[allPoints.length - 1];
-                        if (pt) {
-                            const breathe = 0.75 + 0.25 * Math.sin(time * 1.5 * this.settings.flow + l * 2.0);
-                            const decay = Math.max(0, 1.0 - (targetD - currentDist) / 10.0);
-                            const intensity = targetIntensities[l] * this.settings.brightness * (this.settings.lightSpill / 1.2) * breathe * decay * pt.alpha;
-                            const radius = targetRadii[l] * (0.85 + 0.15 * Math.sin(time * 0.8 + l));
-                            const lColor = l % 2 === 1 ? pal.top : pal.hem;
-
-                            if (intensity > 0.05) {
-                                this.spells.lights.add(
-                                    pt.pos.x, pt.pos.y + 0.25, pt.pos.z,
-                                    radius,
-                                    lColor.r, lColor.g, lColor.b,
-                                    intensity
-                                );
-                            }
-                        }
-                        break;
-                    }
-                }
+                this.spells.lights.add(
+                    pos.x, py + 0.25, pos.z,
+                    radius,
+                    lColor.r, lColor.g, lColor.b,
+                    intensity
+                );
             }
         }
     }
