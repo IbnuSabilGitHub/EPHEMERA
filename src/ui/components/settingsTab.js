@@ -152,6 +152,11 @@ export function createSettingsTab() {
         formatVal: v => `[${Math.round(v)}]`
     }, (val) => set('auroraSparkles', val));
 
+    const spillSlider = Slider('LIGHT_SPILL', S, 'auroraLightSpill', {
+        min: 0.0, max: 8.0, step: 0.05,
+        formatVal: v => `[${v.toFixed(2)}]`
+    }, (val) => set('auroraLightSpill', val));
+
     const durSlider = Slider('TRAIL_DURATION', S, 'auroraTrailDuration', {
         min: 2.0, max: 20.0, step: 0.5,
         formatVal: v => `[${v.toFixed(1)}s]`
@@ -170,6 +175,7 @@ export function createSettingsTab() {
         el('div', { class: 'py-1' }, raysSlider),
         el('div', { class: 'py-1' }, brightSlider),
         el('div', { class: 'py-1' }, motesSlider),
+        el('div', { class: 'py-1' }, spillSlider),
         el('div', { class: 'py-1' }, durSlider)
     );
     container.appendChild(auroraSection);

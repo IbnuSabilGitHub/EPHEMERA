@@ -84,7 +84,7 @@ export const S = {
     auroraRays: 0.75,
     auroraBrightness: 1.6,
     auroraSparkles: 160,
-    auroraLightSpill: 1.2,
+    auroraLightSpill: 2.8,
     auroraTrailDuration: 8.0,
 
     // ---------------------------------------------------------------- spells
@@ -204,6 +204,7 @@ export const SCHEMA = [
             { k: "auroraRays", l: "Ray streaks", t: "f", min: 0.0, max: 1.0, step: 0.01 },
             { k: "auroraBrightness", l: "Brightness", t: "f", min: 0.2, max: 3.5, step: 0.05 },
             { k: "auroraSparkles", l: "Star motes", t: "f", min: 0, max: 240, step: 10 },
+            { k: "auroraLightSpill", l: "Light spill", t: "f", min: 0.0, max: 8.0, step: 0.05 },
             { k: "auroraTrailDuration", l: "Trail duration", t: "f", min: 2.0, max: 20.0, step: 0.5 },
         ],
     },
