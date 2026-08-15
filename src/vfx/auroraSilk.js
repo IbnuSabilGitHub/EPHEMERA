@@ -30,19 +30,19 @@ const MAX_POINTS_PER_SEGMENT = 140;
 
 export const AURORA_PALETTES = {
     Borealis: {
-        hem: new Color3(0.235, 1.000, 0.659), // #3cffa8 Emerald Neon
-        mid: new Color3(0.212, 0.788, 1.000), // #36c9ff Cyan
-        top: new Color3(0.698, 0.420, 1.000), // #b26bff Violet
+        hem: Color3.FromHexString("#3cffa8").toLinearSpace(),
+        mid: Color3.FromHexString("#36c9ff").toLinearSpace(),
+        top: Color3.FromHexString("#b26bff").toLinearSpace(),
     },
     Twilight: {
-        hem: new Color3(1.000, 0.541, 0.761), // #ff8ac2 Rose Pink
-        mid: new Color3(0.627, 0.420, 1.000), // #a06bff Magenta-Purple
-        top: new Color3(0.239, 0.169, 0.839), // #3d2bd6 Deep Indigo
+        hem: Color3.FromHexString("#ff8ac2").toLinearSpace(),
+        mid: Color3.FromHexString("#a06bff").toLinearSpace(),
+        top: Color3.FromHexString("#3d2bd6").toLinearSpace(),
     },
     Ember: {
-        hem: new Color3(1.000, 0.769, 0.416), // #ffc46a Golden Amber
-        mid: new Color3(1.000, 0.416, 0.541), // #ff6a8a Coral Flame
-        top: new Color3(0.541, 0.239, 1.000), // #8a3dff Electric Violet
+        hem: Color3.FromHexString("#ffc46a").toLinearSpace(),
+        mid: Color3.FromHexString("#ff6a8a").toLinearSpace(),
+        top: Color3.FromHexString("#8a3dff").toLinearSpace(),
     },
 };
 
@@ -285,7 +285,7 @@ class AuroraTrailSegment {
                 side: p.side.clone(),
                 v: v,
                 dist: p.dist,
-                size: 0.06 + rnd() * 0.12,
+                size: 0.015 + rnd() * 0.025,
                 phase: rnd() * Math.PI * 2,
                 twinkle: 0.8 + rnd() * 2.5,
                 colorMix: rnd(),
@@ -401,7 +401,8 @@ class AuroraTrailSegment {
         const iColor = this._moteIColor;
         const iSize = this._moteISize;
         const count = this.motes.length;
-        const maxActive = Math.min(count, settings.sparkles);
+        // Scale sparkles density per segment by the ratio of slider value (0..240)
+        const maxActive = Math.min(count, Math.floor(count * (settings.sparkles / 240)));
 
         for (let i = 0; i < count; i++) {
             const m = this.motes[i];
@@ -606,6 +607,46 @@ export class AuroraSilkSystem {
             seg.update(dt, time, rig, this.settings);
             if (seg.dead) {
                 this.segments.splice(i, 1);
+            }
+        }
+
+        // Dynamic light spill injection to the spells light pool (subsurface light on snow/robe/spray)
+        if (this.spells && this.spells.lights && this.settings.lightSpill > 0.05) {
+            const palName = this.settings.palette || "Borealis";
+            const pal = AURORA_PALETTES[palName === "Spectrum" ? "Borealis" : palName] || AURORA_PALETTES.Borealis;
+
+            // 1. Light at character's feet during booster / always-on mode
+            if (isBoosting) {
+                const breathe = 0.72 + 0.28 * Math.sin(time * 0.9 * this.settings.flow);
+                const radius = 4.5 + 1.0 * Math.sin(time * 0.7);
+                this.spells.lights.add(
+                    character.position.x, character.position.y + 0.2, character.position.z,
+                    radius,
+                    pal.hem.r, pal.hem.g, pal.hem.b,
+                    this.settings.lightSpill * breathe * 1.2
+                );
+            }
+
+            // 2. Light(s) along active trail segments (alternating between hem and top colors)
+            let addedLights = 0;
+            const maxLights = 2;
+            for (let i = this.segments.length - 1; i >= 0 && addedLights < maxLights; i--) {
+                const seg = this.segments[i];
+                if (seg.lifeAlpha > 0.1 && seg.path.length > 4) {
+                    const midIdx = Math.floor(seg.path.length / 2);
+                    const p = seg.path[midIdx].pos;
+                    const breathe = 0.72 + 0.28 * Math.sin(time * 0.9 * this.settings.flow + i * 5.0);
+                    const radius = 3.5 + 0.8 * Math.sin(time * 0.6 + i);
+                    const lColor = i % 2 === 1 ? pal.top : pal.hem;
+
+                    this.spells.lights.add(
+                        p.x, p.y + 0.15, p.z,
+                        radius,
+                        lColor.r, lColor.g, lColor.b,
+                        this.settings.lightSpill * breathe * seg.lifeAlpha * 0.9
+                    );
+                    addedLights++;
+                }
             }
         }
     }
