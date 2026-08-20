@@ -1,5 +1,5 @@
 /**
- * Central progress and persistence layer.
+ * @module progress — Central progress persistence and localStorage layer.
  *
  * This file is the single point of entry to `localStorage` for the entire game.
  * If `localStorage` is disabled or unavailable (e.g. inside an iframe sandbox,

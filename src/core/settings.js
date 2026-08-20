@@ -1,11 +1,23 @@
 /**
- * Central tuning + toggle store.
+ * @module settings — Central tuning + toggle store for all runtime parameters.
  *
- * `S` is a flat plain object read directly by systems every frame — no getters,
- * no proxies, no allocation. `SCHEMA` is metadata the settings overlay builds
- * its widgets from, and `onChange` lets systems react to edits that need work
- * (rebuilding a render target, re-freezing a material) rather than just being
- * sampled next frame.
+ * Architecture:
+ *   `S` is a **flat plain object** read directly by systems every frame — no
+ *   getters, no proxies, no allocation. This is a deliberate performance
+ *   choice: the render loop reads dozens of values per frame, and any
+ *   indirection (Proxy, getter, Map.get) would be measurable.
+ *
+ *   `SCHEMA` is metadata the settings overlay builds its widgets from.
+ *
+ *   `onChange(key, fn)` lets systems react to edits that need immediate work
+ *   (rebuilding a render target, re-freezing a material, resizing the engine)
+ *   rather than just being sampled next frame.
+ *
+ * Write path (never called from the render loop):
+ *   `set(key, value)` → updates `S[key]` → fires onChange listeners
+ *   `applyPreset(name)` → batch-sets keys that differ from ultra
+ *
+ * Consumers: virtually every subsystem reads `S` directly.
  */
 
 /** @type {Record<string, number|boolean|string>} */

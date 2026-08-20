@@ -1,15 +1,29 @@
 /**
- * Readiness helpers.
+ * @module gpuUtil — WebGPU readiness and shader compilation helpers.
  *
- * Babylon compiles shaders asynchronously, so a ProceduralTexture or
- * ShaderMaterial constructed on one line is not usable on the next. Rendering
- * early throws "Invalid call to enableEffect" — and, worse, a WGSL compile
- * error surfaces the same way, as a texture that simply never becomes ready.
+ * Babylon.js compiles WGSL shaders asynchronously: a `ProceduralTexture` or
+ * `ShaderMaterial` constructed on one line is **not usable on the next**.
+ * Rendering before compilation completes throws "Invalid call to enableEffect",
+ * and a WGSL syntax error surfaces identically — the texture simply never
+ * becomes ready, with no clear error message.
  *
- * Everything here exists so that compilation happens behind the loading screen:
- * a shader that first compiles when the player casts a spell is a
- * multi-hundred-millisecond freeze.
+ * This module provides two patterns:
+ *
+ *   1. **`whenReady(obj, label)`** — Poll `obj.isReady()` via rAF until it
+ *      returns true, with a 25-second timeout that produces a clear diagnostic.
+ *      Used during boot to compile *all* shaders behind the loading screen.
+ *
+ *   2. **`bakeOnce(pt, label)`** — Compile a ProceduralTexture, then render
+ *      it exactly once. Used for heightfield bakes and sky LUTs.
+ *
+ *   3. **`bindMatrixArray(material, name, data)`** — Zero-allocation path
+ *      for uploading shadow cascade matrices every frame.
+ *
+ * Allocation per call: `whenReady` creates one Promise; `bindMatrixArray`
+ * allocates nothing.
  */
+
+// ═══════════════ READINESS POLLING ═══════════════
 
 /**
  * Wait for an object exposing `isReady()`.
@@ -57,6 +71,8 @@ export async function bakeOnce(pt, label) {
     pt.render();
 }
 
+// ═══════════════ ZERO-ALLOC MATRIX UPLOAD ═══════════════
+
 /**
  * Bind a pre-flattened matrix array to a `ShaderMaterial` without allocating.
  *
@@ -70,9 +86,13 @@ export async function bakeOnce(pt, label) {
  * The only thing skipped is the copy. The uniform's declared type, the slot and
  * the effect call are all unchanged.
  *
+ * HACK: Accesses Babylon internals `_matrixArrays` and `_checkUniform`.
+ * Verified against @babylonjs/core ^9.18.0. If Babylon changes the internal
+ * storage layout, this will silently stop working (no crash, just stale data).
+ *
  * @param {import("@babylonjs/core/Materials/shaderMaterial").ShaderMaterial} material
- * @param {string} name
- * @param {Float32Array} data 16 floats per matrix
+ * @param {string} name   Uniform name as declared in the shader
+ * @param {Float32Array} data  16 floats per matrix, tightly packed
  */
 export function bindMatrixArray(material, name, data) {
     const arrays = /** @type {any} */ (material)._matrixArrays;

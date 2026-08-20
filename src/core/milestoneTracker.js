@@ -1,5 +1,5 @@
 /**
- * MilestoneTracker — polling-based milestone progression system.
+ * @module milestoneTracker — Polling-based milestone progression system.
  *
  * Architecture: no event listeners, no allocations inside tickMilestones().
  * Every milestone is an object with a lightweight `check(state)` call that
@@ -25,7 +25,7 @@ import {
 const _prevPos = { x: 0, y: 0, z: 0 };
 let _prevPosInitialized = false;
 
-// --------------------------------------------------- milestone definitions
+// ═══════════════ MILESTONE DEFINITIONS ═══════════════
 
 /**
  * @typedef {{ progress: number, done: boolean }} CheckResult
@@ -33,8 +33,14 @@ let _prevPosInitialized = false;
  *   character: import("../character/controller.js").CharacterController,
  *   spells:    import("../spells/spellSystem.js").SpellSystem,
  *   terrain:   import("../terrain/terrain.js").Terrain,
- *   time:      number
+ *   time:      number,
+ *   dt:        number
  * }} GameState
+ *
+ * NOTE: `dt` is injected by `tickMilestones()` before calling check functions.
+ * It is NOT part of the caller's object — it is mutated onto the state object
+ * at runtime (see tickMilestones L246). This is documented here so the typedef
+ * matches actual usage and check() functions can safely read `state.dt`.
  */
 
 /**

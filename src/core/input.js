@@ -1,5 +1,61 @@
+/**
+ * @module input — Keyboard, mouse, and pointer-lock input system.
+ *
+ * Two classes of input state:
+ *
+ *   **Held state** — sampled every frame in `pollInput()`:
+ *     moveX/moveZ  camera-relative WASD, normalised to a unit disc
+ *     surf         RMB or LMB held
+ *     sprint       Shift held
+ *     boost        Shift or B held (surf booster)
+ *     spellHeld2   LMB held (Ribbon spell continuous cast)
+ *
+ *   **Impulse state** — set on keydown, cleared at end of frame in `endFrame()`:
+ *     jumpPressed, hudPressed, skinPressed, outfitPressed, snowSurfPressed
+ *     spellPressed (1..6, consumed by SpellSystem)
+ *
+ * Keybinding Map:
+ * ┌────────────┬──────────────────────────────┐
+ * │ Key/Button │ Action                       │
+ * ├────────────┼──────────────────────────────┤
+ * │ WASD/Arrows│ Movement                     │
+ * │ Space      │ Jump                         │
+ * │ Shift      │ Sprint / Surf boost          │
+ * │ B          │ Surf boost (alternate)       │
+ * │ LMB        │ Surf start + Ribbon spell    │
+ * │ RMB        │ Surf start                   │
+ * │ 1-6        │ Cast spell #N                │
+ * │ H          │ Toggle HUD visibility        │
+ * │ K          │ Cycle character skin          │
+ * │ L          │ Cycle character outfit        │
+ * │ F1/`       │ Toggle debug overlay          │
+ * │ Escape     │ Pause / Resume               │
+ * │ Alt        │ Toggle pointer lock (no pause)│
+ * │ Mouse Move │ Camera orbit (when locked)   │
+ * │ Scroll     │ Camera zoom                  │
+ * └────────────┴──────────────────────────────┘
+ *
+ * Pointer lock lifecycle:
+ *   - Canvas click while PLAYING → request lock
+ *   - Escape while PLAYING → release lock + pause
+ *   - Alt while locked → release lock WITHOUT pausing
+ *   - Pointer lock lost externally → auto-pause
+ *
+ * All input is gated by `isPlaying()` — menu/pause states ignore character input.
+ * The only exceptions are F1/backtick (overlay) and Escape (state transitions).
+ *
+ * Allocation per frame: none.
+ */
+
 import { getGameState, setGameState, GAME_STATES, isPlaying, getPreviousState } from "./gameState.js";
 
+// ═══════════════ INPUT STATE OBJECT ═══════════════
+
+/**
+ * Singleton input state, read directly by systems every frame.
+ * Impulse fields (xxxPressed) are set to true on keydown and cleared in
+ * `endFrame()` — consume them exactly once per frame.
+ */
 export const input = {
 // Movement axes, camera-relative, already normalised to a unit disc.
 moveX: 0,
@@ -13,36 +69,51 @@ lookY: 0,
 // Zoom, consumed by the camera rig.
 zoomDelta: 0,
 
-surf: false, // RMB held
-sprint: false, // shift
-boost: false, // shift or boost held during surf
-jumpPressed: false, // Space key impulse
-hudPressed: false, // H key impulse
-skinPressed: false, // K key impulse
-outfitPressed: false, // L key impulse
-snowSurfPressed: false,  // RMB impulse
+surf: false,             // LMB or RMB held — triggers surf mode
+sprint: false,           // Shift held — run speed in walk mode
+boost: false,            // Shift or B held — booster during surf
+jumpPressed: false,      // Space key impulse (consumed once per frame)
+hudPressed: false,       // H key impulse
+skinPressed: false,      // K key impulse — cycle character skin
+outfitPressed: false,    // L key impulse — cycle character outfit
+snowSurfPressed: false,  // LMB/RMB impulse — initial surf engagement
 
-/** @type {number} 0 = none, else 1..5 — set on keydown, cleared each frame */
+/** @type {number} 0 = none, else 1..6 — set on keydown, cleared each frame */
 spellPressed: 0,
-/** @type {boolean} spell 2 (Ribbon) is a held cast */
+/** @type {boolean} LMB held — Ribbon spell (spell 6) is a held/continuous cast */
 spellHeld2: false,
 
-locked: false,
+locked: false,           // True when pointer lock is active
 };
 
+// ═══════════════ INTERNAL STATE ═══════════════
+
+/** Raw key-down state keyed by `KeyboardEvent.code`. */
 const keys = Object.create(null);
 
+/** Mouse sensitivity: radians per pixel of mouse movement. */
 const LOOK_SCALE = 0.0022;
 
 /** @type {(() => void)|null} */
 let onToggleOverlay = null;
 
+/**
+ * Flag to distinguish "user pressed Alt to release cursor" from
+ * "pointer lock was lost for another reason" (e.g. Escape or focus loss).
+ * When true, the pointerlockchange handler does NOT auto-pause.
+ */
 let altUnlocking = false;
 
+// ═══════════════ INITIALIZATION ═══════════════
+
 /**
- * @param {HTMLCanvasElement} canvas
- * @param {{ onToggleOverlay?: () => void }} [hooks]
- * @param {AudioContext} [audioCtx]
+ * Bind all input event listeners to the canvas and document.
+ *
+ * Call once during boot. The `hooks` parameter wires optional callbacks:
+ *   - `onToggleOverlay()` — invoked by F1/backtick, toggles the debug overlay
+ *
+ * @param {HTMLCanvasElement} canvas  The render canvas (pointer lock target)
+ * @param {{ onToggleOverlay?: () => void }} [hooks]  Optional event hooks
  */
 export function initInput(canvas, hooks) {
     onToggleOverlay = hooks?.onToggleOverlay ?? null;
@@ -181,6 +252,13 @@ export function initInput(canvas, hooks) {
     });
 }
 
+// ═══════════════ SPELL KEY MAPPING ═══════════════
+
+/**
+ * Maps `KeyboardEvent.code` → spell index (1-based).
+ *   1 = Sweep, 2 = GlacialShards, 3 = Bloom,
+ *   4 = Crystallize, 5 = Vortex, 6 = Ribbon
+ */
 const SPELL_KEYS = {
     Digit1: 1,
     Digit2: 2,
@@ -190,7 +268,15 @@ const SPELL_KEYS = {
     Digit6: 6,
 };
 
-/** Resolve held keys into movement axes. Called once per frame before update. */
+// ═══════════════ PER-FRAME POLLING ═══════════════
+
+/**
+ * Resolve held keys into movement axes.
+ *
+ * Called once per frame in the render loop, before `character.update()`.
+ * Movement is camera-relative and normalised to a unit disc so diagonal
+ * movement isn't √2 faster. Does nothing when the game is not PLAYING.
+ */
 export function pollInput() {
     if (!isPlaying()) {
         input.moveX = 0;
@@ -219,7 +305,12 @@ export function pollInput() {
     input.boost = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyB);
 }
 
-/** Clear per-frame accumulators. Called at the very end of the frame. */
+/**
+ * Clear per-frame impulse accumulators.
+ *
+ * Called at the very end of the render loop (after `scene.render()` and
+ * overlay update). Ensures every impulse is consumed exactly once.
+ */
 export function endFrame() {
     input.lookX = 0;
     input.lookY = 0;
@@ -232,6 +323,12 @@ export function endFrame() {
     input.snowSurfPressed = false;
 }
 
+/**
+ * Check whether a specific key is currently held down.
+ *
+ * @param   {string} code  A `KeyboardEvent.code` value (e.g. "KeyW", "ShiftLeft")
+ * @returns {boolean}      True if the key is currently pressed
+ */
 export function isDown(code) {
     return !!keys[code];
 }

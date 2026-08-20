@@ -1,13 +1,28 @@
 /**
- * Third-person spring-arm rig — action-MMO framing.
+ * @module camera — Third-person spring-arm camera rig (action-MMO framing).
  *
  * The arm is deliberately *not* rigid: the pivot chases the character through a
  * critically-damped spring, so hard acceleration pulls the camera back and the
  * character drifts forward in frame. FOV widens with speed, the rig banks into
  * carves, and everything eases. Nothing here snaps.
  *
+ * Features:
+ *   - **Spring pivot**: critically-damped spring chases character position
+ *   - **Speed FOV**: FOV widens quadratically with speed01
+ *   - **Bank roll**: camera tilts into carve turns via lean parameter
+ *   - **Ground avoidance**: ARM_SAMPLES height probes along the spring arm
+ *     prevent the camera from dipping into snow drifts
+ *   - **Trauma shake**: Squirrel Eiserloh-style shake (shake = trauma²)
+ *     for landing impacts and spell hits
+ *   - **Over-shoulder offset**: slight rightward offset for framing
+ *
  * Open snow field, so there is no obstacle collision solve — only the ground
  * itself pushes the arm up, which buys a rig that never pops through a drift.
+ *
+ * TODO (Phase 2): `expDamp` and `springDamp` will move to `mathUtils.js`.
+ * They are re-exported here for backward compatibility.
+ *
+ * Allocation per frame: none.
  */
 
 import { Vector3, Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
@@ -15,7 +30,8 @@ import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { input } from "./input.js";
 
-// ------------------------------------------------------- module-scope scratch
+// ═══════════════ MODULE-SCOPE SCRATCH (no allocation) ═══════════════
+
 const _pivot = new Vector3();
 const _desired = new Vector3();
 const _fwd = new Vector3();
@@ -23,13 +39,15 @@ const _right = new Vector3();
 const _up = new Vector3();
 const _tmp = new Vector3();
 
-/** Height probes taken along the spring arm each frame. */
+// ═══════════════ TUNING CONSTANTS ═══════════════
+
+/** Number of height probes taken along the spring arm to avoid terrain pop. */
 const ARM_SAMPLES = 5;
 
-const PITCH_MIN = -0.62; // looking up
-const PITCH_MAX = 1.05; // looking down
-const DIST_MIN = 2.6;
-const DIST_MAX = 11.0;
+const PITCH_MIN = -0.62; // radians — looking up (~35°)
+const PITCH_MAX = 1.05;  // radians — looking down (~60°)
+const DIST_MIN = 2.6;    // metres — closest zoom
+const DIST_MAX = 11.0;   // metres — farthest zoom
 
 export class CameraRig {
     /**
@@ -230,23 +248,45 @@ export class CameraRig {
     }
 }
 
-// ------------------------------------------------------------------ helpers
+// ═══════════════ MATH HELPERS ═══════════════
+// TODO (Phase 2): expDamp, springDamp, noise1, hash1 will relocate to mathUtils.js.
+// expDamp is re-exported here for backward compatibility with controller.js and others.
 
-/** Framerate-independent exponential approach. */
+/**
+ * Framerate-independent exponential approach (exponential decay toward target).
+ *
+ * Commonly called "exponential damping" or "exponential lerp". The key property
+ * is that calling it 60 times at 1/60 gives the same result as calling it once
+ * at 1 second — unlike a simple `lerp(cur, target, factor)`.
+ *
+ * @param   {number} cur     Current value
+ * @param   {number} target  Target value
+ * @param   {number} rate    Approach speed (higher = faster, units: 1/seconds)
+ * @param   {number} dt      Delta time in seconds
+ * @returns {number}         New value
+ */
 export function expDamp(cur, target, rate, dt) {
     return target + (cur - target) * Math.exp(-rate * dt);
 }
 
 /**
- * Semi-implicit damped spring toward `target`, mutating `pos` and `vel`.
- * @param {Vector3} pos @param {Vector3} vel @param {Vector3} target
- * @param {number} freq natural frequency (rad/s-ish)
- * @param {number} damping 1 = critical
+ * Semi-implicit damped spring solver (3D). Mutates `pos` and `vel` in place.
+ *
+ * Used for the camera pivot: the spring chases the character position with
+ * configurable stiffness and damping. `damping = 1` is critically damped
+ * (no overshoot), values < 1 are under-damped (bouncy).
+ *
+ * @param {Vector3} pos      Current position (mutated)
+ * @param {Vector3} vel      Current velocity (mutated)
+ * @param {Vector3} target   Target position
+ * @param {number}  freq     Natural frequency (higher = stiffer spring)
+ * @param {number}  damping  Damping ratio (1 = critical, < 1 = bouncy)
+ * @param {number}  dt       Delta time in seconds
  */
 function springDamp(pos, vel, target, freq, damping, dt) {
-    const k = freq * freq;
-    const c = 2 * damping * freq;
-    // Clamp dt so a hitch can't blow the integrator up.
+    const k = freq * freq;       // spring constant
+    const c = 2 * damping * freq; // damping coefficient
+    // Clamp dt so a frame hitch can't blow the integrator up.
     const h = Math.min(dt, 1 / 45);
     vel.x += (k * (target.x - pos.x) - c * vel.x) * h;
     vel.y += (k * (target.y - pos.y) - c * vel.y) * h;
@@ -256,15 +296,27 @@ function springDamp(pos, vel, target, freq, damping, dt) {
     pos.z += vel.z * h;
 }
 
-/** Cheap smooth 1D value noise for shake. Deterministic, no allocation. */
+/**
+ * Cheap smooth 1D value noise for camera shake. Deterministic, no allocation.
+ * Uses smoothstep interpolation between two hash values.
+ *
+ * @param   {number} x  Input value (usually `shakeTime * frequency + offset`)
+ * @returns {number}    Pseudo-random value in [0..1]
+ */
 function noise1(x) {
     const i = Math.floor(x);
     const f = x - i;
-    const u = f * f * (3 - 2 * f);
+    const u = f * f * (3 - 2 * f); // smoothstep
     return hash1(i) * (1 - u) + hash1(i + 1) * u;
 }
 
+/**
+ * Sin-based pseudo-random hash. Returns a value in [0..1].
+ * @param   {number} n  Integer input
+ * @returns {number}    Hash value in [0..1]
+ */
 function hash1(n) {
     const s = Math.sin(n * 127.1) * 43758.5453;
     return s - Math.floor(s);
 }
+
