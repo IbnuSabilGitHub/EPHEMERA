@@ -23,7 +23,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 import { input } from "../core/input.js";
 import { S } from "../core/settings.js";
-import { expDamp } from "../core/camera.js";
+import { expDamp } from "../core/mathUtils.js";
 import { SpellLights } from "./spellLights.js";
 import { WaterBody } from "./waterBody.js";
 import { CrystalField } from "./crystals.js";

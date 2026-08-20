@@ -28,6 +28,7 @@
 import { Vector3, Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
+import { expDamp as _expDamp } from "./mathUtils.js";
 import { input } from "./input.js";
 
 // ═══════════════ MODULE-SCOPE SCRATCH (no allocation) ═══════════════
@@ -249,25 +250,12 @@ export class CameraRig {
 }
 
 // ═══════════════ MATH HELPERS ═══════════════
-// TODO (Phase 2): expDamp, springDamp, noise1, hash1 will relocate to mathUtils.js.
-// expDamp is re-exported here for backward compatibility with controller.js and others.
+// PERF: Defined in mathUtils.js; re-exported here so existing importers
+// (`controller.js`, `spellSystem.js`) don't need path changes.
+export { expDamp } from "./mathUtils.js";
 
-/**
- * Framerate-independent exponential approach (exponential decay toward target).
- *
- * Commonly called "exponential damping" or "exponential lerp". The key property
- * is that calling it 60 times at 1/60 gives the same result as calling it once
- * at 1 second — unlike a simple `lerp(cur, target, factor)`.
- *
- * @param   {number} cur     Current value
- * @param   {number} target  Target value
- * @param   {number} rate    Approach speed (higher = faster, units: 1/seconds)
- * @param   {number} dt      Delta time in seconds
- * @returns {number}         New value
- */
-export function expDamp(cur, target, rate, dt) {
-    return target + (cur - target) * Math.exp(-rate * dt);
-}
+// Internal alias (used by CameraRig methods in this file via _expDamp).
+const expDamp = _expDamp;
 
 /**
  * Semi-implicit damped spring solver (3D). Mutates `pos` and `vel` in place.

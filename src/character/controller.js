@@ -16,7 +16,7 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { input } from "../core/input.js";
-import { expDamp } from "../core/camera.js";
+import { expDamp } from "../core/mathUtils.js";
 import { S } from "../core/settings.js";
 
 const _wish = new Vector3();
