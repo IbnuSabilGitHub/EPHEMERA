@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module CrystalBloomAudio — Spell 3 audio: crystalline burst + reverb tail.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class CrystalBloomAudio {
     constructor(ctx, masterVolume, reverbBuffer) {

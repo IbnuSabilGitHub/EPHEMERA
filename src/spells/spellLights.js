@@ -1,5 +1,5 @@
 /**
- * The dynamic lights spells emit.
+ * @module spellLights — Dynamic light pool shared by all spell materials.
  *
  * A tiny fixed pool — four slots, two pre-allocated Float32Arrays, no objects.
  * Spells declare their light each frame while they update; whatever is declared

@@ -1,5 +1,5 @@
 /**
- * The bent-water renderer — one mesh, one material, one draw, eight strands.
+ * @module waterBody — Shared bent-water renderer; one mesh used by all four spells.
  *
  * Four of the five spells move a coherent body of water, and they are all the
  * same object: a swept surface along a spine, with a radius, a transported frame

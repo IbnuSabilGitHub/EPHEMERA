@@ -1,5 +1,5 @@
 /**
- * Cascaded shadow maps, hand-rolled.
+ * @module shadows — Cascaded shadow maps (hand-rolled, WebGPU native).
  *
  * Babylon's CascadedShadowGenerator is perfectly good, and is not used here for
  * a specific reason: the terrain has no CPU-side geometry. Its vertices are

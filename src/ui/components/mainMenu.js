@@ -1,6 +1,8 @@
+/**
+ * @module mainMenu — Main menu UI: play button, customization, and settings access.
+ */
 import { setGameState, GAME_STATES } from "../../core/gameState.js";
-import { el } from "../elements/dom.js";
-import { ButtonMenu } from "../elements/Button.js";
+import { el, ButtonMenu } from "../elements/index.js";
 
 /**
  * Build the Main Menu Frontpage.

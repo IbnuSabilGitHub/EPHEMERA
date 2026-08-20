@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module SweepAudio — Procedural audio for Spell 1 (Sweep): ground-beam whoosh.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class SweepAudio {
     constructor(ctx, masterVolume) {

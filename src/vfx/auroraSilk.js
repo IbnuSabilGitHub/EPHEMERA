@@ -1,5 +1,5 @@
 /**
- * Aurora Silk VFX System (Babylon.js WebGPU / WGSL)
+ * @module auroraSilk — Aurora Silk VFX: flowing ribbon lights in the sky (WebGPU/WGSL).
  *
  * Faithfully ports the "Aurora Silk" procedural shader and ribbon mechanics
  * from GeometryPainterThreeJS into Snowflow Demo.

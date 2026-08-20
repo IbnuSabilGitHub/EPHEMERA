@@ -1,5 +1,5 @@
 /**
- * Procedural character geometry.
+ * @module build — Procedural character geometry (body, cloth, fur meshes).
  *
  * Nothing here is authored in a DCC tool. Every surface is a lofted tube, a
  * swept ring or a Bezier-blended shell evaluated from the bind-pose skeleton, so

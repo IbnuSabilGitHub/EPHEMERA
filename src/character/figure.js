@@ -1,5 +1,5 @@
 /**
- * The figure — skeleton, bind pose, and the procedural locomotion that poses it.
+ * @module figure — Procedural skeleton, bind pose, and real-time IK locomotion.
  *
  * There is no rig file and no animation data. Everything here is solved from the
  * motion state the controller already produces. The one thing that buys has to

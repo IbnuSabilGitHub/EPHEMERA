@@ -1,5 +1,5 @@
 /**
- * Spell 3 — Bloom.
+ * @module bloom — Spell 3: radial crystal bloom that freezes a snow area.
  *
  * A targeted eruption. A column of powder and water bursts up out of the drift,
  * blowing a crater with a raised rim, then falls back as a slow glittering

@@ -1,3 +1,10 @@
+/**
+ * @module audioUtils — Shared Web Audio API helpers for spell audio classes.
+ *
+ * Static utility class — never instantiated. Provides factory methods for
+ * spatial panners, convolution reverb buffers, and gain nodes. Imported by
+ * all seven spell audio files.
+ */
 export class AudioUtils {
     static createPanner(ctx) {
         const panner = ctx.createPanner();

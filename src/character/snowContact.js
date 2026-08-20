@@ -1,5 +1,5 @@
 /**
- * Where the character meets the snow.
+ * @module snowContact — Translates locomotion state into terrain deformation brushes.
  *
  * Translates locomotion state into brushes on the terrain state buffer. This is
  * the only thing standing between the physics in `controller.js` and the marks

@@ -1,5 +1,5 @@
 /**
- * Procedural sky, image-based lighting, and the sun's own colour.
+ * @module sky — Procedural sky, image-based lighting, and sun colour.
  *
  * No HDRI. The whole look rests on a sun 5-15 degrees up, and with an analytic
  * model the elevation slider drags the horizon warmth, the zenith gradient and

@@ -1,5 +1,5 @@
 /**
- * Character locomotion + snow-surf physics.
+ * @module controller — Character locomotion + snow-surf physics.
  *
  * This owns motion only — the visual rig, cloth and fur read the state this
  * produces. Two modes share one integrator:

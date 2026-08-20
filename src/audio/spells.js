@@ -4,14 +4,16 @@
  */
 
 import { getProgress } from "../core/progress.js";
-import { AudioUtils } from "./AudioUtils.js";
-import { SweepAudio } from "./spells/SweepAudio.js";
-import { GlacialShardsAudio } from "./spells/GlacialShardsAudio.js";
-import { CrystalBloomAudio } from "./spells/CrystalBloomAudio.js";
-import { CrystallizeAudio } from "./spells/CrystallizeAudio.js";
-import { VortexAudio } from "./spells/VortexAudio.js";
-import { RibbonAudio } from "./spells/RibbonAudio.js";
-import { IceSpikesAudio } from "./spells/IceSpikesAudio.js";
+import { AudioUtils } from "./audioUtils.js";
+import {
+    SweepAudio,
+    GlacialShardsAudio,
+    CrystalBloomAudio,
+    CrystallizeAudio,
+    VortexAudio,
+    RibbonAudio,
+    IceSpikesAudio
+} from "./spells/index.js";
 
 export class SpellAudio {
     /**

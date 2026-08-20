@@ -1,5 +1,5 @@
 /**
- * The snow-surf wake — the centrepiece.
+ * @module surfWake — The snow-surf wake: GPU ribbon of displaced snow behind the rider.
  *
  * Three things come out of this module and they are deliberately one system:
  *

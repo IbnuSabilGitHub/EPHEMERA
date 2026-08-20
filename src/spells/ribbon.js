@@ -1,5 +1,5 @@
 /**
- * Spell 2 — Ribbon.
+ * @module ribbon — Spell 6: thrown water ribbon with physics and splash mechanics.
  *
  * A held, continuous stream of water tracking the hand and the camera aim,
  * describing arcs and figure-eights in the air, and scoring thin curved lines in

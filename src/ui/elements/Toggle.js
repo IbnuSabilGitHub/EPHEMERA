@@ -1,3 +1,6 @@
+/**
+ * @module Toggle — Reusable UI toggle/checkbox element factory.
+ */
 import { el } from './dom.js';
 
 /**

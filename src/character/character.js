@@ -1,5 +1,5 @@
 /**
- * The character system.
+ * @module character — Skeleton, garment simulation, and GPU upload for the character.
  *
  * Owns the skeleton, the garment simulation, the three meshes and the seven
  * pipelines that draw them, and the single small texture that carries every

@@ -1,5 +1,5 @@
 /**
- * Unified Surface Context Mediator
+ * @module surfaceState — Surface context mediator: ice/snow classification per point.
  *
  * Evaluates the terrain material state at any world position (x, z), returning
  * continuous blend factors (iceFactor, snowFactor, smoothIce) for seamless cross-fading

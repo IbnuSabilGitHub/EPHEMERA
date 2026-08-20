@@ -1,5 +1,5 @@
 /**
- * Garment simulation — verlet cloth on coarse grids.
+ * @module cloth — Verlet garment simulation on coarse particle grids.
  *
  * Each garment is a closed tube of particles, `cols` around by `rows` down.
  * The grids are deliberately coarse (twenty by twelve for the robe) because the

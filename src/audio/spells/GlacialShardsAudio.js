@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module GlacialShardsAudio — Spell 2 audio: orbiting crystal hum + impact crack.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class GlacialShardsAudio {
     constructor(ctx, masterVolume) {

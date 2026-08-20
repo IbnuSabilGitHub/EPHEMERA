@@ -1,5 +1,5 @@
 /**
- * The spell system — dispatch, shared context, and the casting pose.
+ * @module spellSystem — Spell dispatch, shared context, and casting pose.
  *
  * Owns the five spells, the water body they draw into, the ice they leave, and
  * the light pool every material reads. One `update()` per frame, in this order,

@@ -1,8 +1,8 @@
+/**
+ * @module settingsTab — Settings tab: quality presets, audio volume, and graphics controls.
+ */
 import { S, set, applyPreset, onChange } from "../../core/settings.js";
-import { el } from "../elements/dom.js";
-import { Slider } from "../elements/Slider.js";
-import { Toggle } from "../elements/Toggle.js";
-import { ButtonPreset } from "../elements/Button.js";
+import { el, Slider, Toggle, ButtonPreset } from "../elements/index.js";
 
 let _onSFXVolumeChange = null;
 

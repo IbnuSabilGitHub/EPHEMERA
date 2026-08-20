@@ -1,3 +1,6 @@
+/**
+ * @module Button — Reusable UI button element factory.
+ */
 import { el } from './dom.js';
 
 /**

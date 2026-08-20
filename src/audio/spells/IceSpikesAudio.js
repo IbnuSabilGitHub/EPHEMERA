@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module IceSpikesAudio — Spell 7 audio: spike eruption burst and rumble.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class IceSpikesAudio {
     constructor(ctx, masterVolume) {

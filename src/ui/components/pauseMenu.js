@@ -1,8 +1,11 @@
+/**
+ * @module pauseMenu — Pause menu UI component with settings, customization, and skill tabs.
+ */
 import { createSettingsTab } from "./settingsTab.js";
 import { createCustomizationTab } from "./customizationTab.js";
 import { createSkillTreeTab } from "./skillTreeTab.js";
 import { setGameState, GAME_STATES, getPreviousState } from "../../core/gameState.js";
-import { el } from "../elements/dom.js";
+import { el } from "../elements/index.js";
 
 /**
  * Build the Pause Menu Modal.
