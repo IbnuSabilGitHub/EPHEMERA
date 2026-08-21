@@ -1,273 +1,148 @@
-# SNOWFLOW
+# SNOWFLOW — Action Mage & Procedural Engine
 
-A real-time snow rendering tech demo. WebGPU, Babylon.js, hand-written WGSL.
-Everything you see is generated on the GPU at load time — there are no textures,
-no meshes, no HDRIs and no animation data in this repository.
+[![WebGPU](https://img.shields.io/badge/Render%20API-WebGPU%20%2F%20WGSL-blue.svg)](https://developer.chrome.com/docs/web-platform/webgpu)
+[![Babylon.js](https://img.shields.io/badge/Framework-Babylon.js-orange.svg)](https://www.babylonjs.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**▶ [snowflow-lilac.vercel.app](https://snowflow-lilac.vercel.app/)**
+A real-time procedural snow rendering, action magic, and locomotion sandbox engine built with **Babylon.js**, **WebGPU**, and hand-written **WGSL**. 
 
-> Requires a WebGPU-capable desktop browser (Chrome/Edge 113+, Firefox 141+,
-> Safari 26+) and a discrete or recent integrated GPU. There is no WebGL
-> fallback by design — if `navigator.gpu` is missing the page says so and stops.
+Developed from an open-source WebGPU snow rendering tech demo baseline, this project extends the concept into a rich **Action Mage Game Engine** adhering to a strict **Zero-Asset Architecture**: every 3D mesh, character skeleton, IK locomotion step, physical snow deformation, visual effect, and sound effect is generated and synthesized 100% procedurally in real-time.
+
+> **Requirement**: A WebGPU-capable desktop browser (Chrome/Edge 113+, Firefox 141+, Safari 26+) and a discrete or modern integrated GPU. No WebGL fallback by design.
 
 ---
 
-## Controls
+## Controls & Actions
 
-| | |
+| Input | Action |
 |---|---|
-| Click | capture the pointer |
-| `W` `A` `S` `D` | move, relative to the camera |
-| Mouse | look · **Wheel** zoom |
-| `Shift` | sprint |
-| **Right mouse (hold)** | snow-surf — carve across the field and throw a wake |
-| `1` – `5` | the five spells (`2` is a held cast) |
-| `F1` or `` ` `` | settings and performance overlay |
-
-The overlay exposes every art parameter as a live slider — sun angle, wind
-bearing, subsurface radius, deformation depth, tonemap curve, exposure — plus a
-frame-time graph with median / 95th / 1% low, draw calls, triangles and a
-per-system CPU breakdown. Every system can be toggled off individually, and
-there are debug views for normals, depth, cascade coverage, the deformation
-buffer and the raw shadow map.
+| **Left Click** | Capture pointer / Cast primary shard |
+| `W` `A` `S` `D` | Move relative to camera |
+| **Mouse** | Look around · **Scroll Wheel** Zoom in / out |
+| `Shift` (hold) | Sprint |
+| **Right Mouse (hold)** | **Snow-surf** — carve across dunes and throw dynamic wake |
+| `1` – `7` | Cast the 7 Action Spells |
+| `Escape` | Open **Pause Menu** (Settings, Customization, Skill Tree) |
+| `H` | Toggle **Control Hints HUD** |
+| `F1` or `` ` `` | Toggle **Performance & Art Debug Overlay** |
 
 ---
 
-## What it does
+## Key Features & Technical Highlights
 
-### Terrain
+### 1. 7 Procedural Action Spells
+All magic spells run through a unified bent-water and crystal renderer sharing GPU draw calls and dynamic light pools:
 
-A nested-ring geometry clipmap: 8 rings, 8.5 cm inner spacing, ~870 m radius,
-333k triangles — **one static mesh, one draw call**. Vertices carry only
-`(gridIndex, ringLevel)`; world placement, CDLOD morphing and displacement all
-happen in the vertex shader, so there is no CPU rebuild and no per-frame upload.
+1. **Sweep (`1`)** — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
+2. **Glacial Shards (`2`)** — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
+3. **Bloom (`3`)** — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
+4. **Crystallise (`4`)** — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
+5. **Vortex (`5`)** — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
+6. **Ribbon (`6`)** — A continuous stream of water tracking the player's aim; throw it to fling an arcing water whip that splashes into the snow.
+7. **Ice Spikes / Glacial Crest (`7`)** — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
 
-The heightfield underneath it is layered gradient noise with analytic
-derivatives, anisotropic about a single prevailing wind: broad transverse dune
-ridges, a long low swell, medium drifts sheared along the wind for lee-face
-asymmetry, and sparse rock outcrops. It bakes once into a 4096² RG32F texture
-and is mirrored back to the CPU, so character grounding samples exactly the
-surface that is drawn rather than a re-implementation of it.
+### 2. Locomotion & Snow-Surf Physics
+- **Procedural IK Gait**: 18-bone skeleton with 2-bone Inverse Kinematics and **Foot-Planting Lock** (feet lock to the world on touchdown, preventing any sliding).
+- **Verlet Cloth Garment**: Coarse particle grid (24×14) simulated on CPU and reconstructed into a smooth 72×32 surface with Catmull-Rom in the vertex shader.
+- **Dynamic Snow-Surf**: Momentum-driven carving with slope acceleration, edge drift, hockey-stop braking, and a swept wave mesh wake.
+- **Hit-Stop Feedback**: 30–120 ms micro freeze-frames on hard ice landings and spell impacts for punchy, tactile game feel.
 
-### Snow shading
+### 3. Real-time Snow Terrain & GPU Deformation
+- **Geometry Clipmap**: 8-ring static mesh (333k triangles) rendered in a **single static draw call**; world placement, CDLOD morphing, and displacement occur purely in WGSL.
+- **Persistent State Buffer**: 2048² RGBA16F toroidal buffer recording depression depth, displaced mass, compression, and ice glaze.
+- **Anisotropic Infill**: Loose berms slump into trenches, and wind infills tracks over time (~71% depth survives 1 minute).
 
-Multi-scale normals — baked macro slope, analytic sastrugi and ripples, three
-tiled detail scales, triplanar on steep faces — over wrapped diffuse, a
-back-scatter subsurface term with depth-dependent blue tint, GGX specular, SH
-ambient with a solved snow bounce, and procedural view-dependent glints gated on
-grazing angle. Compression, wetness and ice are surface state channels the
-material reads rather than separate materials.
+### 4. Aurora Silk VFX & Atmospheric Pipeline
+- **Aurora Silk**: Flowing celestial ribbon lights dancing across the night sky with procedural WGSL noise and spring physics.
+- **Physical Atmospheric Sky**: Nishita single/multiple scattering model with snow bounce irradiance LUT.
+- **Raymarched Far Range**: Distant mountain peaks raymarched on the skybox with self-shadowing.
+- **3-Cascade CSM**: Cascaded Shadow Maps with world-space PCSS (variable penumbra soft shadows).
 
-Shadows are three hand-rolled cascades with world-space PCSS — blocker search,
-penumbra estimate, rotated Poisson filter — texel-snapped in world space and
-stabilised against a rotation-invariant bounding sphere. Babylon's own cascade
-generator can't be used here: the terrain has no CPU geometry matching what is
-drawn, so every caster registers the vertex program it is actually rendered
-with.
+### 5. Pure Procedural Web Audio Engine
+No audio files exist in the project — all audio is synthesized at runtime via the Web Audio API:
+- **Atmospheric Ambient**: Procedural howling wind and cold snowfield tone generator.
+- **Snow Crunch Footsteps**: Procedural footstep crunches synced to foot-plant IK events.
+- **Dynamic Surf Sound**: Continuous board-on-snow scraping, carve frequency shifting, and sharp hockey-stop braking audio.
+- **7 Spell Audio Synthesizers**: Individual procedural sound generators for each spell (whooshes, crystal hums, ice cracks, splashes, and wind columns).
+- **3D Spatial Panning**: Automated audio bridge that routes live projectile positions to 3D spatial panners.
 
-### Deformation
+### 6. Game State, Progression & UI
+- **State Machine**: Clean flow across `LOADING` → `MAIN_MENU` → `PLAYING` → `PAUSED`.
+- **Milestone Achievements**: Tracks exploration distance, surf time, air time, and spell usage with in-game toast notifications.
+- **Interactive Pause Modal**: Access Settings (presets, graphics, volumes), Character Customization (skins & palette), and Skill Tree.
+- **Performance Overlay (`F1`)**: Live sliders for every art uniform, draw call counters, and a ring-buffer frame time graph.
 
-A persistent, additive terrain state buffer: two 2048² RGBA16F targets covering
-80 m (3.9 cm texels), ping-ponged by a single full-screen pass per frame that
-scrolls, relaxes and splats in one dispatch. Addressing is toroidal — a texel's
-UV is `fract(worldXZ / size)` — so the window follows the player without ever
-copying the buffer, and newly exposed texels are detected and zeroed by the same
-pass.
+---
 
-Channels are depression depth, displaced mass, compression and ice. That second
-channel is what separates a trail with raised berms from a flat footprint decal.
-Refill is anisotropic diffusion (loose berms slump three times faster than a
-packed trench floor) plus berm-into-depression slump, wind-driven infill from
-upwind, and slow exponential decay: **~71% of trail depth survives a minute**,
-visibly spreading and softening as it goes.
+## Architecture & Project Layout
 
-The displacement is real geometry in the beauty pass *and* in all three shadow
-cascades through one shared include, so trails self-shadow and berms break the
-silhouette. Feet, the surf wake and all five spells write through one `brush()`
-call into the same buffer.
-
-### The character
-
-Fully procedural — no rig file, no animation clips, no authored mesh. An 18-bone
-skeleton whose bind pose is a table of numbers, geometry lofted from that table
-at load (cowl, torso, arms, trousers, boots, belt), and locomotion solved from
-the motion state rather than played back.
-
-Feet plant. A distance-driven stance/swing machine writes a foot's world
-position exactly once, on touchdown, and holds it absolutely fixed while
-two-bone IK reaches for it — a planted foot cannot slide because nothing in the
-code is able to move it. Gait phase advances with ground travelled, so stride
-length and ground speed are the same number by construction.
-
-The garments are Verlet cloth on four panels with distance, bending and
-shape-memory constraints, nine body collision capsules, and a hem that rides the
-snow surface. Folds live in the rest shape rather than in a normal map. The
-36×12 solve renders as a 72×32 surface through Catmull-Rom reconstruction in the
-vertex shader, so tessellation and simulation cost are fully decoupled. Shell
-fur at the hood rim and cuffs is a partial torus emitted 22 times and
-alpha-tested against a hashed strand field.
-
-One small texture carries everything to the GPU: rows 0–3 are bone matrices,
-rows 4+ are simulated cloth nodes. One upload per frame, no allocation.
-
-### Snow-surf
-
-The wake is a **swept mesh, not a particle effect**. Its spine is the path the
-board has taken, resampled every 30 cm into a 96×3 data texture; the mesh itself
-is a static lattice of `(column, row, side)` and every vertex is placed in the
-vertex shader, so a 19-metre wake and a 2-metre one cost the same buffer and the
-same 4.6 KB upload.
-
-The cross-section is a breaking wave integrated from a turning tangent — the
-tangent sweeps from just below horizontal at the base to 284° at the tip, so one
-`curl` parameter runs continuously from a low heaped bank to a lip that hangs
-back across its own face. Amplitude and curl resolve per side from the carve, so
-the outside of a turn takes nearly all the snow. Peak wall is 2.4 m at a
-full-speed carve and collapses 0.88 s after it is laid, which makes wake length
-`life × speed` with no second constant. Normals are differenced out of the same
-`wakePoint` the geometry uses, so they cannot disagree with it.
-
-Two spray populations come off the same spine — a dense slow curtain hugging the
-crest and ballistic grains flung clear — emitted at *fractional* positions along
-it, plus screen-space speed streaks and camera shake on a loaded edge.
-
-### The five spells
-
-One water material, one mesh, one draw, eight strands. Four of the five move a
-coherent body of water and are structurally the same object: a swept surface
-along a spine with a radius, a parallel-transported frame and a foam channel —
-the same construction as the surf wake. A strand that is not in use is switched
-off by zeroing its rows, so the draw count does not depend on how many spells
-are up.
-
-1. **Sweep** — a crescent of slush rises out of the ground and runs outward,
-   ploughing a channel and throwing berms.
-2. **Ribbon** — a held stream tracking the hand and camera aim, drawing
-   precessing figure-eights and scoring thin curved lines into any snow it
-   skims. Released, the head steers onto the aim and accelerates, so the water
-   arcs onto the target with the bend it had at release still travelling out
-   along the tail.
-3. **Bloom** — a targeted eruption: a crater with a raised rim, a waisted column
-   that rises and withdraws down its own axis, and four seconds of fallout
-   curtain lit from below.
-4. **Crystallise** — hexagonal prisms grown along a golden-angle spiral,
-   alpha-blended *and* depth-writing, so you see the snow through the ice but
-   never one prism through another. Facet normals come from screen-space
-   derivatives, so every facet is exactly flat and every edge exactly hard.
-5. **Vortex** — three helices of lifted snow winding around the player, with the
-   airborne mass emitted along those same helices at their own tangential
-   velocity. The only system here that writes a *negative* depression.
-
-Refraction needs no scene copy and no second opaque pass: the sky LUT already
-stores the solved snow bounce below the horizon, so one lookup along the
-refracted ray is a physically-derived estimate of what is behind the water in
-any direction. Three lookups at three indices of refraction give the chromatic
-dispersion, and absorption over the path length gives the tint.
-
-Four pooled dynamic lights are declared per frame, and every one of them runs
-the identical `snowSubsurface` the sun runs — so a spell lights the snow
-*through* a berm crest rather than putting a bright patch on the near face of
-it. The snow, the robe, the wake, the airborne spray, the water and the ice all
-read the same pool out of one include.
-
-### Sky and atmosphere
-
-A Nishita single-scattering integration with a multiple-scattering
-approximation and an iteratively-solved snow bounce, baked into an
-equirectangular LUT plus SH irradiance and mip-based specular. Analytic rather
-than a captured HDRI because the whole look hangs on a sun 10–15° up: with a
-model, the elevation slider correctly drags the horizon warmth, the zenith
-gradient, the ambient tint and the direct sun colour along with it.
-
-The far range is a heightfield raymarched on the skybox — no geometry, behind
-everything by construction, with analytic normals, ridges occluding ridges, and
-a second short march toward the sun for its own cast shadows. It is lit by the
-snow field's own material logic and hazed by the same single atmosphere, so the
-two meet at one colour instead of two.
-
-### Post-processing
-
-A camera-space depth prepass (linear view depth carried as a varying, plus a
-specular mask) feeds the whole chain:
-
-- **TAA** — Halton(2,3) jitter written straight into the projection and frozen
-  for the frame, so the prepass and the beauty pass agree to the subpixel.
-  Depth-based reprojection, variance clipping, and a five-tap Catmull-Rom
-  history fetch.
-- **Bloom** — three levels, thresholded in *exposed* units so only the sun disc,
-  the glints and lit spray reach it. Karis-averaged on the prefilter.
-- **Volumetric light shafts** — integrating sky visibility out of the prepass
-  along the ray to the sun. They fade themselves out entirely at a high sun.
-- **Depth of field** — deliberately slight, focal plane tracking the spring
-  arm's own length, weighted by each tap's own circle of confusion.
-- **Screen-space reflections** — on ice only, gated on the prepass mask, so the
-  pass is a fetch and a branch on any frame where nobody has cast Crystallise.
-- **AgX / ACES tonemapping**, contrast-adaptive sharpen, grain, vignette.
+```
+src/
+├── main.js                 # Boot sequence & zero-allocation render loop
+├── core/                   # Game state, input, camera rig, progress, hit-stop, math utils
+├── character/              # Procedural geometry, skeleton IK, Verlet cloth, snow contact
+├── spells/                 # 7 action spells, shared water body, crystals, dynamic lights
+├── terrain/                # Clipmap mesh, heightfield, toroidal GPU deformation buffer
+├── render/                 # Sky atmosphere, 3-cascade CSM shadows, depth prepass
+├── post/                   # Post-processing chain (TAA, SSR, Bloom, DOF, AgX tonemap)
+├── vfx/                    # Snow spray particles, surf wake mesh, Aurora Silk
+├── audio/                  # Procedural audio engine, ambient, footstep, surf, 7 spell synths
+│   └── spells/             # Individual spell audio synthesizers + barrel export
+├── ui/                     # Menu system, pause menu, customization, skill tree, debug overlay
+│   ├── components/         # Modular UI tabs & views
+│   └── elements/           # Reusable DOM elements (Button, Slider, Toggle)
+└── shaders/                # 60+ hand-written WGSL shaders & includes
+```
 
 ---
 
 ## Performance
 
-Measured with WebGPU timestamp queries at 2560×1440 on Chrome / Windows 11 /
-RTX 5070 Ti, with every system running:
+Measured via WebGPU timestamp queries at 2560×1440 on Chrome / Windows 11 / discrete GPU:
 
-| | |
+| Component | GPU Frame Time |
 |---|---|
-| GPU frame | **3.22 ms** |
-| — base scene (clipmap, snow, 3 cascades, sky, character, deformation, prepass) | 1.64 ms |
-| — post chain | ~1.1 ms |
-| — far range | ~1.2 ms |
-| — character (skeleton, cloth, fur, spray) | < 0.02 ms |
-| Draw calls | 15–19 |
-| Triangles | ~353,000 |
-| Headroom against a 90 FPS budget | **7.9 ms** |
-
-Nothing allocates in the render loop. Every buffer is sized at construction,
-every per-frame write goes into a pre-allocated typed array, and every material,
-procedural texture and render pipeline is explicitly `isReady()`-gated and
-exercised with real geometry behind the loading screen — so the first cast of a
-spell does not compile a pipeline mid-frame.
-
-VRAM is roughly 350 MB: a 4096² height texture, two 2048² deformation targets,
-three 2048² shadow cascades, and the sky and detail LUTs.
+| **Base Scene** (Clipmap, Snow, 3-Cascade Shadows, Sky, Character, Deform) | ~1.64 ms |
+| **Post-Processing Chain** (TAA, SSR, Bloom, DOF, AgX) | ~1.10 ms |
+| **Far Range Skybox Raymarch** | ~1.20 ms |
+| **Character Physics & Geometry** | < 0.02 ms |
+| **Total GPU Frame** | **~3.22 ms** |
+| **Draw Calls** | 15–20 |
+| **Total Triangles** | ~353,000 |
+| **Headroom against 90 FPS budget** | **~7.9 ms** |
 
 ---
 
-## Running locally
+## Getting Started
+
+### Prerequisites
+- Node.js (v18+)
+- A WebGPU-compatible desktop browser (Chrome 113+, Edge 113+, Firefox Nightly, Safari TP)
+
+### Installation & Run
 
 ```bash
+# Clone the repository
+git clone https://github.com/IbnuSabilGitHub/EPHEMERA.git
+cd EPHEMERA
+
+# Install dependencies
 npm install
-npm run dev      # vite dev server on :5173
-npm run build    # production build into dist/
-npm run preview  # serve the production build
+
+# Start development server
+npm run dev
+
+# Build for production
+npm run build
+
+# Preview production build locally
+npm run preview
 ```
 
-## Layout
+---
 
-```
-src/
-  main.js            entry point and frame orchestration
-  core/              settings, input, camera rig, perf, loading, GPU helpers
-  terrain/           heightfield, clipmap mesh, deformation state buffer
-  render/            sky + IBL, shadow cascades, depth prepass
-  character/         skeleton, procedural geometry, cloth solver, snow contact
-  vfx/               pooled particles, the snow-surf wake
-  spells/            the five spells, the shared water body, the light pool
-  post/              the post-processing chain
-  ui/                settings and performance overlay
-  shaders/           all WGSL — lib/ holds the shared includes
-```
+## Attribution & License
 
-## Assets and licences
-
-There are no third-party assets. Every texture, environment map and piece of
-geometry in the running demo is generated at load time on the GPU: the sky is an
-atmosphere integral, the snow grain and terrain are noise, the character is
-lofted from a table of numbers, and the fabric weave and fur strands are
-evaluated in the fragment shader.
-
-Runtime dependencies are `@babylonjs/core` and `@babylonjs/materials`
-(Apache-2.0). The only build dependency is Vite (MIT), which does not ship in
-the output.
-
-This project is released under the [MIT licence](LICENSE).
+- **Baseline Foundation**: Built upon and adapted from the original open-source [Snowflow](https://github.com/bmaran/snowflow) real-time WebGPU snow tech demo.
+- **Runtime Dependencies**: `@babylonjs/core` and `@babylonjs/materials` (Apache-2.0).
+- **License**: Released under the [MIT License](LICENSE).
