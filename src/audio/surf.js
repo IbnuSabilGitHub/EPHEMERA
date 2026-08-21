@@ -1,3 +1,11 @@
+/**
+ * @module surf — Procedural surf audio: continuous board-on-snow sound with carve/hockey-stop.
+ *
+ * Driven by: `character.speed01`, `character.carve`, `character.iceFactor`,
+ * and `character.hockeyStopping`. Call `updateSurf()` every frame while playing.
+ *
+ * Allocation per frame: none (AudioParam automation only).
+ */
 import { getProgress } from "../core/progress.js";
 
 export class SurfAudio {

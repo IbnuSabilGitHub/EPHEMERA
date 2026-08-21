@@ -1,5 +1,5 @@
 /**
- * The post-processing chain.
+ * @module postChain — Post-processing chain: TAA, SSR, bloom, DOF, and tonemapping.
  *
  * ## Order, and why the passes are sized the way they are
  *

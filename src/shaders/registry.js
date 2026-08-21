@@ -66,6 +66,13 @@ import wakePrepassVert from "./wakePrepass.vertex.wgsl?raw";
 import wakePrepassFrag from "./wakePrepass.fragment.wgsl?raw";
 import crystalPrepassVert from "./crystalPrepass.vertex.wgsl?raw";
 
+import auroraCurtainVert from "./auroraCurtain.vertex.wgsl?raw";
+import auroraCurtainFrag from "./auroraCurtain.fragment.wgsl?raw";
+import auroraHemVert from "./auroraHem.vertex.wgsl?raw";
+import auroraHemFrag from "./auroraHem.fragment.wgsl?raw";
+import auroraMoteVert from "./auroraMote.vertex.wgsl?raw";
+import auroraMoteFrag from "./auroraMote.fragment.wgsl?raw";
+
 
 const INCLUDES = {
     snowNoise: noiseLib,
@@ -119,6 +126,13 @@ const SHADERS = {
     crystalVertexShader: crystalVert,
     crystalPixelShader: crystalFrag,
     crystalDepthVertexShader: crystalDepthVert,
+
+    auroraCurtainVertexShader: auroraCurtainVert,
+    auroraCurtainPixelShader: auroraCurtainFrag,
+    auroraHemVertexShader: auroraHemVert,
+    auroraHemPixelShader: auroraHemFrag,
+    auroraMoteVertexShader: auroraMoteVert,
+    auroraMotePixelShader: auroraMoteFrag,
 
     // The camera-space depth prepass. One fragment stage shared by everything
     // that has nothing to discard; the wake carries its own because it does.

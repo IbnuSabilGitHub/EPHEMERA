@@ -1,3 +1,6 @@
+/**
+ * @module Slider — Reusable UI range slider element factory.
+ */
 import { el } from './dom.js';
 
 /**

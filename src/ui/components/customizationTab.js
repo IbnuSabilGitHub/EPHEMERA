@@ -1,5 +1,8 @@
+/**
+ * @module customizationTab — Character skin and outfit selection tab.
+ */
 import { S, set } from "../../core/settings.js";
-import { el } from "../elements/dom.js";
+import { el } from "../elements/index.js";
 
 const SKINS = [
     { id: "ice", name: "Glacial Frost", color: "#38bdf8", borderCls: "border-sky-400", bgCls: "bg-sky-400/10", textCls: "text-sky-400", desc: "Crystalline elemental blue radiance" },

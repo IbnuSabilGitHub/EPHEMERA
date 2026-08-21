@@ -1,4 +1,7 @@
-import { el } from "../elements/dom.js";
+/**
+ * @module skillTreeTab — Skill tree display: milestone unlocks and progress indicators.
+ */
+import { el } from "../elements/index.js";
 import { getProgress, addUnlock } from "../../core/progress.js";
 
 /**

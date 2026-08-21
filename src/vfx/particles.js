@@ -1,5 +1,5 @@
 /**
- * Snow spray — a pooled, CPU-simulated, GPU-billboarded particle system.
+ * @module particles — Pooled, CPU-simulated, GPU-billboarded snow spray particle system.
  *
  * One system serves every source of airborne snow in the demo: footfalls now,
  * the snow-surf plume and the spell spray later. That is deliberate. A separate

@@ -1,5 +1,5 @@
 /**
- * The terrain state buffer — persistent, additive snow deformation.
+ * @module deformation — Persistent snow deformation: state buffer and simulation pass.
  *
  * Two RGBA16F targets ping-ponged by one full-screen pass per frame
  * (`deformSim.fragment.wgsl`). The pass scrolls, relaxes and splats in a single

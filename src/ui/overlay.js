@@ -1,5 +1,5 @@
 /**
- * Performance & Debug overlay. Hidden by default, toggled with F1 / backtick.
+ * @module overlay — Performance and debug overlay (F1/backtick to toggle).
  *
  * This overlay is for technical debugging (FPS, frame graph, camera state)
  * and real-time settings tweaking.
@@ -8,7 +8,7 @@
 import { stats, systemMs, FrameGraph, spikes, resetSpikes } from "../core/perf.js";
 import { S, SCHEMA, set, applyPreset } from "../core/settings.js";
 import { getMilestoneStates } from "../core/milestoneTracker.js";
-import { el } from "./elements/dom.js";
+import { el } from "./elements/index.js";
 
 const RAD = 180 / Math.PI;
 

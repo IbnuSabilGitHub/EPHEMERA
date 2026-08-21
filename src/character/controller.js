@@ -1,5 +1,5 @@
 /**
- * Character locomotion + snow-surf physics.
+ * @module controller — Character locomotion + snow-surf physics.
  *
  * This owns motion only — the visual rig, cloth and fur read the state this
  * produces. Two modes share one integrator:
@@ -16,7 +16,8 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scalar } from "@babylonjs/core/Maths/math.scalar";
 import { input } from "../core/input.js";
-import { expDamp } from "../core/camera.js";
+import { expDamp } from "../core/mathUtils.js";
+import { S } from "../core/settings.js";
 
 const _wish = new Vector3();
 const _fwd = new Vector3();
@@ -106,6 +107,10 @@ export class CharacterController {
         /** 0 = walking, 1 = fully surfing. Eased. */
         this.surf = 0;
         this.surfActive = false;
+
+        /** Booster state (Snow-Surf High Speed Rocket Glide) */
+        this.boostActive = false;
+        this.boostTimer = 0;
 
         /** Ice interaction state */
         this.iceFactor = 0;
@@ -430,12 +435,17 @@ export class CharacterController {
         );
         this.facing += steer * SURF_TURN * turnRateScale * h;
 
-        const maxSurfSpeed = SURF_MAX * (1.0 + 0.40 * this.iceFactor);
+        // Booster logic: Shift held during surf accelerates to high-speed glide
+        this.boostActive = (input.boost || input.sprint || S.auroraAlwaysOn) && (input.moveZ >= 0) && this.surf > 0.3;
+        const boostMult = this.boostActive ? 1.55 : 1.0;
 
-        // Camera shake: combination of edge carving (load) and pure speed (chatter).
+        const maxSurfSpeed = (SURF_MAX * boostMult) * (1.0 + 0.40 * this.iceFactor);
+
+        // Camera shake: combination of edge carving (load), boost rush, and pure speed (chatter).
         const load = Math.abs(steer) * (this.speed / maxSurfSpeed);
         
         if (load > 0.25) rig.addTrauma((load - 0.25) * 1.35 * h);
+        if (this.boostActive) rig.addTrauma(0.15 * h);
 
         // --- [10] Camera behavior on ice: smoother ride but with random micro-chatter ---
         // On snow: speed trauma is consistent. On ice: reduce continuous trauma by 40%,
@@ -463,7 +473,10 @@ export class CharacterController {
         const slopeAssist = (_n.x * fx + _n.z * fz) * (26 * (1.0 + 0.40 * this.iceFactor));
 
         let thrust = slopeAssist;
-        if (input.moveZ > 0) {
+        if (this.boostActive) {
+            thrust += (SURF_THRUST + 24.0) * (1.0 + 0.50 * this.iceFactor);
+            this.hockeyStopping = false;
+        } else if (input.moveZ > 0) {
             thrust += SURF_THRUST * (1.0 + 0.50 * this.iceFactor); // Forward push is extra powerful on ice
             this.hockeyStopping = false;
         } else if (input.moveZ < 0) {
@@ -496,10 +509,10 @@ export class CharacterController {
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
             const lubricated = (this.ribbonHeld || this.glacialShardsActive) && this.surfActive;
-            const baseFriction = (input.moveZ > 0)
-                ? (lubricated ? 0.20 : 0.40 * (1.0 - 0.75 * this.iceFactor))
+            const baseFriction = (input.moveZ > 0 || this.boostActive)
+                ? (lubricated ? 0.15 : 0.35 * (1.0 - 0.75 * this.iceFactor))
                 : (lubricated ? 0.80 : 1.20 * (1.0 - 0.70 * this.iceFactor));
-            const dragCoeff = lubricated ? SURF_DRAG * 0.40 : SURF_DRAG * (1.0 - 0.75 * this.iceFactor);
+            const dragCoeff = (lubricated ? SURF_DRAG * 0.40 : SURF_DRAG * (1.0 - 0.75 * this.iceFactor)) * (this.boostActive ? 0.45 : 1.0);
 
             const drag = dragCoeff * s * s * 0.02 + baseFriction;
             const k = Math.max(0, s - drag * h) / s;

@@ -1,5 +1,5 @@
 /**
- * Spell 2 — Glacial Shards.
+ * @module glacialShards — Spell 2: projectile ice shards that fracture on impact.
  *
  * Spawns 3 orbiting refractive ice shards that act as projectile ammo.
  * The player can fire them one by one at high velocity using LMB.

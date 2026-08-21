@@ -1,5 +1,5 @@
 /**
- * The spell system — dispatch, shared context, and the casting pose.
+ * @module spellSystem — Spell dispatch, shared context, and casting pose.
  *
  * Owns the five spells, the water body they draw into, the ice they leave, and
  * the light pool every material reads. One `update()` per frame, in this order,
@@ -23,7 +23,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 import { input } from "../core/input.js";
 import { S } from "../core/settings.js";
-import { expDamp } from "../core/camera.js";
+import { expDamp } from "../core/mathUtils.js";
 import { SpellLights } from "./spellLights.js";
 import { WaterBody } from "./waterBody.js";
 import { CrystalField } from "./crystals.js";

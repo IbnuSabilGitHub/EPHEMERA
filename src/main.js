@@ -1,8 +1,24 @@
 /**
- * SNOWFLOW — entry point and frame orchestration.
+ * @module main — SNOWFLOW entry point, boot sequence, and game loop orchestration.
  *
  * WebGPU only, by design. No WebGL path, no feature-detect branches: if the
- * adapter isn't there we say so once and stop.
+ * GPU adapter is unavailable we display a message once and stop.
+ *
+ * Boot sequence:
+ *   1. Detect WebGPU
+ *   2. Init engine + scene
+ *   3. Build all subsystems (terrain, character, spells, audio, VFX, post)
+ *   4. Warm up shaders behind the loading screen
+ *   5. Transition to MAIN_MENU, start the render loop
+ *
+ * Render loop (per frame, in order):
+ *   pollInput → character.update → milestones → audio → spells.update
+ *   → hit-stop triggers → spell audio (audioBridge) → terrain → figure
+ *   → VFX → scene.render → post.endFrame → overlay → endFrame
+ *
+ * God-object mitigation: audio dispatch lives in `audioBridge.js`,
+ * hit-stop timing in `hitStop.js`. Skin/outfit cycling is inline but
+ * short enough to stay here.
  */
 
 import "./index.css";
@@ -28,6 +44,7 @@ import { Character } from "./character/character.js";
 import { SnowContact } from "./character/snowContact.js";
 import { SprayField, SublimationEmitter } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
+import { AuroraSilkSystem } from "./vfx/auroraSilk.js";
 import { SpellSystem } from "./spells/spellSystem.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
@@ -40,7 +57,7 @@ import * as loading from "./core/loading.js";
 import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { setSFXVolumeCallback } from "./ui/components/settingsTab.js";
+import { setSFXVolumeCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
@@ -48,10 +65,13 @@ import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 import { MenuSystem } from "./ui/menuSystem.js";
 import { setGameState, getGameState, GAME_STATES, isPlaying, onStateChange } from "./core/gameState.js";
+import { HitStopTimer } from "./core/hitStop.js";
+import { tickSpellAudio } from "./audio/audioBridge.js";
 
 
+// ═══════════════ MODULE-SCOPE SCRATCH ═══════════════
 
-// ------------------------------------------------------- module-scope scratch
+/** Scratch vector reused every frame for `rig.update()` — avoids allocation. */
 const _vel = new Vector3();
 
 async function boot() {
@@ -175,6 +195,9 @@ async function boot() {
     );
     spells.registerPrepass(depthPass);
 
+    // Aurora Silk booster trail VFX
+    const auroraSilk = new AuroraSilkSystem(scene, terrain, spells);
+
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
 
@@ -235,10 +258,8 @@ async function boot() {
     spells.audio = spellAudio;
     const surfAudio = new SurfAudio(audioCtx, masterGain);
     overlay.attach({ spellAudio, surfAudio });
-    const prevSpellActive = [false, false, false, false, false, false, false];
-    let prevRibbonHeld = false;
-    let prevRibbonSplashed = false;
-    let lastWhooshTime = 0;
+    // NOTE: prevSpellActive, prevRibbonHeld, prevRibbonSplashed, lastWhooshTime
+    // moved to audioBridge.js as module-scope state.
 
     const resumeAudio = () => {
         if (audioCtx.state === "suspended") audioCtx.resume();
@@ -290,19 +311,18 @@ async function boot() {
     let prev = performance.now();
     let time = 0;
     
-    // Hit-stop timer for game-feel freeze frames (in seconds)
-    let hitStopTimer = 0;
+    // Hit-stop timer for game-feel freeze frames.
+    // Managed by HitStopTimer; render loop calls hitStop.tick(realDt) and
+    // reads hitStop.active to gate dt.
+    const hitStop = new HitStopTimer();
 
     engine.runRenderLoop(() => {
         const now = performance.now();
         let dtMs = now - prev;
         prev = now;
         if (dtMs > 100) dtMs = 100;
-        
         const realDt = dtMs / 1000;
-        if (hitStopTimer > 0) {
-            hitStopTimer -= realDt;
-        }
+        hitStop.tick(realDt);
         
         const currentState = getGameState();
         const isGameActive = currentState === GAME_STATES.PLAYING;
@@ -311,7 +331,7 @@ async function boot() {
             rig.theta += realDt * 0.12;
         }
 
-        const dt = (!isGameActive || S.freezeTime || hitStopTimer > 0) ? 0 : realDt;
+        const dt = (!isGameActive || S.freezeTime || hitStop.active) ? 0 : realDt;
         time += dt;
 
 
@@ -400,10 +420,11 @@ async function boot() {
             if (impact > 0.1) {
                 spray.emitLandingDust(character.position, impact, character.iceFactor);
             }
-            // Trigger Hit-Stop (freeze frame) for heavy landings (crisper threshold on ice)
+            // Trigger hit-stop (freeze frame) for heavy landings.
+            // Threshold is lower on ice (crisper feedback on hard surface).
             const iceHitThreshold = character.iceFactor > 0.3 ? 0.35 : 0.6;
             if (impact > iceHitThreshold) {
-                hitStopTimer = 0.03 + (impact - iceHitThreshold) * 0.12;
+                hitStop.trigger(0.03 + (impact - iceHitThreshold) * 0.12);
             }
         }
 
@@ -444,128 +465,20 @@ async function boot() {
         spells.update(dt, rig.camera.position);
 
         if (spells.ribbon.justSplashed) {
-            hitStopTimer = 0.05; // 50ms freeze frame for satisfying ribbon impact
+            hitStop.trigger(0.05); // 50 ms freeze on ribbon water impact
             spells.ribbon.justSplashed = false;
         }
         if (spells.glacialShards.justHit) {
-            hitStopTimer = 0.03; // 30ms freeze frame for satisfying shard impact
+            hitStop.trigger(0.03); // 30 ms freeze on shard strike
             spells.glacialShards.justHit = false;
         }
         if (spells.iceSpikes.justHit) {
-            hitStopTimer = 0.04; // 40ms freeze frame for satisfying ice spike impact
+            hitStop.trigger(0.04); // 40 ms freeze on spike burst
             spells.iceSpikes.justHit = false;
         }
 
-        for (let i = 0; i < spells.spells.length; i++) {
-            let isActive = spells.spells[i].active;
-            if (i === 3) {
-                isActive = spells.crystallize.isGrowing();
-            }
-            const spell = spells.spells[i];
-            
-            // Extract position for 3D Panner
-            let px = 0, py = 0, pz = 0;
-            if (i === 0) { // Sweep
-                px = spell.ox + spell.dx * spell.reach;
-                py = character.position.y;
-                pz = spell.oz + spell.dz * spell.reach;
-            } else if (i === 1) { // GlacialShards
-                px = character.position.x;
-                py = character.position.y;
-                pz = character.position.z;
-            } else if (i === 2 || i === 3) { // Bloom & Crystallize
-                px = spell.x;
-                py = spell.y;
-                pz = spell.z;
-            } else if (i === 4) { // Vortex
-                px = spell.x;
-                py = character.position.y + 2.0;
-                pz = spell.z;
-            } else if (i === 5) { // Ribbon
-                px = spell.tipX;
-                py = spell.tipY;
-                pz = spell.tipZ;
-            } else if (i === 6) { // IceSpikes
-                px = spell.x;
-                py = spell.y;
-                pz = spell.z;
-            }
-
-            if (isActive && !prevSpellActive[i]) {
-                spellAudio.startSpell(i, px, py, pz);
-                prevSpellActive[i] = true;
-                if (i === 5) {
-                    prevRibbonHeld = true;
-                    prevRibbonSplashed = false;
-                }
-            } else if (!isActive && prevSpellActive[i]) {
-                spellAudio.stopSpell(i, px, py, pz);
-                prevSpellActive[i] = false;
-                if (i === 5) {
-                    prevRibbonHeld = false;
-                    prevRibbonSplashed = false;
-                }
-            }
-
-            if (isActive && i === 5) {
-                if (spell.held && !prevRibbonHeld) {
-                    prevRibbonHeld = true;
-                    spellAudio.startSpell(5, px, py, pz);
-                } else if (!spell.held && prevRibbonHeld) {
-                    spellAudio.throwRibbon(px, py, pz);
-                    prevRibbonHeld = false;
-                }
-
-                if (spell.held && character.surfActive && character.grounded) {
-                    // Emit extra water/snow spray at the character's feet to represent water lubrication
-                    const sp = spells.ctx.spray;
-                    if (sp) {
-                        const px = character.position.x;
-                        const py = character.position.y;
-                        const pz = character.position.z;
-                        const fx = Math.sin(character.facing);
-                        const fz = Math.cos(character.facing);
-                        // Emit behind the player
-                        const total = Math.random() < 0.4 ? 2 : 1;
-                        for (let k = 0; k < total; k++) {
-                            const isDrop = Math.random() < 0.6;
-                            sp.emit(
-                                px - fx * 0.4 + (Math.random() - 0.5) * 0.3,
-                                py + 0.05,
-                                pz - fz * 0.4 + (Math.random() - 0.5) * 0.3,
-                                -fx * character.speed * 0.2 + (Math.random() - 0.5) * 1.5,
-                                1.5 + Math.random() * 2.0,
-                                -fz * character.speed * 0.2 + (Math.random() - 0.5) * 1.5,
-                                isDrop ? 0.020 + Math.random() * 0.034 : 0.055 + Math.random() * 0.095,
-                                0.4 + Math.random() * 0.4,
-                                isDrop ? 1 : 0, // 1 = droplet, 0 = powder/mist
-                                isDrop ? 0.6 : 2.2
-                            );
-                        }
-                    }
-                }
-
-                if (spell._splashed && !prevRibbonSplashed) {
-                    spellAudio.hitRibbon(px, py, pz);
-                    prevRibbonSplashed = true;
-                }
-                
-                const dx = px - character.position.x;
-                const dy = py - (character.position.y + 1.0);
-                const dz = pz - character.position.z;
-                const distSq = dx * dx + dy * dy + dz * dz;
-                const speedSq = spell._vx * spell._vx + spell._vy * spell._vy + spell._vz * spell._vz;
-                
-                if (distSq < 20.0 && speedSq > 144.0 && (time - lastWhooshTime) > 0.5) {
-                    spellAudio.playWhoosh(px, py, pz);
-                    lastWhooshTime = time;
-                }
-            }
-
-            if (isActive) {
-                spellAudio.updatePosition(i, px, py, pz, character.speed, spells.glacialShards.ammo);
-            }
-        }
+        // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js
+        tickSpellAudio(time, spells, character, spellAudio, spray);
 
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt, time);
@@ -576,6 +489,7 @@ async function boot() {
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
+        auroraSilk.update(dt, character, time, rig);
         sublimation.update(dt, character.position);
         spray.update(dt, rig.camera.position);
         const tVfx = performance.now();
@@ -611,7 +525,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, spells,
+        engine, scene, rig, character, figure, contact, spray, wake, auroraSilk, spells,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats, milestoneNotif: notif,
     };

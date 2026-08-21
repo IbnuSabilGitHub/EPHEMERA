@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module VortexAudio — Spell 5 audio: swirling wind column sound.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class VortexAudio {
     constructor(ctx, masterVolume) {

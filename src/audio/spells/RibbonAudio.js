@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module RibbonAudio — Spell 6 audio: water stream, throw whoosh, and splash impact.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class RibbonAudio {
     constructor(ctx, masterVolume) {

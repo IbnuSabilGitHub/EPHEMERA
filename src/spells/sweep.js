@@ -1,5 +1,5 @@
 /**
- * Spell 1 — Sweep.
+ * @module sweep — Spell 1: ground-tracing ice beam that deforms terrain.
  *
  * A crescent of slush rises out of the ground ahead of the player and runs
  * outward, ploughing a channel and throwing berms to either side.

@@ -1,12 +1,12 @@
 /**
- * ControlHints — Minimalist HUD hints shown during the first 10 seconds.
+ * @module hints — ControlHints: minimalist control hints shown at game start.
  *
  * Persisted in progress.js via hintsShown flag. Supports early toggle off using
  * the H key.
  */
 
 import { getProgress, setHintsShown } from "../core/progress.js";
-import { el } from "./elements/dom.js";
+import { el } from "./elements/index.js";
 
 export class ControlHints {
     constructor() {

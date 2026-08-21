@@ -1,5 +1,5 @@
 /**
- * The ice formations Crystallise grows.
+ * @module crystals — Ice formation geometry and lifetime for the Crystallize spell.
  *
  * A fixed pool of prisms in one data-driven mesh: one draw, one 3 x 96 upload,
  * and no geometry generated at any point. A crystal that is not alive has zero

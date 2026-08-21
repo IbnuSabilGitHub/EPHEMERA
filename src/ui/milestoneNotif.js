@@ -1,5 +1,5 @@
 /**
- * MilestoneNotif — Minimalist HUD notification system for milestone completion.
+ * @module milestoneNotif — HUD notification toasts for milestone completion.
  *
  * Displays a subtle, centered notification at the top of the screen:
  * "✦ MILESTONE — [Milestone Name]"
@@ -12,7 +12,7 @@
  * - Toggleable visibility via setVisible(false) when HUD is hidden.
  */
 
-import { el } from "./elements/dom.js";
+import { el } from "./elements/index.js";
 
 export class MilestoneNotif {
     constructor() {

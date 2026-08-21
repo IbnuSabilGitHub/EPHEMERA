@@ -1,11 +1,23 @@
 /**
- * Central tuning + toggle store.
+ * @module settings — Central tuning + toggle store for all runtime parameters.
  *
- * `S` is a flat plain object read directly by systems every frame — no getters,
- * no proxies, no allocation. `SCHEMA` is metadata the settings overlay builds
- * its widgets from, and `onChange` lets systems react to edits that need work
- * (rebuilding a render target, re-freezing a material) rather than just being
- * sampled next frame.
+ * Architecture:
+ *   `S` is a **flat plain object** read directly by systems every frame — no
+ *   getters, no proxies, no allocation. This is a deliberate performance
+ *   choice: the render loop reads dozens of values per frame, and any
+ *   indirection (Proxy, getter, Map.get) would be measurable.
+ *
+ *   `SCHEMA` is metadata the settings overlay builds its widgets from.
+ *
+ *   `onChange(key, fn)` lets systems react to edits that need immediate work
+ *   (rebuilding a render target, re-freezing a material, resizing the engine)
+ *   rather than just being sampled next frame.
+ *
+ * Write path (never called from the render loop):
+ *   `set(key, value)` → updates `S[key]` → fires onChange listeners
+ *   `applyPreset(name)` → batch-sets keys that differ from ultra
+ *
+ * Consumers: virtually every subsystem reads `S` directly.
  */
 
 /** @type {Record<string, number|boolean|string>} */
@@ -74,6 +86,18 @@ export const S = {
     /** Screen-space speed streaks while surfing. */
     windStreaks: true,
     streakStrength: 1.0,
+
+    // ----------------------------------------------------------- aurora-silk
+    auroraAlwaysOn: false,
+    auroraPalette: "Borealis", // "Borealis" | "Twilight" | "Ember" | "Spectrum"
+    auroraHeight: 1.2,
+    auroraWave: 0.65,
+    auroraFlow: 1.2,
+    auroraRays: 0.75,
+    auroraBrightness: 1.6,
+    auroraSparkles: 160,
+    auroraLightSpill: 2.8,
+    auroraTrailDuration: 8.0,
 
     // ---------------------------------------------------------------- spells
     /** Master toggle. Off cancels everything in flight and hides both meshes. */
@@ -179,6 +203,21 @@ export const SCHEMA = [
             { k: "windStreaks", l: "Speed streaks", t: "b" },
             { k: "streakStrength", l: "Streak amt", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "showWake", l: "Wake mesh", t: "b" },
+        ],
+    },
+    {
+        group: "Aurora Silk (Booster)",
+        items: [
+            { k: "auroraAlwaysOn", l: "Always on (Test)", t: "b" },
+            { k: "auroraPalette", l: "Palette", t: "e", opts: ["Borealis", "Twilight", "Ember", "Spectrum"] },
+            { k: "auroraHeight", l: "Curtain height", t: "f", min: 0.2, max: 3.0, step: 0.05 },
+            { k: "auroraWave", l: "Billow wave", t: "f", min: 0.0, max: 1.5, step: 0.05 },
+            { k: "auroraFlow", l: "Flow speed", t: "f", min: 0.0, max: 3.0, step: 0.05 },
+            { k: "auroraRays", l: "Ray streaks", t: "f", min: 0.0, max: 1.0, step: 0.01 },
+            { k: "auroraBrightness", l: "Brightness", t: "f", min: 0.2, max: 3.5, step: 0.05 },
+            { k: "auroraSparkles", l: "Star motes", t: "f", min: 0, max: 240, step: 10 },
+            { k: "auroraLightSpill", l: "Light spill", t: "f", min: 0.0, max: 8.0, step: 0.05 },
+            { k: "auroraTrailDuration", l: "Trail duration", t: "f", min: 2.0, max: 20.0, step: 0.5 },
         ],
     },
     {

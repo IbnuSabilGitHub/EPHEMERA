@@ -1,5 +1,5 @@
 /**
- * The baked macro heightfield.
+ * @module heightfield — Baked macro heightfield: CPU height queries and play-area clamp.
  *
  * Two textures and one CPU mirror:
  *

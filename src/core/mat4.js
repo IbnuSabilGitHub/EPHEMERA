@@ -1,19 +1,38 @@
 /**
- * Flat-array 4x4 rigid-transform maths.
+ * @module mat4 — Flat-array 4×4 rigid-transform maths.
  *
  * Babylon's `Matrix` is perfectly good and is used everywhere a matrix crosses
  * into the engine. This exists for the one place it does not fit: the character
- * skeleton keeps twenty bone matrices, their inverse binds and their skinning
+ * skeleton keeps ~20 bone matrices, their inverse binds, and their skinning
  * products in three contiguous `Float32Array`s, because the last of those is
- * uploaded to the GPU verbatim every frame. Wrapping each of those in an object
- * would mean sixty `Matrix` instances and a copy per bone per frame to flatten
- * them again.
+ * uploaded to the GPU verbatim every frame. Wrapping each in an object would
+ * mean ~60 `Matrix` instances and a copy per bone per frame to flatten them.
  *
- * Layout matches Babylon's, which is also what WGSL wants: read as column-major,
- * elements 0-2 are the X axis, 4-6 the Y axis, 8-10 the Z axis and 12-14 the
- * translation, so `M * vec4(p, 1)` in a shader is the local-to-world transform.
+ * Memory Layout (matches Babylon & WGSL, column-major):
+ * ┌──────────────────────────────────────────────┐
+ * │ Index:  0  1  2  3 │  4  5  6  7 │  8  9 10 11 │ 12 13 14 15 │
+ * │ Axis:  ──X axis──  │ ──Y axis──  │ ──Z axis──  │ Translation  │
+ * │                    │             │             │              │
+ * │ [0] = Xx           │ [4] = Yx    │ [8]  = Zx   │ [12] = Tx    │
+ * │ [1] = Xy           │ [5] = Yy    │ [9]  = Zy   │ [13] = Ty    │
+ * │ [2] = Xz           │ [6] = Yz    │ [10] = Zz   │ [14] = Tz    │
+ * │ [3] = 0             │ [7] = 0     │ [11] = 0    │ [15] = 1     │
+ * └──────────────────────────────────────────────┘
  *
- * Every function takes explicit array + offset. Nothing here allocates.
+ * In WGSL: `M * vec4(p, 1)` is the local-to-world transform.
+ *
+ * Every function takes explicit `(array, offset)` pairs. Nothing allocates.
+ * Multiple matrices live at `offset = boneIndex * 16` in the same array.
+ *
+ * Consumers: figure.js (skeleton), character.js (skinning texture upload)
+ *
+ * API:
+ *   setFrame()       — write 3 axes + origin
+ *   setFrameFromDir()— build frame from bone direction + reference "front"
+ *   mul()            — out = a * b (no aliasing)
+ *   invertRigid()    — transpose rotation, negate rotated translation
+ *   xformPoint()     — transform a position
+ *   xformDir()       — transform a direction (ignores translation)
  */
 
 /**

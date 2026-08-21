@@ -1,5 +1,5 @@
 /**
- * Terrain system: owns the heightfield, the clipmap mesh, the snow material,
+ * @module terrain — Terrain system: heightfield, clipmap mesh, snow material, deformation.
  * the shadow-pass materials and the generated detail map.
  *
  * Per frame this uploads a handful of uniforms and nothing else. No geometry is

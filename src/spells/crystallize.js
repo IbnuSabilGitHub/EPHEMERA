@@ -1,5 +1,5 @@
 /**
- * Spell 4 — Crystallise.
+ * @module crystallize — Spell 4: large ice formations that permanently alter terrain.
  *
  * Projectile-triggered ice formation.
  * 

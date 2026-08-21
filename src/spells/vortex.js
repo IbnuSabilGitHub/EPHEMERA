@@ -1,5 +1,5 @@
 /**
- * Spell 5 — Vortex.
+ * @module vortex — Spell 5: upward water spiral that lifts the player.
  *
  * A swirling column of airborne snow around the player that visibly *strips*
  * surface snow from the ground, holds it aloft, and lets it settle back.

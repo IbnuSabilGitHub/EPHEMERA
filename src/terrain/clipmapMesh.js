@@ -1,5 +1,5 @@
 /**
- * Builds the nested-ring clipmap as a single static mesh.
+ * @module clipmapMesh — Builds the nested-ring clipmap as a single static mesh.
  *
  * One vertex buffer, one index buffer, one draw call, built once and never
  * touched again. Vertices carry no position — only `(gridI, ringLevel, gridJ)`.

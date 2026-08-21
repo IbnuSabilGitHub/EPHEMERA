@@ -1,5 +1,8 @@
-import { createMainMenu } from "./components/mainMenu.js";
-import { createPauseMenu } from "./components/pauseMenu.js";
+/**
+ * @module menuSystem — Main menu and pause menu orchestration layer.
+ * Reacts to game state changes to show/hide the correct menu.
+ */
+import { createMainMenu, createPauseMenu } from "./components/index.js";
 import { getGameState, onStateChange, GAME_STATES, getPreviousState } from "../core/gameState.js";
 
 export class MenuSystem {

@@ -1,5 +1,5 @@
 /**
- * Shared bending primitives.
+ * @module bending — Shared easing, framing, and world-query primitives for spells.
  *
  * The five spells differ in what they do and agree on how they move. This is the
  * "how": easing that never snaps, a frame that never flips, and the two queries
@@ -37,7 +37,13 @@ export function bell(t) {
     return s * s;
 }
 
-/** Framerate-independent exponential approach. */
+/**
+ * Framerate-independent exponential approach.
+ *
+ * NOTE: Duplicate of `mathUtils.expDamp`. Kept here because `ribbon.js` already
+ * imports from `bending.js`. Consolidation to mathUtils.js is tracked in Phase 2.
+ * DO NOT add new calls here — import from `../core/mathUtils.js` instead.
+ */
 export function expDamp(cur, target, rate, dt) {
     return target + (cur - target) * Math.exp(-rate * dt);
 }

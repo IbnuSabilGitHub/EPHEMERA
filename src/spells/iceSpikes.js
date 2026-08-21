@@ -1,5 +1,5 @@
 /**
- * Spell 6 — Ice Spikes (Glacial Crest)
+ * @module iceSpikes — Spell 7: erupting ice spikes that burst from the ground.
  *
  * Casts a progressive traveling wave of dense, fanned-out, needle-sharp ice spikes
  * that erupt from the ground in clusters. Deforms the snow to create a trench

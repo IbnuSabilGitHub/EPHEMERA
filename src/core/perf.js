@@ -1,5 +1,5 @@
 /**
- * Frame-time statistics and the graph renderer behind the overlay.
+ * @module perf — Frame-time statistics, draw counters, and the graph renderer.
  *
  * Averages hide hitches, so everything here is percentile-based: the headline
  * numbers are the median and the 1% low (the 99th-percentile frame time), which

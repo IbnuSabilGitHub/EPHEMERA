@@ -4,9 +4,9 @@
 // Normals arrive from four independent sources and have to be combined in the
 // right order or the surface stops holding together:
 //
-//   macro     baked landform gradient        tens of metres → ~1 m
-//   fine      analytic sastrugi and ripples  ~2 m → ~10 cm
-//   detail    tiled generated grain map      ~10 cm → ~5 mm
+//   macro     baked landform gradient        tens of metres â†’ ~1 m
+//   fine      analytic sastrugi and ripples  ~2 m â†’ ~10 cm
+//   detail    tiled generated grain map      ~10 cm â†’ ~5 mm
 //   deform    the terrain state buffer       whatever the player carved
 //
 // Macro and fine and deform are all *heightfield gradients* in world space, so
@@ -107,7 +107,7 @@ uniform spellLightCol: array<vec4f, 4>;
 uniform spellLightCount: f32;
 
 // The cascade projection and PCSS selection live in a shared include, because
-// the character material has to run the byte-identical lookup — the Y-flip
+// the character material has to run the byte-identical lookup â€” the Y-flip
 // convention and the receiver-plane gradient are exactly the sort of thing that
 // two copies would quietly disagree about.
 #include<snowShadowLookup>
@@ -116,8 +116,8 @@ uniform spellLightCount: f32;
 
 /// Diagnostic: how far the depth map and the receiver disagree, in metres.
 ///
-/// Projects exactly as `sampleCascadeTex` does — same normal offset, same
-/// cascade selection — but takes the single centre tap and returns
+/// Projects exactly as `sampleCascadeTex` does â€” same normal offset, same
+/// cascade selection â€” but takes the single centre tap and returns
 /// (stored - receiver) scaled to world metres. Near zero means the two passes
 /// are describing the same surface and any remaining artefact is a bias or
 /// filter question. Hundreds of metres means they are not, and no amount of
@@ -162,7 +162,7 @@ fn unpackN(rg: vec2f) -> vec3f {
 ///
 /// Gradients are passed in rather than taken here: every call site sits behind a
 /// footprint test, and WGSL forbids implicit-derivative sampling under
-/// non-uniform control flow. Explicit gradients keep full mip filtering — which
+/// non-uniform control flow. Explicit gradients keep full mip filtering â€” which
 /// this absolutely needs, since the whole point of the fade-in is anti-aliasing.
 fn detailNormal(
     world: vec3f, N: vec3f, scale: f32, blendSteep: f32,
@@ -196,7 +196,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let V = normalize(uniforms.cameraPos - world);
     let L = uniforms.sunDir;
 
-    // World-space size of this pixel — drives every filtering decision below.
+    // World-space size of this pixel â€” drives every filtering decision below.
     // Taken once here, in uniform control flow, and threaded down to the texture
     // fetches that sit behind footprint tests.
     let ddxW = dpdx(world);
@@ -208,7 +208,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // At grazing incidence a pixel's world footprint is a long thin sliver: one
     // axis blows up while the other stays small. `footprint` above averages the
     // two, so simply tilting the camera down towards the horizon inflates it by
-    // an order of magnitude — and anything keyed off it fades out, even though
+    // an order of magnitude â€” and anything keyed off it fades out, even though
     // the surface is no further away and is still perfectly resolvable across the
     // sliver's short axis. For the natural detail layers that trade is fine and
     // deliberate. For carved snow it is not: it means the trail changes shape
@@ -292,7 +292,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // layer and carved snow, but nothing finer. The shading normal below picks up
     // three tiled grain scales on top of this, and biasing the shadow lookup
     // against that would describe a surface orders of magnitude higher in
-    // frequency than the one in the depth map — the offset would point off in a
+    // frequency than the one in the depth map â€” the offset would point off in a
     // different direction on every pixel and reintroduce the noise it exists to
     // remove.
     let geoN = N;
@@ -364,7 +364,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         // These simulate the long pressure cracks that form as water freezes and expands.
         let freezeUV = world.xz * 0.018;
         let freezeCrackRaw = abs(fbmd(freezeUV, 2, 2.8, 0.45).x);
-        // Thin, sharp lines — only the very low values become bright crack lines
+        // Thin, sharp lines â€” only the very low values become bright crack lines
         var freezeCrack = 1.0 - smoothstep(0.0, 0.055, freezeCrackRaw);
         // Only visible on solid lake ice, fades at shoreline
         freezeCrack *= smoothstep(0.55, 0.85, lakeIceMask);
@@ -382,8 +382,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         var iceBaseColor   = mix(deepIceColor, crackIceColor, (1.0 - cracks) * 0.75);
 
         // --- [6] Sub-surface depth: thick ice looks like it has water depth below
-        // Blend in a deep water blue beneath — more pronounced at center of lake.
-        // (NdotV grazing enhancement omitted here — NdotV is defined later in lighting section)
+        // Blend in a deep water blue beneath â€” more pronounced at center of lake.
+        // (NdotV grazing enhancement omitted here â€” NdotV is defined later in lighting section)
         let deepWaterColor = vec3f(0.04, 0.14, 0.26);
         let depthMask = lakeIceMask * 0.45; // flat blend, center stronger due to iceMask
         iceBaseColor = mix(iceBaseColor, deepWaterColor, depthMask);
@@ -479,10 +479,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Both numbers here must not make carved snow *less blue*, which is the one
     // axis this material cannot afford to lose. Drain the cool cast out of a
     // heavily worked patch and it reads as bare ground even while its luminance
-    // goes up — a warm-grey patch surrounded by blue-white snow is not snow.
+    // goes up â€” a warm-grey patch surrounded by blue-white snow is not snow.
     //
-    //  1. The loose colour was a *whiter* white — B/R 1.078 against snow's 1.105
-    //     — so brightening toward it desaturated. It is now brighter than snow in
+    //  1. The loose colour was a *whiter* white â€” B/R 1.078 against snow's 1.105
+    //     â€” so brightening toward it desaturated. It is now brighter than snow in
     //     every channel and very slightly bluer, which is also the truer answer:
     //     freshly broken snow has more surface per unit volume and scatters more,
     //     and snow's scattering is what its blue comes from.
@@ -490,7 +490,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     //     roughness-dependent Fresnel and a blurrier mip. That term is one of the
     //     bluest things in the frame, and a berm loses it exactly where the eye
     //     is comparing it against snow that still has it. Loose snow is still
-    //     rougher than packed — it should be — just not by enough to strip the
+    //     rougher than packed â€” it should be â€” just not by enough to strip the
     //     sky out of it.
     if (deformBerm > 0.002) {
         let loose = clamp(deformBerm * 5.0, 0.0, 1.0);
@@ -510,7 +510,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Analytic only, deliberately. A snow field is the worst possible content
     // for a screen-space occlusion pass: an open, smooth, high-albedo surface
     // viewed at grazing angles, so the estimator has almost no real occluders to
-    // find and what it returns is dominated by its own view-dependent bias — a
+    // find and what it returns is dominated by its own view-dependent bias â€” a
     // broad, soft darkening keyed to distance from the camera, which slides
     // across the ground when the camera moves and nothing else does.
     var ao = mix(1.0, cavity, 0.35 * (1.0 - smoothstep(0.02, 0.25, footprint)))
@@ -562,6 +562,23 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         direct += sunRadiance * D * Vis * F * NdotL * shadow;
     }
 
+    // --- Lake ice: sun mirror reflection -----------------------------------
+    // GGX at roughness 0.022 produces a lobe so narrow the sun only reflects
+    // from near-perfect mirror angles. This second pass widens the lobe to
+    // 0.04-0.08 with a boosted F0, creating the visible sun-streak seen on
+    // real frozen lakes even when the camera is not at the perfect reflex angle.
+    if (lakeIceMask > 0.05 && NdotL > 0.0) {
+        let lakeMirrorRoughness = mix(0.08, 0.04, lakeIceMask);
+        let lakeMirrorF0        = vec3f(0.15, 0.16, 0.18);
+        let H_s   = normalize(V + L);
+        let NdotH_s = clamp(dot(N, H_s), 0.0, 1.0);
+        let VdotH_s = clamp(dot(V, H_s), 0.0, 1.0);
+        let D_s   = distributionGGX(NdotH_s, lakeMirrorRoughness);
+        let Vis_s = visSmithGGXCorrelated(NdotV, NdotL, lakeMirrorRoughness);
+        let F_s   = fresnelSchlick(VdotH_s, lakeMirrorF0);
+        direct += sunRadiance * D_s * Vis_s * F_s * NdotL * shadow * lakeIceMask * 1.4;
+    }
+
     // --- cloud shadows (Caustic Snow Shader) --------------------------------
     // speed up time multiplier from 0.003 to 0.05 so motion is obvious
     let cloudUV = world.xz / 400.0 + uniforms.u_time * 0.05 * uniforms.u_windDir;
@@ -595,7 +612,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let mip = sqrt(roughness) * 6.0;
     let skyRefl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(R), mip).rgb;
     let Fr = fresnelSchlickRough(NdotV, f0, roughness);
-    // Boost sky reflection on ice even more — glassy mirror picks up more sky
+    // Boost sky reflection on ice even more â€” glassy mirror picks up more sky
     ambient += skyRefl * Fr * uniforms.ambientIntensity * mix(1.0, 3.8, totalIceMask);
 
     var color = direct + ambient;
@@ -624,6 +641,16 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             uniforms.sssStrength * (1.0 - rockExposed), uniforms.sssRadius,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
         );
+
+        // Specular reflections of spell lights on glossy ice sheets
+        let combinedIceSurface = clamp(max(iceAmount, lakeIceMask), 0.0, 1.0);
+        if (combinedIceSurface > 0.003) {
+            let iceSpec = spellLightingSurface(
+                world, N, V, vec3f(0.0), f0, roughness, 0.05,
+                uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
+            );
+            color += iceSpec * (1.0 - rockExposed) * combinedIceSurface;
+        }
     }
 
     // --- glints ------------------------------------------------------------
@@ -657,8 +684,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     //
     //  1. It scales the *finished radiance*, not the ambient. The textbook says
     //     occlusion darkens ambient and leaves direct light alone, and in this
-    //     scene that is actively wrong: the ambient is where all the blue lives —
-    //     the sky is strongly blue-shifted by construction — and the sun is a
+    //     scene that is actively wrong: the ambient is where all the blue lives â€”
+    //     the sky is strongly blue-shifted by construction â€” and the sun is a
     //     13-degree beam at roughly 17:13:6. Attenuating one and not the other
     //     does not darken a surface, it re-weights a cool source against a warm
     //     one. A trench floor at 40% ambient and 100% sun is not a dark trench,
@@ -667,7 +694,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     //
     //  2. Wherever it does darken, it goes blue in proportion. Light reaching
     //     into a hollow in snow has scattered through snow to get there, and snow
-    //     absorbs red over any appreciable path — which is why a real snow cave
+    //     absorbs red over any appreciable path â€” which is why a real snow cave
     //     is blue and not grey. The tint is the same `deepTint` the subsurface
     //     term uses, and tying it to the darkening rather than to `deformDepth`
     //     means the two can never drift apart.
@@ -686,7 +713,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (uniforms.debugMode > 0.5) {
         if (uniforms.debugMode < 1.5) {
             // Depression and berm are metres and berms are the shallower of the
-            // two, so both are scaled to fill the range rather than shown raw —
+            // two, so both are scaled to fill the range rather than shown raw â€”
             // otherwise the channel that matters most reads as black.
             color = vec3f(deformDepth * 2.5, deformBerm * 5.0, compression * 0.6);
         } else if (uniforms.debugMode < 2.5) {
@@ -710,7 +737,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             let fineN = normalFromGradient(fine.yz);
             color = fineN * 0.5 + 0.5;
         } else if (uniforms.debugMode > 6.5 && uniforms.debugMode < 7.5) {
-            // The sun visibility term on its own — cast shadow only, with no
+            // The sun visibility term on its own â€” cast shadow only, with no
             // N.L, no albedo, no ambient and no fog. This is the one view that
             // separates "this surface faces away from the sun" from "something
             // is occluding it", which are the two completely different causes of
@@ -727,7 +754,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         } else if (uniforms.debugMode > 9.5) {
             // Albedo alone, before a single lighting term touches it. The one
             // view that separates "this surface is lit badly" from "this surface
-            // is the wrong colour", which are otherwise indistinguishable — and
+            // is the wrong colour", which are otherwise indistinguishable â€” and
             // on carved snow specifically, where four independent channels
             // (compression, ice, displaced mass, rock) all write here, it is the
             // only way to see which of them is talking.

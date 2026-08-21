@@ -1,4 +1,7 @@
-import { AudioUtils } from "../AudioUtils.js";
+/**
+ * @module CrystallizeAudio — Spell 4 audio: ice formation creak and freeze sound.
+ */
+import { AudioUtils } from "../audioUtils.js";
 
 export class CrystallizeAudio {
     constructor(ctx, masterVolume) {

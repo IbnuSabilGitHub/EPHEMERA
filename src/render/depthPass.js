@@ -1,5 +1,5 @@
 /**
- * Scene depth prepass — linear view depth and a specular mask, for the post chain.
+ * @module depthPass — Scene depth prepass: linear view depth + specular mask for post.
  *
  * Every screen-space effect needs to know how far away a pixel is: TAA
  * reprojects last frame's colour through it, the light shafts test occlusion
