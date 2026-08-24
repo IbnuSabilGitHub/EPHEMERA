@@ -78,9 +78,11 @@ skinPressed: false,      // K key impulse — cycle character skin
 outfitPressed: false,    // L key impulse — cycle character outfit
 snowSurfPressed: false,  // LMB/RMB impulse — initial surf engagement
 
-/** @type {number} 0 = none, else 1..6 — set on keydown, cleared each frame */
+/** @type {number} 0 = none, else 1..3 — slot index set on keydown, cleared each frame */
 spellPressed: 0,
-/** @type {boolean} LMB held — Ribbon spell (spell 6) is a held/continuous cast */
+/** @type {boolean[]} Slot held state for keys 1..3 */
+slotHeld: [false, false, false],
+/** @type {boolean} LMB held — Ribbon spell continuous cast */
 spellHeld2: false,
 
 locked: false,           // True when pointer lock is active
@@ -249,29 +251,28 @@ export function initInput(canvas, hooks) {
         for (const k in keys) keys[k] = false;
         input.surf = false;
         input.spellHeld2 = false;
+        input.slotHeld[0] = false;
+        input.slotHeld[1] = false;
+        input.slotHeld[2] = false;
     });
 }
 
-// ═══════════════ SPELL KEY MAPPING ═══════════════
+// ═══════════════ SPELL SLOT KEY MAPPING ═══════════════
 
 /**
- * Maps `KeyboardEvent.code` → spell index (1-based).
- *   1 = Sweep, 2 = GlacialShards, 3 = Bloom,
- *   4 = Crystallize, 5 = Vortex, 6 = Ribbon
+ * Maps `KeyboardEvent.code` → spell slot index (1..3).
+ *   1 = Slot 1, 2 = Slot 2, 3 = Slot 3
  */
 const SPELL_KEYS = {
     Digit1: 1,
     Digit2: 2,
     Digit3: 3,
-    Digit4: 4,
-    Digit5: 5,
-    Digit6: 6,
 };
 
 // ═══════════════ PER-FRAME POLLING ═══════════════
 
 /**
- * Resolve held keys into movement axes.
+ * Resolve held keys into movement axes and slot holds.
  *
  * Called once per frame in the render loop, before `character.update()`.
  * Movement is camera-relative and normalised to a unit disc so diagonal
@@ -283,6 +284,9 @@ export function pollInput() {
         input.moveZ = 0;
         input.moving = false;
         input.sprint = false;
+        input.slotHeld[0] = false;
+        input.slotHeld[1] = false;
+        input.slotHeld[2] = false;
         return;
     }
     let x = 0;
@@ -303,6 +307,10 @@ export function pollInput() {
     input.moving = len > 0.001;
     input.sprint = !!(keys.ShiftLeft || keys.ShiftRight);
     input.boost = !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyB);
+
+    input.slotHeld[0] = !!keys.Digit1;
+    input.slotHeld[1] = !!keys.Digit2;
+    input.slotHeld[2] = !!keys.Digit3;
 }
 
 /**

@@ -35,6 +35,7 @@ import { Crystallize } from "./crystallize.js";
 import { Vortex } from "./vortex.js";
 import { IceSpikes } from "./iceSpikes.js";
 import { aimPoint, clamp01 } from "./bending.js";
+import { getEquippedSlots } from "../core/progress.js";
 
 /**
  * @typedef {{
@@ -204,7 +205,7 @@ export class SpellSystem {
     }
 
     _dispatch() {
-        // If Glacial Shards is active, block all other inputs (Sweep, Bloom, Crystallize, Vortex, Ribbon)
+        // If Glacial Shards is active, block all other inputs (Sweep, Bloom, Crystallize, Vortex, Ribbon, IceSpikes)
         if (this.glacialShards.active) {
             // Note: Firing shards is handled inside glacialShards.update() via input.spellHeld2 (LMB)
             return;
@@ -216,77 +217,100 @@ export class SpellSystem {
             return;
         }
 
-        // Ribbon is a hold, so it is polled rather than edge-triggered.
-        // `debugRibbon` lets the console hold it without synthesising a key
-        // event — the poll would otherwise release it on the very next frame.
-        // Suppressed while Glacial Shards is active.
+        // Ribbon is an attack held via RMB (or console debug)
         const suppressRibbon = this.glacialShards.active;
-        this.holdRibbon(!suppressRibbon && (input.spellHeld2 || this.debugRibbon));
-        const key = input.spellPressed;
-        if (key) this.cast(key);
+        const shouldHoldRibbon = !suppressRibbon && (input.spellHeld2 || this.debugRibbon);
+        this.holdRibbon(shouldHoldRibbon);
+
+        const slot = input.spellPressed;
+        if (slot) this.castSlot(slot);
     }
 
     /**
-     * Fire one spell, by key.
-     *
-     * Separated from the input poll so the console or a future rebind can cast
-     * without synthesising a key event. `SNOWFLOW.spells` is the console handle.
-     *
-     * @param {number} key 1..5
+     * Fire a spell assigned to a specific active slot (1, 2, or 3).
+     * @param {number} slotNum 1..3
      */
-    cast(key) {
+    castSlot(slotNum) {
+        if (slotNum < 1 || slotNum > 3) return;
+        const slots = getEquippedSlots();
+        const spellIdx = slots[slotNum - 1];
+        if (typeof spellIdx === "number") {
+            this.castSpellByIndex(spellIdx);
+        }
+    }
+
+    /**
+     * Cast any of the 6 available loadout spells directly by index (0..5).
+     *   0 = Sweep, 1 = GlacialShards, 2 = Bloom,
+     *   3 = Crystallize, 4 = Vortex, 5 = IceSpikes
+     * @param {number} idx 0..5
+     */
+    castSpellByIndex(idx) {
+        if (idx < 0 || idx >= 6) return;
+
         const ctx = this.ctx;
         const rig = ctx.rig;
 
-        // Prevent casting if the spell is already active (spam/cooldown protection)
-        if (key >= 1 && key <= 5 && this.spells[key - 1].active) {
-            return;
-        }
-
-        if (key === 2) {
-            this.glacialShards.trigger();
-            return;
-        }
-
-        if (key !== 4) {
-            this._lastCast = this._time;
-        }
-
-        if (key === 1) {
-            // Flat aim: the crescent runs along the ground, so a camera pointed
-            // at the sky must not launch it into the air.
+        if (idx === 0) { // Sweep
+            if (this.sweep.active) return;
             const fl = Math.hypot(this.aim.x, this.aim.z) || 1;
             this.sweep.trigger(this.aim.x / fl, this.aim.z / fl);
             rig.addTrauma(0.12);
+            this._lastCast = this._time;
             return;
         }
 
-        if (key === 3 || key === 4) {
-            if (key === 3) {
-                const eye = rig.camera.position;
-                aimPoint(
-                    _aim, ctx.terrain,
-                    eye.x, eye.y, eye.z,
-                    this.aim.x, this.aim.y, this.aim.z,
-                    22, 13
-                );
-                this.bloom.trigger(_aim[0], _aim[1], _aim[2]);
-            } else {
-                this.crystallize.trigger();
-            }
+        if (idx === 1) { // Glacial Shards
+            if (this.glacialShards.active) return;
+            this.glacialShards.trigger();
+            this._lastCast = this._time;
             return;
         }
 
-        if (key === 5) {
+        if (idx === 2) { // Bloom
+            if (this.bloom.active) return;
+            const eye = rig.camera.position;
+            aimPoint(
+                _aim, ctx.terrain,
+                eye.x, eye.y, eye.z,
+                this.aim.x, this.aim.y, this.aim.z,
+                22, 13
+            );
+            this.bloom.trigger(_aim[0], _aim[1], _aim[2]);
+            this._lastCast = this._time;
+            return;
+        }
+
+        if (idx === 3) { // Crystallize
+            if (this.crystallize.active) return;
+            this.crystallize.trigger();
+            return;
+        }
+
+        if (idx === 4) { // Vortex
+            if (this.vortex.active) return;
             this.vortex.trigger();
             rig.addTrauma(0.10);
+            this._lastCast = this._time;
             return;
         }
 
-        if (key === 6) {
+        if (idx === 5) { // Ice Spikes
+            if (this.iceSpikes.active) return;
             const fl = Math.hypot(this.aim.x, this.aim.z) || 1;
             this.iceSpikes.trigger(this.aim.x / fl, this.aim.z / fl);
+            this._lastCast = this._time;
+            return;
         }
+    }
+
+    /**
+     * Backward-compatible casting method.
+     * If key is 1..3, casts the corresponding slot.
+     * @param {number} key 1..3
+     */
+    cast(key) {
+        this.castSlot(key);
     }
 
     /** @param {boolean} held */

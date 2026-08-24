@@ -63,6 +63,7 @@ import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
+import { HudSpellBar } from "./ui/hudSpellBar.js";
 import { MenuSystem } from "./ui/menuSystem.js";
 import { setGameState, getGameState, GAME_STATES, isPlaying, onStateChange } from "./core/gameState.js";
 import { HitStopTimer } from "./core/hitStop.js";
@@ -210,6 +211,7 @@ async function boot() {
     // ---------------------------------------------------------- progress/milestones
     const notif = new MilestoneNotif();
     const hints = new ControlHints();
+    const hudSpellBar = new HudSpellBar(spells);
     let hudVisible = true;
 
     onStateChange((state) => {
@@ -342,9 +344,14 @@ async function boot() {
             document.body.classList.toggle("hud-hidden", !hudVisible);
             notif.setVisible(hudVisible);
             hints.setVisible(hudVisible);
+            hudSpellBar.setVisible(hudVisible);
             if (!hudVisible && hints.visible) {
                 hints.fade();
             }
+        }
+
+        if (input.spellPressed >= 1 && input.spellPressed <= 3) {
+            hudSpellBar.flashCast(input.spellPressed);
         }
 
         if (input.skinPressed) {

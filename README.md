@@ -16,30 +16,29 @@ Developed from an open-source WebGPU snow rendering tech demo baseline, this pro
 
 | Input | Action |
 |---|---|
-| **Left Click** | Capture pointer / Cast primary shard |
+| **Left Click** | Capture pointer / Cast primary shard / Steer camera |
 | `W` `A` `S` `D` | Move relative to camera |
 | **Mouse** | Look around · **Scroll Wheel** Zoom in / out |
 | `Shift` (hold) | Sprint |
 | **Right Mouse (hold)** | **Snow-surf** — carve across dunes and throw dynamic wake |
-| `1` – `7` | Cast the 7 Action Spells |
-| `Escape` | Open **Pause Menu** (Settings, Customization, Skill Tree) |
-| `H` | Toggle **Control Hints HUD** |
+| `1` – `3` | Cast Active Spell Slots [1..3] (customizable in Neural Tree) |
+| `Escape` | Open **Pause Menu** (Settings, Customization, Neural Tree loadout) |
+| `H` | Toggle **HUD & Control Hints** |
 | `F1` or `` ` `` | Toggle **Performance & Art Debug Overlay** |
 
 ---
 
 ## Key Features & Technical Highlights
 
-### 1. 7 Procedural Action Spells
-All magic spells run through a unified bent-water and crystal renderer sharing GPU draw calls and dynamic light pools:
+### 1. 3-Slot Customizable Loadout & 6 Procedural Spells
+The active spell bar has 3 dedicated slots mapped to keys `[1]`, `[2]`, and `[3]`, which can be freely assigned from the 6 available elemental spells via the **Neural Tree** menu (Glacial Ribbon is an attack controlled via RMB):
 
-1. **Sweep (`1`)** — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
-2. **Glacial Shards (`2`)** — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
-3. **Bloom (`3`)** — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
-4. **Crystallise (`4`)** — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
-5. **Vortex (`5`)** — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
-6. **Ribbon (`6`)** — A continuous stream of water tracking the player's aim; throw it to fling an arcing water whip that splashes into the snow.
-7. **Ice Spikes / Glacial Crest (`7`)** — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
+1. **Sweep** — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
+2. **Glacial Shards** — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
+3. **Bloom** — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
+4. **Crystallise** — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
+5. **Vortex** — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
+6. **Ice Spikes** — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
 
 ### 2. Locomotion & Snow-Surf Physics
 - **Procedural IK Gait**: 18-bone skeleton with 2-bone Inverse Kinematics and **Foot-Planting Lock** (feet lock to the world on touchdown, preventing any sliding).

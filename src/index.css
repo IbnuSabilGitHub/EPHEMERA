@@ -68,9 +68,15 @@
   top: calc(60px + env(safe-area-inset-top)) !important;
 }
 
+#hud-spell-bar {
+  bottom: calc(1.25rem + env(safe-area-inset-bottom)) !important;
+  right: calc(1.5rem + env(safe-area-inset-right)) !important;
+}
+
 body.hud-hidden #aim-dot,
 body.hud-hidden #control-hints,
-body.hud-hidden #milestone-notif-container {
+body.hud-hidden #milestone-notif-container,
+body.hud-hidden #hud-spell-bar {
   display: none !important;
 }
 

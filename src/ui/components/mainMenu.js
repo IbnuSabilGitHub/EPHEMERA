@@ -45,7 +45,7 @@ export function createMainMenu(canvas) {
             el('div', { class: 'flex flex-col' },
                 el('strong', { class: 'block text-[10px] tracking-[0.25em] font-mono text-white/80' }, 'TELEMETRY_CONTROLS'),
                 el('span', { class: 'text-[11px] font-sans text-white/40 leading-relaxed block mt-2 font-light' }, 
-                    'Left click to steer camera. Right click to carve snow. Spells mapped to [1..6]. Press ',
+                    'Left click to steer camera. Right click to carve snow. Spells mapped to [1..3] slots. Press ',
                     el('b', { class: 'text-white/70 font-mono' }, 'ESC'),
                     ' for system override.'
                 )
