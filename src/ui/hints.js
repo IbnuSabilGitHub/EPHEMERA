@@ -14,7 +14,7 @@ export class ControlHints {
             { key: "WASD", desc: "Bergerak" },
             { key: "RMB", desc: "Surf" },
             { key: "Space", desc: "Lompat" },
-            { key: "1-6", desc: "Spell" },
+            { key: "1-3", desc: "Spell Slots" },
             { key: "Esc", desc: "Menu / Settings" },
             { key: "H", desc: "Sembunyikan HUD" }
         ];

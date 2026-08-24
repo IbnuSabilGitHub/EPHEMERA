@@ -16,6 +16,7 @@ const DEFAULT_PROGRESS = {
         inProgress: {}           // { milestoneId: number (0.0–1.0) }
     },
     unlocks: [],               // array of string keys
+    equippedSlots: [0, 1, 2],  // array of 3 spell indices (0..6) for keys 1..3
     settings: {
         volumeSFX: 0.8
     },
@@ -25,6 +26,8 @@ const DEFAULT_PROGRESS = {
 /** @type {typeof DEFAULT_PROGRESS|null} */
 let currentProgress = null;
 let useLocalStorage = false;
+/** @type {Array<(slots: number[]) => void>} */
+const equippedSlotsListeners = [];
 
 // Check if localStorage is available and writeable
 try {
@@ -92,6 +95,21 @@ export function initProgress() {
                     : {}
             },
             unlocks: Array.isArray(loaded.unlocks) ? loaded.unlocks : [],
+            equippedSlots: (() => {
+                if (Array.isArray(loaded.equippedSlots)) {
+                    const unique = [];
+                    for (const n of loaded.equippedSlots) {
+                        if (typeof n === 'number' && n >= 0 && n <= 5 && !unique.includes(n)) {
+                            unique.push(n);
+                        }
+                    }
+                    for (let c = 0; c <= 5 && unique.length < 3; c++) {
+                        if (!unique.includes(c)) unique.push(c);
+                    }
+                    return unique.slice(0, 3);
+                }
+                return DEFAULT_PROGRESS.equippedSlots.slice();
+            })(),
             settings: {
                 volumeSFX: typeof (loaded.settings?.volumeSFX ?? loaded.settings?.volumeSfx) === "number"
                     ? (loaded.settings?.volumeSFX ?? loaded.settings?.volumeSfx)
@@ -220,5 +238,93 @@ export function saveAudioSettings(volumeSFX) {
     }
     currentProgress.settings.volumeSFX = volumeSFX;
     saveProgress();
+}
+
+/**
+ * Gets the current 3 equipped spell indices (0..6).
+ * @returns {number[]} Array of 3 spell indices
+ */
+export function getEquippedSlots() {
+    if (currentProgress === null) {
+        initProgress();
+    }
+    return currentProgress.equippedSlots || DEFAULT_PROGRESS.equippedSlots.slice();
+}
+
+/**
+ * Assigns a spell index (0..6) to a specific slot (0, 1, or 2).
+ * @param {number} slotIdx 0, 1, or 2
+ * @param {number} spellIdx 0..6
+ */
+export function setEquippedSlot(slotIdx, spellIdx) {
+    if (currentProgress === null) {
+        initProgress();
+    }
+    if (slotIdx < 0 || slotIdx > 2 || spellIdx < 0 || spellIdx > 5) return;
+    
+    // If this spell is already in another slot, swap it to prevent duplicate skills across slots!
+    const existingSlotIdx = currentProgress.equippedSlots.indexOf(spellIdx);
+    if (existingSlotIdx !== -1 && existingSlotIdx !== slotIdx) {
+        const prevSpell = currentProgress.equippedSlots[slotIdx];
+        currentProgress.equippedSlots[existingSlotIdx] = prevSpell;
+    }
+    currentProgress.equippedSlots[slotIdx] = spellIdx;
+    saveProgress();
+
+    // Notify all listeners
+    const slots = currentProgress.equippedSlots.slice();
+    for (let i = 0; i < equippedSlotsListeners.length; i++) {
+        try {
+            equippedSlotsListeners[i](slots);
+        } catch (err) {
+            console.error("Error in equippedSlots listener:", err);
+        }
+    }
+}
+
+/**
+ * Replace all equipped slots at once ensuring all 3 slots have unique spell indices.
+ * @param {number[]} newSlots Array of 3 spell indices
+ */
+export function setEquippedSlots(newSlots) {
+    if (currentProgress === null) {
+        initProgress();
+    }
+    if (!Array.isArray(newSlots) || newSlots.length !== 3) return;
+    
+    const unique = [];
+    for (const n of newSlots) {
+        const val = Math.max(0, Math.min(5, Math.floor(n)));
+        if (!unique.includes(val)) {
+            unique.push(val);
+        }
+    }
+    for (let c = 0; c <= 5 && unique.length < 3; c++) {
+        if (!unique.includes(c)) unique.push(c);
+    }
+    currentProgress.equippedSlots = unique.slice(0, 3);
+    saveProgress();
+
+    const slots = currentProgress.equippedSlots.slice();
+    for (let i = 0; i < equippedSlotsListeners.length; i++) {
+        try {
+            equippedSlotsListeners[i](slots);
+        } catch (err) {
+            console.error("Error in equippedSlots listener:", err);
+        }
+    }
+}
+
+/**
+ * Subscribe to equipped slots change events.
+ * @param {(slots: number[]) => void} callback
+ * @returns {() => void} Unsubscribe function
+ */
+export function onEquippedSlotsChange(callback) {
+    equippedSlotsListeners.push(callback);
+    return () => {
+        const idx = equippedSlotsListeners.indexOf(callback);
+        if (idx !== -1) equippedSlotsListeners.splice(idx, 1);
+    };
 }
 

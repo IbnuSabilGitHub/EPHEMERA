@@ -16,34 +16,38 @@ Developed from an open-source WebGPU snow rendering tech demo baseline, this pro
 
 | Input | Action |
 |---|---|
-| **Left Click** | Capture pointer / Cast primary shard |
+| **Left Click** | Capture pointer / Cast primary shard / Steer camera |
 | `W` `A` `S` `D` | Move relative to camera |
 | **Mouse** | Look around · **Scroll Wheel** Zoom in / out |
-| `Shift` (hold) | Sprint |
-| **Right Mouse (hold)** | **Snow-surf** — carve across dunes and throw dynamic wake |
-| `1` – `7` | Cast the 7 Action Spells |
-| `Escape` | Open **Pause Menu** (Settings, Customization, Skill Tree) |
-| `H` | Toggle **Control Hints HUD** |
+| `Shift` (hold) | **Sprint / Surf Booster** — run on foot (unlimited) · Rocket-Glide boost during snow-surf (consumes stamina energy) |
+| **Right Mouse (hold)** | **Snow-surf** — carve across dunes, recharge booster stamina, and throw dynamic wake |
+| `1` – `3` | Cast Active Spell Slots [1..3] (customizable in Neural Tree) |
+| `Escape` | Open **Pause Menu** (Settings, Customization, Neural Tree loadout) |
+| `H` | Toggle **HUD & Control Hints** |
 | `F1` or `` ` `` | Toggle **Performance & Art Debug Overlay** |
 
 ---
 
 ## Key Features & Technical Highlights
 
-### 1. 7 Procedural Action Spells
-All magic spells run through a unified bent-water and crystal renderer sharing GPU draw calls and dynamic light pools:
+### 1. 3-Slot Customizable Loadout & 6 Procedural Spells
+The active spell bar has 3 dedicated slots mapped to keys `[1]`, `[2]`, and `[3]`, which can be freely assigned from the 6 available elemental spells via the **Neural Tree** menu (Glacial Ribbon is an attack controlled via RMB). Each spell features dynamic cooldowns with HUD radial sweep feedback and numeric timers:
 
-1. **Sweep (`1`)** — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
-2. **Glacial Shards (`2`)** — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
-3. **Bloom (`3`)** — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
-4. **Crystallise (`4`)** — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
-5. **Vortex (`5`)** — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
-6. **Ribbon (`6`)** — A continuous stream of water tracking the player's aim; throw it to fling an arcing water whip that splashes into the snow.
-7. **Ice Spikes / Glacial Crest (`7`)** — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
+1. **Sweep** (`3.0s CD`) — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
+2. **Glacial Shards** (`5.0s CD`) — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
+3. **Bloom** (`7.0s CD`) — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
+4. **Crystallise** (`6.0s CD`) — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
+5. **Vortex** (`8.0s CD`) — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
+6. **Ice Spikes** (`4.5s CD`) — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
 
-### 2. Locomotion & Snow-Surf Physics
+### 2. Locomotion, Surfing Booster & Snow-Surf Physics
+- **Surfing Rocket-Glide Booster (Shift)**: Booster energy is exclusively dedicated to snow-surfing! Holding `Shift` during surf accelerates into high-speed rocket-glide carving (~3.3s continuous boost).
+- **Surf-Powered Energy Recharge**: Booster energy only recharges while actively snow-surfing (releasing `Shift` while gliding). On-foot sprint is unlimited and does not consume nor recharge booster energy.
+- **Diegetic 3D Stamina Arc**: 3D world-anchored stamina arc floating beside the character with perspective scaling, flat Sky-400 theme, and real-time state feedback.
 - **Procedural IK Gait**: 18-bone skeleton with 2-bone Inverse Kinematics and **Foot-Planting Lock** (feet lock to the world on touchdown, preventing any sliding).
 - **Verlet Cloth Garment**: Coarse particle grid (24×14) simulated on CPU and reconstructed into a smooth 72×32 surface with Catmull-Rom in the vertex shader.
+- **Dynamic Snow-Surf**: Momentum-driven carving with slope acceleration, edge drift, hockey-stop braking, and a swept wave mesh wake.
+- **Hit-Stop Feedback**: 30–120 ms micro freeze-frames on hard ice landings and spell impacts for punchy, tactile game feel.
 - **Dynamic Snow-Surf**: Momentum-driven carving with slope acceleration, edge drift, hockey-stop braking, and a swept wave mesh wake.
 - **Hit-Stop Feedback**: 30–120 ms micro freeze-frames on hard ice landings and spell impacts for punchy, tactile game feel.
 

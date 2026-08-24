@@ -114,6 +114,7 @@ export class Crystallize {
         this.flightT = 0;
         this._planted = 0;
         this._seed = Math.random() * 1000;
+        this.armedTimer = 0;
 
         // Initialize projectile position to hand position
         const ctx = this.ctx;
@@ -143,6 +144,10 @@ export class Crystallize {
             if (!input.spellHeld2) {
                 this.state = STATE_FLYING;
                 this.flightT = 0;
+                // Start cooldown upon throwing the crystal
+                if (this.ctx.spells) {
+                    this.ctx.spells.startCooldown(3);
+                }
             }
         }
     }
@@ -151,6 +156,25 @@ export class Crystallize {
     update(dt) {
         if (!this.active) return;
         const ctx = this.ctx;
+
+        if (this.state === STATE_ARMED || this.state === STATE_AIMING) {
+            this.armedTimer += dt;
+            // Active Armed State Timeout: If not thrown within 10s, dissolve and cancel active status
+            if (this.armedTimer >= 10.0) {
+                if (ctx.spray) {
+                    for (let k = 0; k < 12; k++) {
+                        ctx.spray.emit(
+                            this.projX, this.projY, this.projZ,
+                            (Math.random() - 0.5) * 0.6, 0.2 + Math.random() * 0.4, (Math.random() - 0.5) * 0.6,
+                            0.015, 0.4, 1, 0.6
+                        );
+                    }
+                }
+                this._end();
+                if (ctx.spells) ctx.spells.startCooldown(3);
+                return;
+            }
+        }
 
         if (this.state === STATE_ARMED) {
             // Projectile follows the player's hand dynamically

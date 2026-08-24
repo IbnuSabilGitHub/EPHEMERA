@@ -94,6 +94,7 @@ export class GlacialShards {
         this.orbitSpeedBoost = 0;
         this.justHit = false;
         this.cooldown = 0;
+        this.orbitTimer = 0;
 
         for (let i = 0; i < SHARD_COUNT; i++) {
             this.shardStates[i] = STATE_ORBITING;
@@ -105,7 +106,14 @@ export class GlacialShards {
 
     /** @param {number} dt */
     update(dt) {
-        if (!this.active) return;
+        let anyFlyingOrOrbiting = false;
+        for (let i = 0; i < SHARD_COUNT; i++) {
+            if (this.shardStates[i] === STATE_ORBITING || this.shardStates[i] === STATE_FLYING) {
+                anyFlyingOrOrbiting = true;
+                break;
+            }
+        }
+        if (!this.active && !anyFlyingOrOrbiting) return;
         this.t += dt;
 
         const ch = this.ctx.controller;
@@ -115,6 +123,33 @@ export class GlacialShards {
 
         if (this.cooldown > 0) {
             this.cooldown -= dt;
+        }
+
+        // Active Armed State Timeout: If not fired within 10s, dissolve and cancel active status
+        if (this.ammo > 0) {
+            this.orbitTimer += dt;
+            if (this.orbitTimer >= 10.0) {
+                // Emit dissolve frost particles for all orbiting shards
+                if (this.ctx.spray) {
+                    for (let i = 0; i < SHARD_COUNT; i++) {
+                        if (this.shardStates[i] === STATE_ORBITING) {
+                            const p = this.shards[i].position;
+                            for (let k = 0; k < 6; k++) {
+                                this.ctx.spray.emit(
+                                    p.x, p.y, p.z,
+                                    (Math.random() - 0.5) * 0.4, 0.2 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4,
+                                    0.015, 0.4, 1, 0.6
+                                );
+                            }
+                            this.shardStates[i] = STATE_INACTIVE;
+                            this.shards[i].isVisible = false;
+                        }
+                    }
+                }
+                this._end();
+                if (this.ctx.spells) this.ctx.spells.startCooldown(1);
+                return;
+            }
         }
 
         // Paint ice glaze continuously under the character while shards are active for slick locomotion (pure glaze, no deformation)
@@ -331,6 +366,14 @@ export class GlacialShards {
         const mesh = this.shards[targetIdx];
         this.shardStates[targetIdx] = STATE_FLYING;
         this.ammo--;
+
+        // Trigger cooldown and end active status only when all 3 ammo are depleted
+        if (this.ammo === 0) {
+            this.active = false;
+            if (this.ctx.spells) {
+                this.ctx.spells.startCooldown(1);
+            }
+        }
 
         const f = this.ctx.rig.forward;
 
