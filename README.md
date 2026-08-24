@@ -19,8 +19,8 @@ Developed from an open-source WebGPU snow rendering tech demo baseline, this pro
 | **Left Click** | Capture pointer / Cast primary shard / Steer camera |
 | `W` `A` `S` `D` | Move relative to camera |
 | **Mouse** | Look around · **Scroll Wheel** Zoom in / out |
-| `Shift` (hold) | Sprint |
-| **Right Mouse (hold)** | **Snow-surf** — carve across dunes and throw dynamic wake |
+| `Shift` (hold) | **Sprint / Surf Booster** — run on foot (unlimited) · Rocket-Glide boost during snow-surf (consumes stamina energy) |
+| **Right Mouse (hold)** | **Snow-surf** — carve across dunes, recharge booster stamina, and throw dynamic wake |
 | `1` – `3` | Cast Active Spell Slots [1..3] (customizable in Neural Tree) |
 | `Escape` | Open **Pause Menu** (Settings, Customization, Neural Tree loadout) |
 | `H` | Toggle **HUD & Control Hints** |
@@ -40,9 +40,14 @@ The active spell bar has 3 dedicated slots mapped to keys `[1]`, `[2]`, and `[3]
 5. **Vortex** (`8.0s CD`) — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
 6. **Ice Spikes** (`4.5s CD`) — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
 
-### 2. Locomotion & Snow-Surf Physics
+### 2. Locomotion, Surfing Booster & Snow-Surf Physics
+- **Surfing Rocket-Glide Booster (Shift)**: Booster energy is exclusively dedicated to snow-surfing! Holding `Shift` during surf accelerates into high-speed rocket-glide carving (~3.3s continuous boost).
+- **Surf-Powered Energy Recharge**: Booster energy only recharges while actively snow-surfing (releasing `Shift` while gliding). On-foot sprint is unlimited and does not consume nor recharge booster energy.
+- **Diegetic 3D Stamina Arc**: 3D world-anchored stamina arc floating beside the character with perspective scaling, flat Sky-400 theme, and real-time state feedback.
 - **Procedural IK Gait**: 18-bone skeleton with 2-bone Inverse Kinematics and **Foot-Planting Lock** (feet lock to the world on touchdown, preventing any sliding).
 - **Verlet Cloth Garment**: Coarse particle grid (24×14) simulated on CPU and reconstructed into a smooth 72×32 surface with Catmull-Rom in the vertex shader.
+- **Dynamic Snow-Surf**: Momentum-driven carving with slope acceleration, edge drift, hockey-stop braking, and a swept wave mesh wake.
+- **Hit-Stop Feedback**: 30–120 ms micro freeze-frames on hard ice landings and spell impacts for punchy, tactile game feel.
 - **Dynamic Snow-Surf**: Momentum-driven carving with slope acceleration, edge drift, hockey-stop braking, and a swept wave mesh wake.
 - **Hit-Stop Feedback**: 30–120 ms micro freeze-frames on hard ice landings and spell impacts for punchy, tactile game feel.
 

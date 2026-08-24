@@ -64,6 +64,7 @@ import { SurfAudio } from "./audio/surf.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 import { HudSpellBar } from "./ui/hudSpellBar.js";
+import { HudStaminaArc } from "./ui/hudStaminaArc.js";
 import { MenuSystem } from "./ui/menuSystem.js";
 import { setGameState, getGameState, GAME_STATES, isPlaying, onStateChange } from "./core/gameState.js";
 import { HitStopTimer } from "./core/hitStop.js";
@@ -212,6 +213,7 @@ async function boot() {
     const notif = new MilestoneNotif();
     const hints = new ControlHints();
     const hudSpellBar = new HudSpellBar(spells);
+    const hudStaminaArc = new HudStaminaArc();
     let hudVisible = true;
 
     onStateChange((state) => {
@@ -345,6 +347,7 @@ async function boot() {
             notif.setVisible(hudVisible);
             hints.setVisible(hudVisible);
             hudSpellBar.setVisible(hudVisible);
+            hudStaminaArc.setVisible(hudVisible);
             if (!hudVisible && hints.visible) {
                 hints.fade();
             }
@@ -473,6 +476,7 @@ async function boot() {
         // writes are in the staging array when the simulation pass runs.
         spells.update(dt, rig.camera.position);
         hudSpellBar.tick(dt);
+        hudStaminaArc.tick(dt, character, scene, engine);
 
         if (spells.ribbon.justSplashed) {
             hitStop.trigger(0.05); // 50 ms freeze on ribbon water impact

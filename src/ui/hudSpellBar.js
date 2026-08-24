@@ -136,11 +136,11 @@ export class HudSpellBar {
     }
 
     /**
-     * Update cooldown displays per frame.
+     * Advance HUD frame ticks for spell cooldowns and armed states.
      * @param {number} [dt]
      */
     tick(dt = 0) {
-        if (!this.spells || !this.visible) return;
+        if (!this.visible || !this.spells) return;
 
         for (let i = 0; i < 3; i++) {
             const slot = this.slotElements[i];

@@ -112,6 +112,16 @@ export class CharacterController {
         this.boostActive = false;
         this.boostTimer = 0;
 
+        /** Booster energy / stamina state (Shift key - tight capacity to prevent overpower) */
+        this.maxEnergy = 50;
+        this.energy = 50;
+        this.energyDrainRate = 25; // 2.0 seconds of continuous boost
+        this.energyRegenRate = 8.0; // ~6.25 seconds of continuous surfing to fully recharge
+        this.energyRegenDelay = 0.75; // 0.75s pause after releasing Shift before recharging
+        this._energyRegenTimer = 0;
+        this.energyExhausted = false; // When 0, locked out until reaching >= 25% (12.5 energy)
+        this.isBoosting = false;
+
         /** Ice interaction state */
         this.iceFactor = 0;
         this.prevIceFactor = 0;
@@ -282,6 +292,42 @@ export class CharacterController {
         }
         this._snowReEntryTimer = Math.max(0, this._snowReEntryTimer - h);
 
+        // ------------------------------------------------- Energy / Booster System
+        // Booster & Energy Regen are EXCLUSIVE to Surfing mode:
+        // - In Surf mode: Shift triggers High-Speed Rocket-Glide Booster (drains energy).
+        //   When not holding Shift while surfing, energy recharges.
+        // - In Walk/Run mode: Shift is standard unlimited Run (no energy drain).
+        //   Energy does NOT recharge on foot (player must surf to generate energy).
+        const isSurfing = this.surf > 0.25 || this.surfActive;
+        const wantsSurfBoost = isSurfing && (input.boost || input.sprint || S.auroraAlwaysOn) && (input.moveZ >= 0);
+
+        if (isSurfing) {
+            if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
+                this.isBoosting = true;
+                this.energy = Math.max(0, this.energy - this.energyDrainRate * h);
+                this._energyRegenTimer = this.energyRegenDelay;
+                if (this.energy <= 0) {
+                    this.energyExhausted = true;
+                    this.isBoosting = false;
+                }
+            } else {
+                this.isBoosting = false;
+                // Energy REGENERATES ONLY WHILE SURFING
+                if (this._energyRegenTimer > 0) {
+                    this._energyRegenTimer -= h;
+                } else {
+                    this.energy = Math.min(this.maxEnergy, this.energy + this.energyRegenRate * h);
+                    if (this.energyExhausted && this.energy >= this.maxEnergy * 0.25) {
+                        this.energyExhausted = false;
+                    }
+                }
+            }
+        } else {
+            // On foot (Walk / Run): Shift is unlimited run, no drain and no regen
+            this.isBoosting = false;
+            this._energyRegenTimer = this.energyRegenDelay;
+        }
+
         if (this.grounded) {
             if (this.surf > 0.5) this._surfStep(h, rig);
             else this._walkStep(h);
@@ -367,7 +413,8 @@ export class CharacterController {
         // - Acceleration & turning response drop sharply (foot slippage, skidding inertia).
         // - Kinetic friction when releasing WASD drops (coasting slide on foot).
         const iceSpeedScale = 1.0 - 0.45 * this.iceFactor;
-        const maxSpeed = (input.sprint ? RUN_SPEED : WALK_SPEED) * iceSpeedScale;
+        const isSprinting = Boolean(input.sprint);
+        const maxSpeed = (isSprinting ? RUN_SPEED : WALK_SPEED) * iceSpeedScale;
 
         _wish.set(
             _fwd.x * input.moveZ + _right.x * input.moveX,
@@ -381,7 +428,7 @@ export class CharacterController {
             _wish.z = (_wish.z / wishLen) * maxSpeed;
 
             // Acceleration drops heavily on ice (boot slippage)
-            const baseAccel = input.sprint ? 14 : 11;
+            const baseAccel = isSprinting ? 14 : 11;
             const accelRate = baseAccel * (1.0 - 0.82 * this.iceFactor);
             this.velocity.x = expDamp(this.velocity.x, _wish.x, accelRate, h);
             this.velocity.z = expDamp(this.velocity.z, _wish.z, accelRate, h);
@@ -435,8 +482,8 @@ export class CharacterController {
         );
         this.facing += steer * SURF_TURN * turnRateScale * h;
 
-        // Booster logic: Shift held during surf accelerates to high-speed glide
-        this.boostActive = (input.boost || input.sprint || S.auroraAlwaysOn) && (input.moveZ >= 0) && this.surf > 0.3;
+        // Booster logic: Shift held during surf accelerates to high-speed glide (gated by energy)
+        this.boostActive = this.isBoosting && this.surf > 0.3;
         const boostMult = this.boostActive ? 1.55 : 1.0;
 
         const maxSurfSpeed = (SURF_MAX * boostMult) * (1.0 + 0.40 * this.iceFactor);
@@ -704,6 +751,26 @@ export class CharacterController {
             this.position.y,
             this.position.z + rz * side
         );
+    }
+
+    /** Get current booster energy level (0..maxEnergy). */
+    getEnergy() {
+        return this.energy;
+    }
+
+    /** Get max booster energy level. */
+    getMaxEnergy() {
+        return this.maxEnergy;
+    }
+
+    /** Get normalized booster energy fraction (0..1). */
+    getEnergyFraction() {
+        return this.energy / this.maxEnergy;
+    }
+
+    /** Check if booster is currently exhausted/locked out. */
+    isEnergyExhausted() {
+        return this.energyExhausted;
     }
 }
 
