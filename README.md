@@ -31,14 +31,14 @@ Developed from an open-source WebGPU snow rendering tech demo baseline, this pro
 ## Key Features & Technical Highlights
 
 ### 1. 3-Slot Customizable Loadout & 6 Procedural Spells
-The active spell bar has 3 dedicated slots mapped to keys `[1]`, `[2]`, and `[3]`, which can be freely assigned from the 6 available elemental spells via the **Neural Tree** menu (Glacial Ribbon is an attack controlled via RMB):
+The active spell bar has 3 dedicated slots mapped to keys `[1]`, `[2]`, and `[3]`, which can be freely assigned from the 6 available elemental spells via the **Neural Tree** menu (Glacial Ribbon is an attack controlled via RMB). Each spell features dynamic cooldowns with HUD radial sweep feedback and numeric timers:
 
-1. **Sweep** — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
-2. **Glacial Shards** — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
-3. **Bloom** — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
-4. **Crystallise** — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
-5. **Vortex** — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
-6. **Ice Spikes** — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
+1. **Sweep** (`3.0s CD`) — A crescent wave of slush rises from the snow and plows a trench outward, throwing heavy lateral berms.
+2. **Glacial Shards** (`5.0s CD`) — Summons 3 orbiting refractive ice shards that act as projectile ammo, fired individually at high velocity.
+3. **Bloom** (`7.0s CD`) — A radial eruption that blasts a crater in the snow, freezing the area with glittering crystalline fallout.
+4. **Crystallise** (`6.0s CD`) — Grows permanent hexagonal ice prism clusters along a golden-angle spiral directly from the terrain.
+5. **Vortex** (`8.0s CD`) — An upward spiral of wind and lifted powder snow that strips terrain snow and suspends it aloft.
+6. **Ice Spikes** (`4.5s CD`) — A traveling wave of sharp needle-ice clusters erupting progressively from beneath the snow.
 
 ### 2. Locomotion & Snow-Surf Physics
 - **Procedural IK Gait**: 18-bone skeleton with 2-bone Inverse Kinematics and **Foot-Planting Lock** (feet lock to the world on touchdown, preventing any sliding).

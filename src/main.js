@@ -351,7 +351,9 @@ async function boot() {
         }
 
         if (input.spellPressed >= 1 && input.spellPressed <= 3) {
-            hudSpellBar.flashCast(input.spellPressed);
+            if (spells.getSlotCooldown(input.spellPressed) <= 0) {
+                hudSpellBar.flashCast(input.spellPressed);
+            }
         }
 
         if (input.skinPressed) {
@@ -470,6 +472,7 @@ async function boot() {
         // cascade matrices; before the terrain, so the brushes every spell
         // writes are in the staging array when the simulation pass runs.
         spells.update(dt, rig.camera.position);
+        hudSpellBar.tick(dt);
 
         if (spells.ribbon.justSplashed) {
             hitStop.trigger(0.05); // 50 ms freeze on ribbon water impact

@@ -2,7 +2,8 @@
  * @module hudSpellBar — Action Game Triangular HUD display for active spell slots [1..3].
  *
  * Triangular layout: Slot 1 on top, Slot 2 & 3 on bottom row.
- * Uses clean inline vector SVG icons for each spell.
+ * Features real-time radial cooldown sweep and numeric countdown timers.
+ * Uses clean inline vector SVG icons for each spell with high contrast.
  */
 import { el } from "./elements/index.js";
 import { getEquippedSlots, onEquippedSlotsChange } from "../core/progress.js";
@@ -49,7 +50,7 @@ export class HudSpellBar {
         this._buildUI();
 
         // Subscribe to loadout updates
-        onEquippedSlotsChange(() => this.update());
+        onEquippedSlotsChange(() => this.refreshIcons());
 
         document.body.appendChild(this.el);
     }
@@ -71,22 +72,40 @@ export class HudSpellBar {
             const svgMarkup = getSpellSvgIcon(spellIdx);
 
             const keyBadge = el('span', {
-                class: 'absolute -top-1 -left-1 bg-white/95 text-black font-mono font-extrabold text-[9px] w-4.5 h-4.5 flex items-center justify-center rounded-full border border-black/40 z-10 shadow-sm'
+                class: 'absolute -top-1.5 -left-1.5 bg-white/95 text-black font-mono font-extrabold text-[9px] w-4.5 h-4.5 flex items-center justify-center rounded-full border border-black/40 z-30 shadow-sm'
             }, `${i + 1}`);
 
             const iconContainer = el('div', {
-                class: 'w-7 h-7 flex items-center justify-center transition-transform duration-200 group-hover:scale-110'
+                class: 'w-7 h-7 flex items-center justify-center transition-all duration-150'
             });
             iconContainer.innerHTML = svgMarkup;
 
+            // Radial cooldown overlay with timer text
+            const cooldownText = el('span', {
+                class: 'font-mono font-extrabold text-[11px] text-white tracking-tight drop-shadow-[0_1px_3px_rgba(0,0,0,1)]'
+            });
+
+            const cooldownOverlay = el('div', {
+                class: 'absolute inset-0 rounded-full flex items-center justify-center pointer-events-none opacity-0 transition-opacity z-20 overflow-hidden'
+            }, cooldownText);
+
             const slotFrame = el('div', {
-                class: 'relative w-13 h-13 rounded-full bg-black/25 border border-white/60 backdrop-blur-md flex items-center justify-center p-1 transition-all duration-200 hover:border-white hover:bg-black/40 group'
+                class: 'relative w-13 h-13 rounded-full bg-black/25 border border-white/60 backdrop-blur-md flex items-center justify-center p-1 transition-all duration-200 group'
             },
                 keyBadge,
-                iconContainer
+                iconContainer,
+                cooldownOverlay
             );
 
-            this.slotElements.push({ slotFrame, iconContainer, keyBadge, spellIdx });
+            this.slotElements.push({
+                slotFrame,
+                iconContainer,
+                keyBadge,
+                cooldownOverlay,
+                cooldownText,
+                spellIdx,
+                prevCooldown: 0
+            });
 
             if (i === 0) {
                 topRow.appendChild(slotFrame);
@@ -100,9 +119,9 @@ export class HudSpellBar {
     }
 
     /**
-     * Re-render slot contents when equipped skills change.
+     * Refresh slot icons when equipped skills change.
      */
-    update() {
+    refreshIcons() {
         const equipped = getEquippedSlots();
 
         for (let i = 0; i < 3; i++) {
@@ -114,6 +133,65 @@ export class HudSpellBar {
                 slot.spellIdx = spellIdx;
             }
         }
+    }
+
+    /**
+     * Update cooldown displays per frame.
+     * @param {number} [dt]
+     */
+    tick(dt = 0) {
+        if (!this.spells || !this.visible) return;
+
+        for (let i = 0; i < 3; i++) {
+            const slot = this.slotElements[i];
+            if (!slot) continue;
+
+            const remaining = this.spells.getSlotCooldown(i + 1);
+            const fraction = this.spells.getSlotCooldownFraction(i + 1);
+
+            if (remaining > 0.05) {
+                slot.cooldownOverlay.style.opacity = '1';
+                slot.cooldownOverlay.style.background = `conic-gradient(rgba(0,0,0,0.80) ${fraction * 360}deg, rgba(0,0,0,0.2) 0deg)`;
+                slot.cooldownText.textContent = remaining >= 10 ? Math.ceil(remaining) : remaining.toFixed(1);
+                slot.iconContainer.style.opacity = '0.3';
+                slot.iconContainer.style.transform = '';
+                slot.slotFrame.style.borderColor = 'rgba(255, 255, 255, 0.25)';
+                slot.slotFrame.style.backgroundColor = '';
+                slot.prevCooldown = remaining;
+            } else {
+                if (slot.prevCooldown > 0) {
+                    // Flash when cooldown completes
+                    slot.slotFrame.classList.add('!border-sky-300', '!scale-105');
+                    setTimeout(() => {
+                        slot.slotFrame.classList.remove('!border-sky-300', '!scale-105');
+                    }, 180);
+                    slot.prevCooldown = 0;
+                }
+                slot.cooldownOverlay.style.opacity = '0';
+                slot.iconContainer.style.opacity = '1.0';
+
+                // Check if this slot's spell is currently armed (e.g. Shards orbiting or Crystallize aiming)
+                const isArmed = (slot.spellIdx === 1 && this.spells.glacialShards.active) ||
+                                (slot.spellIdx === 3 && this.spells.crystallize.active && (this.spells.crystallize.state === 1 || this.spells.crystallize.state === 2));
+
+                if (isArmed) {
+                    slot.slotFrame.style.borderColor = 'rgba(56, 189, 248, 0.95)';
+                    slot.slotFrame.style.backgroundColor = 'rgba(56, 189, 248, 0.18)';
+                    slot.iconContainer.style.transform = 'scale(1.1)';
+                } else {
+                    slot.slotFrame.style.borderColor = 'rgba(255, 255, 255, 0.6)';
+                    slot.slotFrame.style.backgroundColor = '';
+                    slot.iconContainer.style.transform = '';
+                }
+            }
+        }
+    }
+
+    /**
+     * Backward compatible update alias.
+     */
+    update() {
+        this.refreshIcons();
     }
 
     /**

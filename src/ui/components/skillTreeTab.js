@@ -1,19 +1,19 @@
 /**
  * @module skillTreeTab — Action Mage Skill Tree & 3-Slot Loadout Management.
  * Follows game-ui-ux principles: clear visual hierarchy, vector icons,
- * responsive container layout, event-driven state syncing, and high accessibility.
+ * cooldown timers, responsive container layout, event-driven state syncing, and high accessibility.
  */
 import { el } from "../elements/index.js";
 import { getProgress, addUnlock, getEquippedSlots, setEquippedSlot, onEquippedSlotsChange } from "../../core/progress.js";
 import { getSpellSvgIcon } from "../hudSpellBar.js";
 
 export const ALL_SPELLS = [
-    { index: 0, key: "sweep", sys: "01", name: "Frost Sweep", type: "Radial Shockwave", level: 3, maxLevel: 3, desc: "Sweeps away surface snow and launches an expanding cryogenic shockwave trench." },
-    { index: 1, key: "glacialShards", sys: "02", name: "Glacial Shards", type: "Homing Projectiles", level: 2, maxLevel: 3, desc: "Summons orbiting refractive ice shards that launch at extreme velocity." },
-    { index: 2, key: "bloom", sys: "03", name: "Frost Bloom", type: "Domain Expansion", level: 2, maxLevel: 3, desc: "Freezes surrounding terrain into a frictionless, reflective ice sheet." },
-    { index: 3, key: "crystallize", sys: "04", name: "Crystallize", type: "Cryo Monolith", level: 1, maxLevel: 3, desc: "Raises towering crystalline prism pillars directly from the permafrost." },
-    { index: 4, key: "vortex", sys: "05", name: "Vortex", type: "Snow Whirlwind", level: 1, maxLevel: 3, desc: "Pulls airborne snow particles into a localized vortex cyclone field." },
-    { index: 5, key: "iceSpikes", sys: "06", name: "Ice Spikes", type: "Frost Eruption", level: 1, maxLevel: 3, desc: "Erupts sharp piercing needle-ice clusters bursting forward along aim." },
+    { index: 0, key: "sweep", sys: "01", name: "Frost Sweep", type: "Radial Shockwave", cooldown: 3.0, level: 3, maxLevel: 3, desc: "Sweeps away surface snow and launches an expanding cryogenic shockwave trench." },
+    { index: 1, key: "glacialShards", sys: "02", name: "Glacial Shards", type: "Homing Projectiles", cooldown: 5.0, level: 2, maxLevel: 3, desc: "Summons orbiting refractive ice shards that launch at extreme velocity." },
+    { index: 2, key: "bloom", sys: "03", name: "Frost Bloom", type: "Domain Expansion", cooldown: 7.0, level: 2, maxLevel: 3, desc: "Freezes surrounding terrain into a frictionless, reflective ice sheet." },
+    { index: 3, key: "crystallize", sys: "04", name: "Crystallize", type: "Cryo Monolith", cooldown: 6.0, level: 1, maxLevel: 3, desc: "Raises towering crystalline prism pillars directly from the permafrost." },
+    { index: 4, key: "vortex", sys: "05", name: "Vortex", type: "Snow Whirlwind", cooldown: 8.0, level: 1, maxLevel: 3, desc: "Pulls airborne snow particles into a localized vortex cyclone field." },
+    { index: 5, key: "iceSpikes", sys: "06", name: "Ice Spikes", type: "Frost Eruption", cooldown: 4.5, level: 1, maxLevel: 3, desc: "Erupts sharp piercing needle-ice clusters bursting forward along aim." },
 ];
 
 /**
@@ -65,12 +65,15 @@ export function createSkillTreeTab() {
             const iconSvg = getSpellSvgIcon(spellIdx);
 
             const circle = el('div', { class: 'relative w-14 h-14 rounded-full bg-black/40 border border-white/60 flex items-center justify-center' });
-            circle.innerHTML = `<span class="absolute -top-1 -left-1 bg-white text-black font-mono font-extrabold text-[9px] w-4.5 h-4.5 flex items-center justify-center rounded-full border border-black/40 z-10">${slotNum}</span>` + iconSvg;
+            circle.innerHTML = `<span class="absolute -top-1.5 -left-1.5 bg-white text-black font-mono font-extrabold text-[9px] w-4.5 h-4.5 flex items-center justify-center rounded-full border border-black/40 z-10">${slotNum}</span>` + iconSvg;
 
             return el('div', { class: 'flex flex-col items-center gap-1.5 min-w-[90px]' },
                 circle,
                 el('span', { class: 'text-[10px] font-mono tracking-[0.1em] text-white uppercase font-medium text-center truncate max-w-[100px]' }, spellObj.name.replace("Frost ", "").replace("Glacial ", "")),
-                el('span', { class: 'text-[8px] font-mono tracking-[0.05em] text-sky-300/60 uppercase' }, `KEY [${slotNum}]`)
+                el('div', { class: 'flex items-center gap-1.5' },
+                    el('span', { class: 'text-[8px] font-mono tracking-[0.05em] text-sky-300/60 uppercase' }, `KEY [${slotNum}]`),
+                    el('span', { class: 'text-[8px] font-mono text-white/40 border border-white/10 px-1 rounded-xs' }, `${spellObj.cooldown}s`)
+                )
             );
         };
 
@@ -175,7 +178,10 @@ export function createSkillTreeTab() {
         const cardEl = el('div', { class: 'bg-[#030508] border border-white/10 p-5 flex flex-col justify-between transition-all duration-200 hover:border-white/30' },
             // Top status
             el('div', { class: 'flex justify-between items-center mb-4' },
-                el('span', { class: 'text-[10px] font-mono tracking-[0.2em] text-sky-400 uppercase font-semibold' }, `SYS.${spObj.sys}`),
+                el('div', { class: 'flex items-center gap-2' },
+                    el('span', { class: 'text-[10px] font-mono tracking-[0.2em] text-sky-400 uppercase font-semibold' }, `SYS.${spObj.sys}`),
+                    el('span', { class: 'text-[8px] font-mono text-white/50 bg-white/5 border border-white/10 px-1.5 py-0.2 rounded-xs' }, `CD: ${spObj.cooldown}s`)
+                ),
                 slotBadgeEl
             ),
             // Header with SVG Icon & Titles

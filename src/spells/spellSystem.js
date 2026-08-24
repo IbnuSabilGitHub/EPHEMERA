@@ -121,6 +121,13 @@ export class SpellSystem {
         this._time = 0;
         /** Console override for the Ribbon hold. */
         this.debugRibbon = false;
+
+        /** Cooldown durations in seconds for spells 0..5 */
+        this.cooldownDurations = [3.0, 5.0, 7.0, 6.0, 8.0, 4.5];
+        /** Remaining cooldown timers in seconds for spells 0..5 */
+        this.cooldownTimers = new Float32Array(6);
+        /** Suppress Ribbon activation until player releases RMB (e.g. after firing shard 3) */
+        this._suppressRibbonUntilRelease = false;
     }
 
     /**
@@ -166,6 +173,13 @@ export class SpellSystem {
         ctx.sprayScale = S.spellSpray;
         this.lights.scale = S.spellLight;
 
+        // Decrement spell cooldowns
+        for (let i = 0; i < 6; i++) {
+            if (this.cooldownTimers[i] > 0) {
+                this.cooldownTimers[i] = Math.max(0, this.cooldownTimers[i] - dt);
+            }
+        }
+
         // Aim comes off the rig rather than the character: the player points
         // with the camera, and the figure turns to follow.
         this.aim.copyFrom(this.ctx.rig.forward);
@@ -205,20 +219,28 @@ export class SpellSystem {
     }
 
     _dispatch() {
+        // Reset suppression once RMB is released
+        if (this._suppressRibbonUntilRelease) {
+            if (!input.spellHeld2) {
+                this._suppressRibbonUntilRelease = false;
+            }
+        }
+
         // If Glacial Shards is active, block all other inputs (Sweep, Bloom, Crystallize, Vortex, Ribbon, IceSpikes)
         if (this.glacialShards.active) {
-            // Note: Firing shards is handled inside glacialShards.update() via input.spellHeld2 (LMB)
+            this._suppressRibbonUntilRelease = true;
             return;
         }
 
         // If Crystallise is active and in armed (1) or aiming (2) state, isolate inputs
         if (this.crystallize.active && (this.crystallize.state === 1 || this.crystallize.state === 2)) {
+            this._suppressRibbonUntilRelease = true;
             this.crystallize.handleInput();
             return;
         }
 
         // Ribbon is an attack held via RMB (or console debug)
-        const suppressRibbon = this.glacialShards.active;
+        const suppressRibbon = this.glacialShards.active || this._suppressRibbonUntilRelease;
         const shouldHoldRibbon = !suppressRibbon && (input.spellHeld2 || this.debugRibbon);
         this.holdRibbon(shouldHoldRibbon);
 
@@ -229,14 +251,16 @@ export class SpellSystem {
     /**
      * Fire a spell assigned to a specific active slot (1, 2, or 3).
      * @param {number} slotNum 1..3
+     * @returns {boolean} Whether the spell was successfully cast
      */
     castSlot(slotNum) {
-        if (slotNum < 1 || slotNum > 3) return;
+        if (slotNum < 1 || slotNum > 3) return false;
         const slots = getEquippedSlots();
         const spellIdx = slots[slotNum - 1];
         if (typeof spellIdx === "number") {
-            this.castSpellByIndex(spellIdx);
+            return this.castSpellByIndex(spellIdx);
         }
+        return false;
     }
 
     /**
@@ -244,31 +268,34 @@ export class SpellSystem {
      *   0 = Sweep, 1 = GlacialShards, 2 = Bloom,
      *   3 = Crystallize, 4 = Vortex, 5 = IceSpikes
      * @param {number} idx 0..5
+     * @returns {boolean} Whether the spell was cast successfully
      */
     castSpellByIndex(idx) {
-        if (idx < 0 || idx >= 6) return;
+        if (idx < 0 || idx >= 6) return false;
+        if (this.cooldownTimers[idx] > 0) return false; // Spell on cooldown!
 
         const ctx = this.ctx;
         const rig = ctx.rig;
 
         if (idx === 0) { // Sweep
-            if (this.sweep.active) return;
+            if (this.sweep.active) return false;
             const fl = Math.hypot(this.aim.x, this.aim.z) || 1;
             this.sweep.trigger(this.aim.x / fl, this.aim.z / fl);
             rig.addTrauma(0.12);
             this._lastCast = this._time;
-            return;
+            this.cooldownTimers[0] = this.cooldownDurations[0];
+            return true;
         }
 
-        if (idx === 1) { // Glacial Shards
-            if (this.glacialShards.active) return;
+        if (idx === 1) { // Glacial Shards (armed state — cooldown starts when fired or expired)
+            if (this.glacialShards.active) return false;
             this.glacialShards.trigger();
             this._lastCast = this._time;
-            return;
+            return true;
         }
 
         if (idx === 2) { // Bloom
-            if (this.bloom.active) return;
+            if (this.bloom.active) return false;
             const eye = rig.camera.position;
             aimPoint(
                 _aim, ctx.terrain,
@@ -278,30 +305,88 @@ export class SpellSystem {
             );
             this.bloom.trigger(_aim[0], _aim[1], _aim[2]);
             this._lastCast = this._time;
-            return;
+            this.cooldownTimers[2] = this.cooldownDurations[2];
+            return true;
         }
 
-        if (idx === 3) { // Crystallize
-            if (this.crystallize.active) return;
+        if (idx === 3) { // Crystallize (armed state — cooldown starts when thrown or expired)
+            if (this.crystallize.active) return false;
             this.crystallize.trigger();
-            return;
+            return true;
         }
 
         if (idx === 4) { // Vortex
-            if (this.vortex.active) return;
+            if (this.vortex.active) return false;
             this.vortex.trigger();
             rig.addTrauma(0.10);
             this._lastCast = this._time;
-            return;
+            this.cooldownTimers[4] = this.cooldownDurations[4];
+            return true;
         }
 
         if (idx === 5) { // Ice Spikes
-            if (this.iceSpikes.active) return;
+            if (this.iceSpikes.active) return false;
             const fl = Math.hypot(this.aim.x, this.aim.z) || 1;
             this.iceSpikes.trigger(this.aim.x / fl, this.aim.z / fl);
             this._lastCast = this._time;
-            return;
+            this.cooldownTimers[5] = this.cooldownDurations[5];
+            return true;
         }
+
+        return false;
+    }
+
+    /**
+     * Start the cooldown for a specific spell index (0..5).
+     * @param {number} idx
+     */
+    startCooldown(idx) {
+        if (idx >= 0 && idx < 6) {
+            this.cooldownTimers[idx] = this.cooldownDurations[idx];
+        }
+    }
+
+    /**
+     * Get remaining cooldown seconds for a spell index (0..5).
+     * @param {number} idx
+     * @returns {number}
+     */
+    getCooldown(idx) {
+        if (idx < 0 || idx >= 6) return 0;
+        return this.cooldownTimers[idx];
+    }
+
+    /**
+     * Get cooldown normalized fraction (1.0 = full cooldown, 0.0 = ready).
+     * @param {number} idx
+     * @returns {number}
+     */
+    getCooldownFraction(idx) {
+        if (idx < 0 || idx >= 6) return 0;
+        const total = this.cooldownDurations[idx] || 1;
+        return Math.min(1, Math.max(0, this.cooldownTimers[idx] / total));
+    }
+
+    /**
+     * Get remaining cooldown seconds for a slot (1..3).
+     * @param {number} slotNum 1..3
+     * @returns {number}
+     */
+    getSlotCooldown(slotNum) {
+        if (slotNum < 1 || slotNum > 3) return 0;
+        const slots = getEquippedSlots();
+        return this.getCooldown(slots[slotNum - 1]);
+    }
+
+    /**
+     * Get cooldown fraction (1.0 = just cast, 0.0 = ready) for a slot (1..3).
+     * @param {number} slotNum 1..3
+     * @returns {number}
+     */
+    getSlotCooldownFraction(slotNum) {
+        if (slotNum < 1 || slotNum > 3) return 0;
+        const slots = getEquippedSlots();
+        return this.getCooldownFraction(slots[slotNum - 1]);
     }
 
     /**
@@ -310,7 +395,7 @@ export class SpellSystem {
      * @param {number} key 1..3
      */
     cast(key) {
-        this.castSlot(key);
+        return this.castSlot(key);
     }
 
     /** @param {boolean} held */
