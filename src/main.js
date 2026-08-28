@@ -552,8 +552,9 @@ async function boot() {
         // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js
         tickSpellAudio(time, spells, character, spellAudio, spray);
 
-        // Jet booster queues terrain deformation brushes and particles before terrain pass
+        // Jet booster queues terrain deformation brushes, particles, and dynamic flame light
         jetBooster.update(dt, character, rig, terrain.deform, spray);
+        spells.flushLights();
 
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt, time);

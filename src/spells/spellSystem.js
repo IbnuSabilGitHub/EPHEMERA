@@ -141,6 +141,16 @@ export class SpellSystem {
     }
 
     /**
+     * Upload the current spell light pool into all registered consumer materials
+     * (terrain snow, player character robe, cloth, particles, surf wake, water, crystals).
+     */
+    flushLights() {
+        for (let i = 0; i < this._consumers.length; i++) {
+            this.lights.apply(this._consumers[i]);
+        }
+    }
+
+    /**
      * Where a hand is, in world space.
      *
      * Falls back to a point in front of the chest when the figure is hidden, so
@@ -210,9 +220,7 @@ export class SpellSystem {
 
         // Everything outside the spell system that answers a spell light, after
         // the last declaration and before anything renders.
-        for (let i = 0; i < this._consumers.length; i++) {
-            this.lights.apply(this._consumers[i]);
-        }
+        this.flushLights();
 
         // Booster + Crystallise Synergy: supersonic dash shatters nearby crystals into frost shrapnel & returns stamina!
         if (ch.turboIntensity > 0.15 && this.crystals) {

@@ -393,12 +393,24 @@ export class JetBoosterSystem {
     /** Add dynamic point light spill onto garments and snow. */
     _renderLightSpill(waistY, fwdX, fwdZ, turboK, pal) {
         if (!this.spells?.lights) return;
-        const midX = _posCenter.x - fwdX * 0.5;
-        const midY = waistY - 0.2;
-        const midZ = _posCenter.z - fwdZ * 0.5;
-        const lightRadius = 3.5 + turboK * 4.5;
-        const lightGain = this.intensity * (2.2 + turboK * 2.8);
-        this.spells.lights.add(midX, midY, midZ, lightRadius, pal.flame.r, pal.flame.g, pal.flame.b, lightGain);
+
+        // 1. Primary nozzle ignition core: vibrant blazing light directly behind player's lower back
+        const coreX = _posCenter.x - fwdX * 0.30;
+        const coreY = waistY - 0.12;
+        const coreZ = _posCenter.z - fwdZ * 0.30;
+        const coreRadius = 5.0 + turboK * 7.5; // Expands up to 12.5m!
+        const coreGain = this.intensity * (3.8 + turboK * 5.2); // Powerful radiance
+        this.spells.lights.add(coreX, coreY, coreZ, coreRadius, pal.flame.r, pal.flame.g, pal.flame.b, coreGain);
+
+        // 2. Ground reflection light pool: illuminates snow and terrain directly under the trailing flame plume
+        if (this.intensity > 0.12) {
+            const groundX = _posCenter.x - fwdX * 1.4;
+            const groundY = waistY - 0.65;
+            const groundZ = _posCenter.z - fwdZ * 1.4;
+            const groundRadius = 4.0 + turboK * 5.0;
+            const groundGain = this.intensity * (2.2 + turboK * 3.4);
+            this.spells.lights.add(groundX, groundY, groundZ, groundRadius, pal.core.r, pal.core.g, pal.core.b, groundGain);
+        }
     }
 
     /** Apply physical ground impact (snow crater, thermal melt trench, and powder/spark spray). */
