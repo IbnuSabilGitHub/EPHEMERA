@@ -121,6 +121,7 @@ export class JetBoosterSystem {
         this.time = 0;
         this._prevTurboK = 0;
         this._ringSpawnTimer = 0;
+        this._ignitionFlashTimer = 0;
 
         // 1. Single Central Dynamic Flame Ribbon
         this.trail = this._initTrailData();
@@ -191,6 +192,10 @@ export class JetBoosterSystem {
         // Detect sudden ignition burst trigger
         const justIgnited = this._prevTurboK <= 0.05 && turboK > 0.05;
         this._prevTurboK = turboK;
+        this._ignitionFlashTimer = Math.max(0, this._ignitionFlashTimer - dt);
+        if (justIgnited) {
+            this._ignitionFlashTimer = 0.28; // High-lux explosive detonation flash
+        }
 
         // Update throttle and sigil opacity
         this._updateThrustIntensity(isSurfing, turboK, dt);
@@ -203,7 +208,7 @@ export class JetBoosterSystem {
         this.nodeMeshL.isVisible = sigilVisible;
         this.nodeMeshR.isVisible = sigilVisible;
 
-        if (!visible && !sigilVisible && this.rings.every(r => !r.active)) return;
+        if (!visible && !sigilVisible && this.rings.every(r => !r.active) && this._ignitionFlashTimer <= 0) return;
 
         // Orientation & Kinematics
         const skinName = S.characterSkin || "ice";
@@ -243,9 +248,9 @@ export class JetBoosterSystem {
         // 3. Update Supersonic Shock Rings Pool
         this._renderShockRings(turboK, facing, pitchRot, roll, fwdX, fwdZ, dt, pal);
 
-        // 4. Dynamic Arcane Thrust Light Spill
-        if (this.intensity > 0.08) {
-            this._renderLightSpill(waistY, fwdX, fwdZ, turboK, pal);
+        // 4. AAA Dynamic Arcane Thrust Light Spill (Combustion Turbulence + Detonation Flash)
+        if (this.intensity > 0.04 || this._ignitionFlashTimer > 0) {
+            this._renderLightSpill(character, waistY, fwdX, fwdZ, rgtX, rgtZ, turboK, pal);
         }
 
         // 5. Terrain Scorch Trench & Explosive Particle Dust Blast
@@ -390,26 +395,60 @@ export class JetBoosterSystem {
         }
     }
 
-    /** Add dynamic point light spill onto garments and snow. */
-    _renderLightSpill(waistY, fwdX, fwdZ, turboK, pal) {
+    /**
+     * Add AAA dynamic physical flame light with multi-octave combustion flicker,
+     * incandescent temperature shifts, ground plume trailing elongation, and shock detonation flash.
+     */
+    _renderLightSpill(character, waistY, fwdX, fwdZ, rgtX, rgtZ, turboK, pal) {
         if (!this.spells?.lights) return;
 
-        // 1. Primary nozzle ignition core: vibrant blazing light directly behind player's lower back
-        const coreX = _posCenter.x - fwdX * 0.30;
-        const coreY = waistY - 0.12;
-        const coreZ = _posCenter.z - fwdZ * 0.30;
-        const coreRadius = 5.0 + turboK * 7.5; // Expands up to 12.5m!
-        const coreGain = this.intensity * (3.8 + turboK * 5.2); // Powerful radiance
-        this.spells.lights.add(coreX, coreY, coreZ, coreRadius, pal.flame.r, pal.flame.g, pal.flame.b, coreGain);
+        // 1. Multi-Octave Turbulent Combustion Flicker (31.4Hz, 17.8Hz, 6.2Hz)
+        const t = this.time;
+        const flameFlicker = 1.0 +
+            Math.sin(t * 31.4) * 0.09 +
+            Math.sin(t * 17.8 + 1.2) * 0.07 +
+            Math.sin(t * 6.2) * 0.11;
 
-        // 2. Ground reflection light pool: illuminates snow and terrain directly under the trailing flame plume
-        if (this.intensity > 0.12) {
-            const groundX = _posCenter.x - fwdX * 1.4;
-            const groundY = waistY - 0.65;
-            const groundZ = _posCenter.z - fwdZ * 1.4;
-            const groundRadius = 4.0 + turboK * 5.0;
-            const groundGain = this.intensity * (2.2 + turboK * 3.4);
-            this.spells.lights.add(groundX, groundY, groundZ, groundRadius, pal.core.r, pal.core.g, pal.core.b, groundGain);
+        // Micro spatial dancing of the nozzle flame root
+        const jitterX = Math.sin(t * 37.0) * 0.035;
+        const jitterY = Math.cos(t * 29.0) * 0.025;
+        const jitterZ = Math.sin(t * 43.0) * 0.035;
+
+        // 2. Detonation Ignition Flash (Decaying high-lux shockwave)
+        const flash01 = this._ignitionFlashTimer / 0.28;
+        const flashBoost = flash01 > 0 ? (flash01 * flash01 * 3.2) : 0;
+        const flashRadius = flash01 > 0 ? (flash01 * 5.5) : 0;
+
+        // 3. Dynamic Incandescent Color Temperature Shift:
+        // Shifts from deep rich flame hue to intense white-hot incandescence under high thrust / ignition
+        const whiteHotK = Math.min(1.0, turboK * 0.70 + (flash01 > 0 ? 0.45 : 0));
+        const coreR = pal.flame.r * (1.0 - whiteHotK) + pal.core.r * whiteHotK;
+        const coreG = pal.flame.g * (1.0 - whiteHotK) + pal.core.g * whiteHotK;
+        const coreB = pal.flame.b * (1.0 - whiteHotK) + pal.core.b * whiteHotK;
+
+        // 4. Primary Nozzle Ignition Core (Direct lower-back body & garment illumination)
+        const coreX = _posCenter.x - fwdX * 0.28 + jitterX;
+        const coreY = waistY - 0.10 + jitterY;
+        const coreZ = _posCenter.z - fwdZ * 0.28 + jitterZ;
+        const coreRadius = (5.5 + turboK * 7.5 + flashRadius) * flameFlicker;
+        const coreGain = (this.intensity * (4.2 + turboK * 5.5) + flashBoost) * flameFlicker;
+
+        this.spells.lights.add(coreX, coreY, coreZ, coreRadius, coreR, coreG, coreB, coreGain);
+
+        // 5. Speed-Responsive Trailing Ground Light Pool (Sub-surface snow illumination)
+        if (this.intensity > 0.08 || flash01 > 0) {
+            const speed = character?.speed || 0;
+            const carve = character?.carve || 0;
+            // Elongates backward dynamically as character accelerates across terrain
+            const trailOffset = 1.2 + (speed / 30.0) * 1.8;
+            const groundX = _posCenter.x - fwdX * trailOffset - rgtX * (carve * 0.35);
+            const groundY = waistY - 0.70;
+            const groundZ = _posCenter.z - fwdZ * trailOffset - rgtZ * (carve * 0.35);
+
+            const groundRadius = (4.5 + turboK * 5.5 + (speed / 30.0) * 3.0 + flashRadius * 0.6) * (0.92 + Math.sin(t * 14.5) * 0.08);
+            const groundGain = (this.intensity * (2.8 + turboK * 3.8) + flashBoost * 0.6) * flameFlicker;
+
+            this.spells.lights.add(groundX, groundY, groundZ, groundRadius, pal.flame.r, pal.flame.g, pal.flame.b, groundGain);
         }
     }
 
