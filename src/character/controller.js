@@ -314,135 +314,16 @@ export class CharacterController {
         }
         this._snowReEntryTimer = Math.max(0, this._snowReEntryTimer - h);
 
-        // ------------------------------------------------- Energy / Turbo Booster System
-        // BOOSTER COMBO REQUIREMENT:
-        // 1. Character MUST be actively in Surfing mode (this.surfActive && this.surf > 0.45)
-        // 2. Player MUST hold Shift (sprint / boost)
-        // 3. Player MUST hold W (forward movement intent: moveZ > 0.2)
-        // 4. Player MUST hold LMB (surfActive / spellHeld2)
-        // 5. Must HOLD (not single-click tap spam — requires >= 0.08s continuous hold)
-        this._ignitionTimer = Math.max(0, this._ignitionTimer - h);
-
+        // ------------------------------------------------- Booster & Energy Subsystem
         const isSurfing = Boolean(this.surfActive && this.surf > 0.45);
-        const hasShift = Boolean(input.boost || input.sprint || S.auroraAlwaysOn);
-        const hasForward = input.moveZ > 0.2;
-        const hasLmb = Boolean(input.surf || input.spellHeld2);
-
-        // Strict combo verification: ALL 3 conditions (Shift + W + LMB) while Surfing
-        const comboHeld = isSurfing && hasShift && hasForward && hasLmb;
-
-        if (comboHeld) {
-            this._boostHoldTimer += h;
-        } else {
-            this._boostHoldTimer = 0;
-        }
-
-        // Must be held continuously for at least ~5 frames (0.08s) before firing booster
-        const wantsSurfBoost = comboHeld && (this._boostHoldTimer >= 0.08);
-
-        if (isSurfing) {
-            // Apex Power-Drift Momentum Return:
-            // High-skill carving at high speed refunds booster energy dynamically!
-            const isApexDrifting = (this.driftFactor > 0.20 || Math.abs(this.carve) > 0.50) && this.speed > 15.0;
-            if (isApexDrifting) {
-                const driftRegen = 3.5 * Math.max(this.driftFactor, Math.abs(this.carve) * 0.6) * (this.speed / SURF_MAX) * h;
-                this.energy = Math.min(this.maxEnergy, this.energy + driftRegen);
-                if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
-                    this.energyExhausted = false;
-                }
-            }
-
-            if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
-                // If starting from cold boost, require at least energyActivationCost
-                const isColdStart = !this._prevBoosting && this._ignitionTimer <= 0;
-                if (isColdStart && this.energy < this.energyActivationCost) {
-                    this.isBoosting = false;
-                    this.energyExhausted = true;
-                } else {
-                    this.isBoosting = true;
-                    this.energy = Math.max(0, this.energy - this.energyDrainRate * h);
-                    this._energyRegenTimer = this.energyRegenDelay;
-                    if (this.energy <= 0) {
-                        this.energyExhausted = true;
-                        this.isBoosting = false;
-                    }
-                }
-            } else {
-                this.isBoosting = false;
-                // Energy REGENERATES ONLY WHILE SURFING (when not boosting)
-                if (this._energyRegenTimer > 0) {
-                    this._energyRegenTimer -= h;
-                } else {
-                    this.energy = Math.min(this.maxEnergy, this.energy + this.energyRegenRate * h);
-                    if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
-                        this.energyExhausted = false;
-                    }
-                }
-            }
-        } else {
-            // On foot (Walk / Run): Shift is unlimited run, completely isolated from booster (no drain/regen)
-            this.isBoosting = false;
-            this._boostHoldTimer = 0;
-            this._energyRegenTimer = this.energyRegenDelay;
-        }
-
-        // ══════════════════════════════════════════════════════════════════
-        // JET TURBO BOOSTER: Anti-Spam Lifecycle & Feathering Engine
-        // ══════════════════════════════════════════════════════════════════
-        const wantsBoostNow = this.isBoosting && isSurfing;
-        const justStartedBoost = wantsBoostNow && !this._prevBoosting;
-        const justStoppedBoost = !wantsBoostNow && this._prevBoosting;
-
-        if (justStartedBoost) {
-            // Cold-Start Ignition Detonation: only fires if ignition cooldown has expired
-            if (this._ignitionTimer <= 0) {
-                // Deduct upfront chunk activation cost (burns stamina quickly if spammed)
-                this.energy = Math.max(0, this.energy - this.energyActivationCost);
-
-                // Explosive Ignition Shock (Terpendal & Terdorong Keras!)
-                this.justIgnitedTurbo = true;
-                this.recoilKick = 1.0;
-                this.recoilKickVel = -12.0; // Instant backward torso kickback
-
-                // Violent forward propulsion impulse (scaled by headroom to prevent infinite speed exploits)
-                const fx = Math.sin(this.facing);
-                const fz = Math.cos(this.facing);
-                const speedHeadroom = Math.max(0.25, 1.0 - (this.speed / (SURF_MAX * 1.6)));
-                this.velocity.x += fx * (6.5 * speedHeadroom);
-                this.velocity.z += fz * (6.5 * speedHeadroom);
-
-                // Camera G-force trauma spike
-                rig.addTrauma(0.40);
-
-                // Reset ignition cooldown timer
-                this._ignitionTimer = this.ignitionCooldown;
-            } else {
-                // Warm Throttle Re-engagement (Feathering):
-                // Smooth burn restarts immediately without violent impulse, hit-stop, or audio detonation
-                this.justIgnitedTurbo = false;
-            }
-        }
-
-        if (justStoppedBoost) {
-            // Only trigger blow-off valve release if booster was held long enough to accumulate pressure
-            if (this.turboPressure >= 0.28) {
-                this.justVentedTurbo = true;
-            }
-        }
-
-        this.boostActive = wantsBoostNow;
-        this.turboIntensity = expDamp(this.turboIntensity, this.boostActive ? 1.0 : 0.0, this.boostActive ? 10.0 : 6.0, h);
-        if (this.turboIntensity < 0.001 || !isSurfing) {
-            this.turboIntensity = 0;
-        }
-
-        this._prevBoosting = wantsBoostNow;
+        this._updateBoosterEnergy(h, isSurfing);
+        this._updateBoosterIgnitionAndState(h, rig, isSurfing);
 
         if (this.grounded) {
             if (this.surf > 0.5) this._surfStep(h, rig);
             else this._walkStep(h);
         } else {
-            this._airCoastStep(h);
+            this._airCoastStep(h, rig);
         }
 
         // --- [3] Apply snow re-entry drag spike ---
@@ -483,44 +364,8 @@ export class CharacterController {
             this.acceleration.z = 0;
         }
 
-        // G-Force calculation: ONLY active when genuinely boosting in surf mode!
-        if (this.boostActive && this.turboIntensity > 0.05 && isSurfing) {
-            const charFx = Math.sin(this.facing);
-            const charFz = Math.cos(this.facing);
-            const longAccel = this.acceleration.x * charFx + this.acceleration.z * charFz;
-            this.turboGForce = Scalar.Clamp(longAccel / 42.0, 0, 1);
-            const longDecel = Math.max(0, -longAccel);
-            this.decelGForce = Scalar.Clamp(longDecel / 28.0, 0, 1);
-        } else {
-            this.turboGForce = expDamp(this.turboGForce, 0, 14.0, h);
-            this.decelGForce = expDamp(this.decelGForce, 0, 14.0, h);
-            if (this.turboGForce < 0.001) this.turboGForce = 0;
-            if (this.decelGForce < 0.001) this.decelGForce = 0;
-        }
-
-        // Transonic Mach Speed Threshold (Sonic Boom Pop)
-        if (this._machCooldown > 0) this._machCooldown -= h;
-        if (this.speed >= 27.5 && this._prevSpeed < 27.5 && this._machCooldown <= 0 && this.turboIntensity > 0.3 && isSurfing) {
-            this.justBrokeSoundBarrier = true;
-            this._machCooldown = 2.5;
-            rig.addTrauma(0.42);
-        }
-        this._prevSpeed = this.speed;
-
-        // Recoil Kick spring solver (damped spring with overshoot on rocket ignition)
-        const rkFreq = 14;
-        const rkDamp = 0.52;
-        const rkK = rkFreq * rkFreq;
-        const rkC = 2 * rkDamp * rkFreq;
-        this.recoilKickVel += (rkK * (0 - this.recoilKick) - rkC * this.recoilKickVel) * h;
-        this.recoilKick += this.recoilKickVel * h;
-
-        // Turbo pressure accumulation (used for blow-off valve release)
-        if (this.boostActive) {
-            this.turboPressure = Math.min(1.0, this.turboPressure + h * 2.2);
-        } else {
-            this.turboPressure = Math.max(0.0, this.turboPressure - h * 3.5);
-        }
+        // --------------------------------------------------------- Booster Dynamics (G-Force, Mach, Spring)
+        this._updateBoosterDynamics(h, isSurfing, rig);
 
         // Lateral acceleration → lean. Project accel onto the character's right.
         const rx = Math.cos(this.facing);
@@ -607,11 +452,15 @@ export class CharacterController {
         }
     }
 
-    _airCoastStep(h) {
+    _airCoastStep(h, rig) {
         // Airborne: no WASD steering, no slope thrust, no lateral grip.
         // Pure ballistic coasting with slight aerodynamic drag.
-        // Jet Turbo booster in mid-air provides continuous aerial thrust!
+        // Jet Turbo booster in mid-air provides continuous aerial thrust & aerodynamic flight yaw control!
         if (this.turboIntensity > 0.01) {
+            if (rig) {
+                const airYawRate = 1.6 * this.turboIntensity;
+                this.facing += angleDelta(this.facing, rig.yaw) * airYawRate * h;
+            }
             const fx = Math.sin(this.facing);
             const fz = Math.cos(this.facing);
             const airThrustPower = Math.pow(this.turboIntensity, 1.35) * 42.0;
@@ -928,6 +777,173 @@ export class CharacterController {
             this.position.y,
             this.position.z + rz * side
         );
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // Booster Subsystem: Lifecycle, Energy & Dynamics Solvers
+    // ══════════════════════════════════════════════════════════════════
+
+    /**
+     * Update booster energy drain, recharge delay, exhaustion lockout, and drift refunds.
+     * @param {number} h delta time in seconds
+     * @param {boolean} isSurfing whether character is in surf mode
+     * @private
+     */
+    _updateBoosterEnergy(h, isSurfing) {
+        this._ignitionTimer = Math.max(0, this._ignitionTimer - h);
+
+        const hasShift = Boolean(input.boost || input.sprint || S.auroraAlwaysOn);
+        const hasForward = input.moveZ > 0.2;
+        const hasLmb = Boolean(input.surf || input.spellHeld2);
+
+        // Strict combo verification: ALL 3 conditions (Shift + W + LMB) while Surfing
+        const comboHeld = isSurfing && hasShift && hasForward && hasLmb;
+        this._boostHoldTimer = comboHeld ? (this._boostHoldTimer + h) : 0;
+
+        // Must be held continuously for at least ~5 frames (0.08s) before firing booster
+        const wantsSurfBoost = comboHeld && (this._boostHoldTimer >= 0.08);
+
+        if (isSurfing) {
+            // Apex Power-Drift Momentum Return: high-skill carving at speed refunds energy
+            const isApexDrifting = (this.driftFactor > 0.20 || Math.abs(this.carve) > 0.50) && this.speed > 15.0;
+            if (isApexDrifting) {
+                const driftRegen = 3.5 * Math.max(this.driftFactor, Math.abs(this.carve) * 0.6) * (this.speed / SURF_MAX) * h;
+                this.energy = Math.min(this.maxEnergy, this.energy + driftRegen);
+                if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
+                    this.energyExhausted = false;
+                }
+            }
+
+            if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
+                // If starting from cold boost, require at least energyActivationCost
+                const isColdStart = !this._prevBoosting && this._ignitionTimer <= 0;
+                if (isColdStart && this.energy < this.energyActivationCost) {
+                    this.isBoosting = false;
+                    this.energyExhausted = true;
+                } else {
+                    this.isBoosting = true;
+                    this.energy = Math.max(0, this.energy - this.energyDrainRate * h);
+                    this._energyRegenTimer = this.energyRegenDelay;
+                    if (this.energy <= 0) {
+                        this.energyExhausted = true;
+                        this.isBoosting = false;
+                    }
+                }
+            } else {
+                this.isBoosting = false;
+                // Energy regenerates only while surfing when not boosting
+                if (this._energyRegenTimer > 0) {
+                    this._energyRegenTimer -= h;
+                } else {
+                    this.energy = Math.min(this.maxEnergy, this.energy + this.energyRegenRate * h);
+                    if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
+                        this.energyExhausted = false;
+                    }
+                }
+            }
+        } else {
+            // On foot (Walk / Run): Shift is unlimited sprint, completely isolated from booster
+            this.isBoosting = false;
+            this._boostHoldTimer = 0;
+            this._energyRegenTimer = this.energyRegenDelay;
+        }
+    }
+
+    /**
+     * Process ignition impulse detonation, blow-off valve release, and throttle dampening.
+     * @param {number} h delta time
+     * @param {import("../core/camera.js").CameraRig} rig
+     * @param {boolean} isSurfing
+     * @private
+     */
+    _updateBoosterIgnitionAndState(h, rig, isSurfing) {
+        const wantsBoostNow = this.isBoosting && isSurfing;
+        const justStartedBoost = wantsBoostNow && !this._prevBoosting;
+        const justStoppedBoost = !wantsBoostNow && this._prevBoosting;
+
+        if (justStartedBoost) {
+            // Cold-Start Ignition Detonation: only fires if ignition cooldown has expired
+            if (this._ignitionTimer <= 0) {
+                this.energy = Math.max(0, this.energy - this.energyActivationCost);
+                this.justIgnitedTurbo = true;
+                this.recoilKick = 1.0;
+                this.recoilKickVel = -12.0;
+
+                const fx = Math.sin(this.facing);
+                const fz = Math.cos(this.facing);
+                const speedHeadroom = Math.max(0.25, 1.0 - (this.speed / (SURF_MAX * 1.6)));
+                this.velocity.x += fx * (6.5 * speedHeadroom);
+                this.velocity.z += fz * (6.5 * speedHeadroom);
+
+                rig.addTrauma(0.40);
+                this._ignitionTimer = this.ignitionCooldown;
+            } else {
+                // Warm throttle re-engagement (feathering)
+                this.justIgnitedTurbo = false;
+            }
+        }
+
+        if (justStoppedBoost) {
+            if (this.turboPressure >= 0.28) {
+                this.justVentedTurbo = true;
+            }
+        }
+
+        this.boostActive = wantsBoostNow;
+        this.turboIntensity = expDamp(this.turboIntensity, this.boostActive ? 1.0 : 0.0, this.boostActive ? 10.0 : 6.0, h);
+        if (this.turboIntensity < 0.001 || !isSurfing) {
+            this.turboIntensity = 0;
+        }
+
+        this._prevBoosting = wantsBoostNow;
+    }
+
+    /**
+     * Update booster G-forces, transonic Mach speed detection, and recoil spring.
+     * @param {number} h delta time
+     * @param {boolean} isSurfing
+     * @param {import("../core/camera.js").CameraRig} rig
+     * @private
+     */
+    _updateBoosterDynamics(h, isSurfing, rig) {
+        // G-Force calculation: ONLY active when genuinely boosting in surf mode!
+        if (this.boostActive && this.turboIntensity > 0.05 && isSurfing) {
+            const charFx = Math.sin(this.facing);
+            const charFz = Math.cos(this.facing);
+            const longAccel = this.acceleration.x * charFx + this.acceleration.z * charFz;
+            this.turboGForce = Scalar.Clamp(longAccel / 42.0, 0, 1);
+            const longDecel = Math.max(0, -longAccel);
+            this.decelGForce = Scalar.Clamp(longDecel / 28.0, 0, 1);
+        } else {
+            this.turboGForce = expDamp(this.turboGForce, 0, 14.0, h);
+            this.decelGForce = expDamp(this.decelGForce, 0, 14.0, h);
+            if (this.turboGForce < 0.001) this.turboGForce = 0;
+            if (this.decelGForce < 0.001) this.decelGForce = 0;
+        }
+
+        // Transonic Mach Speed Threshold (Sonic Boom Pop)
+        if (this._machCooldown > 0) this._machCooldown -= h;
+        if (this.speed >= 27.5 && this._prevSpeed < 27.5 && this._machCooldown <= 0 && this.turboIntensity > 0.3 && isSurfing) {
+            this.justBrokeSoundBarrier = true;
+            this._machCooldown = 2.5;
+            rig.addTrauma(0.42);
+        }
+        this._prevSpeed = this.speed;
+
+        // Recoil Kick spring solver (damped spring with overshoot on rocket ignition)
+        const rkFreq = 14;
+        const rkDamp = 0.52;
+        const rkK = rkFreq * rkFreq;
+        const rkC = 2 * rkDamp * rkFreq;
+        this.recoilKickVel += (rkK * (0 - this.recoilKick) - rkC * this.recoilKickVel) * h;
+        this.recoilKick += this.recoilKickVel * h;
+
+        // Turbo pressure accumulation (used for blow-off valve release)
+        if (this.boostActive) {
+            this.turboPressure = Math.min(1.0, this.turboPressure + h * 2.2);
+        } else {
+            this.turboPressure = Math.max(0.0, this.turboPressure - h * 3.5);
+        }
     }
 
     /** Get current booster energy level (0..maxEnergy). */

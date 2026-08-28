@@ -395,4 +395,34 @@ export class TurboAudio {
 
         this._prevBoosting = isBoosting;
     }
+
+    /**
+     * Clean up and release all Web Audio nodes and oscillators.
+     */
+    dispose() {
+        try {
+            if (this.fireNoiseNode) {
+                this.fireNoiseNode.stop();
+                this.fireNoiseNode.disconnect();
+            }
+            if (this.subOsc) {
+                this.subOsc.stop();
+                this.subOsc.disconnect();
+            }
+            if (this.flameLFO) {
+                this.flameLFO.stop();
+                this.flameLFO.disconnect();
+            }
+            this.furnaceFilter?.disconnect();
+            this.furnaceGain?.disconnect();
+            this.gustFilter?.disconnect();
+            this.gustGain?.disconnect();
+            this.subGain?.disconnect();
+            this.saturator?.disconnect();
+            this.panner?.disconnect();
+            this.masterVolume?.disconnect();
+        } catch {
+            // Audio context may already be closed
+        }
+    }
 }
