@@ -140,6 +140,7 @@ export class CharacterController {
         this.energyActivationCost = 6.0; // Instant ~12% stamina chunk on cold ignition (prevents spam abuse)
         this.ignitionCooldown = 0.45; // Minimum interval (seconds) between explosive shockwaves/hit-stops
         this._ignitionTimer = 0; // Internal timer tracking time since last explosive detonation
+        this._boostHoldTimer = 0; // Tracks continuous hold of (Shift + W + LMB) combo to prevent tap-spamming
 
         /** Ice interaction state */
         this.iceFactor = 0;
@@ -314,15 +315,30 @@ export class CharacterController {
         this._snowReEntryTimer = Math.max(0, this._snowReEntryTimer - h);
 
         // ------------------------------------------------- Energy / Turbo Booster System
-        // Booster & Energy Regen are EXCLUSIVE to Surfing mode:
-        // - In Surf mode: Shift triggers Explosive Jet Turbo Propulsion (drains energy).
-        //   When not holding Shift while surfing, energy recharges.
-        // - In Walk/Run mode: Shift is standard unlimited Run (no energy drain).
-        //   Energy does NOT recharge on foot (player must surf to generate energy).
+        // BOOSTER COMBO REQUIREMENT:
+        // 1. Character MUST be actively in Surfing mode (this.surfActive && this.surf > 0.45)
+        // 2. Player MUST hold Shift (sprint / boost)
+        // 3. Player MUST hold W (forward movement intent: moveZ > 0.2)
+        // 4. Player MUST hold LMB (surfActive / spellHeld2)
+        // 5. Must HOLD (not single-click tap spam — requires >= 0.08s continuous hold)
         this._ignitionTimer = Math.max(0, this._ignitionTimer - h);
 
-        const isSurfing = this.surf > 0.25 || this.surfActive;
-        const wantsSurfBoost = isSurfing && (input.boost || input.sprint || S.auroraAlwaysOn) && (input.moveZ >= 0);
+        const isSurfing = Boolean(this.surfActive && this.surf > 0.45);
+        const hasShift = Boolean(input.boost || input.sprint || S.auroraAlwaysOn);
+        const hasForward = input.moveZ > 0.2;
+        const hasLmb = Boolean(input.surf || input.spellHeld2);
+
+        // Strict combo verification: ALL 3 conditions (Shift + W + LMB) while Surfing
+        const comboHeld = isSurfing && hasShift && hasForward && hasLmb;
+
+        if (comboHeld) {
+            this._boostHoldTimer += h;
+        } else {
+            this._boostHoldTimer = 0;
+        }
+
+        // Must be held continuously for at least ~5 frames (0.08s) before firing booster
+        const wantsSurfBoost = comboHeld && (this._boostHoldTimer >= 0.08);
 
         if (isSurfing) {
             // Apex Power-Drift Momentum Return:
@@ -353,7 +369,7 @@ export class CharacterController {
                 }
             } else {
                 this.isBoosting = false;
-                // Energy REGENERATES ONLY WHILE SURFING
+                // Energy REGENERATES ONLY WHILE SURFING (when not boosting)
                 if (this._energyRegenTimer > 0) {
                     this._energyRegenTimer -= h;
                 } else {
@@ -364,15 +380,16 @@ export class CharacterController {
                 }
             }
         } else {
-            // On foot (Walk / Run): Shift is unlimited run, no drain and no regen
+            // On foot (Walk / Run): Shift is unlimited run, completely isolated from booster (no drain/regen)
             this.isBoosting = false;
+            this._boostHoldTimer = 0;
             this._energyRegenTimer = this.energyRegenDelay;
         }
 
         // ══════════════════════════════════════════════════════════════════
         // JET TURBO BOOSTER: Anti-Spam Lifecycle & Feathering Engine
         // ══════════════════════════════════════════════════════════════════
-        const wantsBoostNow = this.isBoosting && this.surf > 0.25;
+        const wantsBoostNow = this.isBoosting && isSurfing;
         const justStartedBoost = wantsBoostNow && !this._prevBoosting;
         const justStoppedBoost = !wantsBoostNow && this._prevBoosting;
 
@@ -401,7 +418,7 @@ export class CharacterController {
                 this._ignitionTimer = this.ignitionCooldown;
             } else {
                 // Warm Throttle Re-engagement (Feathering):
-                // Smooth burn restarts immediately without violent impulse, hit-stop, or ear-rape blast!
+                // Smooth burn restarts immediately without violent impulse, hit-stop, or audio detonation
                 this.justIgnitedTurbo = false;
             }
         }
@@ -414,8 +431,8 @@ export class CharacterController {
         }
 
         this.boostActive = wantsBoostNow;
-        this.turboIntensity = expDamp(this.turboIntensity, this.boostActive ? 1.0 : 0.0, this.boostActive ? 10.0 : 5.5, h);
-        if (this.turboIntensity < 0.001) {
+        this.turboIntensity = expDamp(this.turboIntensity, this.boostActive ? 1.0 : 0.0, this.boostActive ? 10.0 : 6.0, h);
+        if (this.turboIntensity < 0.001 || !isSurfing) {
             this.turboIntensity = 0;
         }
 
@@ -466,19 +483,24 @@ export class CharacterController {
             this.acceleration.z = 0;
         }
 
-        // G-Force calculation: forward acceleration along character facing
-        const charFx = Math.sin(this.facing);
-        const charFz = Math.cos(this.facing);
-        const longAccel = this.acceleration.x * charFx + this.acceleration.z * charFz;
-        this.turboGForce = Scalar.Clamp(longAccel / 42.0, 0, 1);
-
-        // Deceleration Shock & Forward Weight Transfer
-        const longDecel = Math.max(0, -longAccel);
-        this.decelGForce = Scalar.Clamp(longDecel / 28.0, 0, 1);
+        // G-Force calculation: ONLY active when genuinely boosting in surf mode!
+        if (this.boostActive && this.turboIntensity > 0.05 && isSurfing) {
+            const charFx = Math.sin(this.facing);
+            const charFz = Math.cos(this.facing);
+            const longAccel = this.acceleration.x * charFx + this.acceleration.z * charFz;
+            this.turboGForce = Scalar.Clamp(longAccel / 42.0, 0, 1);
+            const longDecel = Math.max(0, -longAccel);
+            this.decelGForce = Scalar.Clamp(longDecel / 28.0, 0, 1);
+        } else {
+            this.turboGForce = expDamp(this.turboGForce, 0, 14.0, h);
+            this.decelGForce = expDamp(this.decelGForce, 0, 14.0, h);
+            if (this.turboGForce < 0.001) this.turboGForce = 0;
+            if (this.decelGForce < 0.001) this.decelGForce = 0;
+        }
 
         // Transonic Mach Speed Threshold (Sonic Boom Pop)
         if (this._machCooldown > 0) this._machCooldown -= h;
-        if (this.speed >= 27.5 && this._prevSpeed < 27.5 && this._machCooldown <= 0 && this.turboIntensity > 0.3) {
+        if (this.speed >= 27.5 && this._prevSpeed < 27.5 && this._machCooldown <= 0 && this.turboIntensity > 0.3 && isSurfing) {
             this.justBrokeSoundBarrier = true;
             this._machCooldown = 2.5;
             rig.addTrauma(0.42);

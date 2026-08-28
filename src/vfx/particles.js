@@ -387,7 +387,9 @@ export class SprayField {
      * @param {number} [iceFactor=0]
      */
     emitTurboIgnitionBlast(pos, facing, iceFactor = 0) {
-        const count = 36;
+        const onIce = iceFactor > 0.25;
+        const snowScale = Math.max(0, 1.0 - iceFactor * 1.2);
+        const count = onIce ? 16 : 32;
         const fx = Math.sin(facing);
         const fz = Math.cos(facing);
         const rx = Math.cos(facing);
@@ -398,8 +400,8 @@ export class SprayField {
             const coneAngle = (Math.random() - 0.5) * 0.45;
             const cosC = Math.cos(coneAngle);
             const sinC = Math.sin(coneAngle);
-            const jetSpeed = 14.0 + Math.random() * 18.0;
-            const spreadVert = 0.5 + Math.random() * 3.8;
+            const jetSpeed = 12.0 + Math.random() * 16.0;
+            const spreadVert = 0.4 + Math.random() * (onIce ? 1.8 : 3.2);
 
             // Backward vector rotated by lateral coneAngle
             const dirX = -fx * cosC + rx * sinC;
@@ -409,32 +411,33 @@ export class SprayField {
             const svy = spreadVert;
             const svz = dirZ * jetSpeed;
 
-            const px = pos.x - fx * 0.45 + (Math.random() - 0.5) * 0.25;
-            const py = pos.y + 0.08 + Math.random() * 0.12;
-            const pz = pos.z - fz * 0.45 + (Math.random() - 0.5) * 0.25;
+            const px = pos.x - fx * 0.45 + (Math.random() - 0.5) * 0.20;
+            const py = pos.y + 0.08 + Math.random() * 0.10;
+            const pz = pos.z - fz * 0.45 + (Math.random() - 0.5) * 0.20;
 
-            const size = 0.045 + Math.random() * 0.085;
-            const life = 0.35 + Math.random() * 0.35;
-            const kind = Math.random() < 0.65 ? 1 : 0; // dense sparkling thrust clods + mist
-            const drag = 0.8 + Math.random() * 1.2;
+            const size = onIce ? (0.015 + Math.random() * 0.025) : (0.040 + Math.random() * 0.065);
+            const life = onIce ? (0.22 + Math.random() * 0.20) : (0.35 + Math.random() * 0.30);
+            const kind = onIce ? 1 : (Math.random() < 0.65 ? 1 : 0); // 1 = crisp glinting ice crystals on ice
+            const drag = onIce ? 0.6 : (0.8 + Math.random() * 1.2);
 
             this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
         }
 
-        // 2. Radial ground expansion shock ring
-        for (let i = 0; i < 18; i++) {
-            const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
-            const ringSpeed = 6.5 + Math.random() * 5.5;
+        // 2. Radial ground expansion shock ring (only on soft snow, not on hard ice)
+        const ringCount = Math.floor(16 * snowScale);
+        for (let i = 0; i < ringCount; i++) {
+            const ang = (i / ringCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+            const ringSpeed = 5.5 + Math.random() * 4.5;
             const rvx = Math.cos(ang) * ringSpeed;
             const rvz = Math.sin(ang) * ringSpeed;
-            const rvy = 0.6 + Math.random() * 1.4;
+            const rvy = 0.5 + Math.random() * 1.2;
 
             const px = pos.x + Math.cos(ang) * 0.25;
             const py = pos.y + 0.05;
             const pz = pos.z + Math.sin(ang) * 0.25;
 
-            const size = 0.08 + Math.random() * 0.12;
-            const life = 0.40 + Math.random() * 0.30;
+            const size = 0.07 + Math.random() * 0.09;
+            const life = 0.35 + Math.random() * 0.25;
             const kind = 0; // soft expanding powder ring
             const drag = 2.4 + Math.random() * 1.5;
 
@@ -524,27 +527,27 @@ export class SprayField {
      */
     emitTurboSteamSublimation(pos, facing, turboK = 1.0, isIce = false) {
         if (turboK <= 0.05) return;
-        const count = isIce ? Math.floor(4 + turboK * 8) : Math.floor(2 + turboK * 5);
+        const count = isIce ? Math.floor(1 + turboK * 2) : Math.floor(2 + turboK * 4);
         const fx = Math.sin(facing);
         const fz = Math.cos(facing);
         const rx = Math.cos(facing);
         const rz = -Math.sin(facing);
 
         for (let i = 0; i < count; i++) {
-            const spreadLat = (Math.random() - 0.5) * 0.75;
-            const spreadBack = -0.4 - Math.random() * 0.8;
+            const spreadLat = (Math.random() - 0.5) * (isIce ? 0.40 : 0.75);
+            const spreadBack = -0.3 - Math.random() * (isIce ? 0.4 : 0.8);
             const px = pos.x + rx * spreadLat + fx * spreadBack;
-            const py = pos.y + 0.05 + Math.random() * 0.25;
+            const py = pos.y + 0.04 + Math.random() * 0.15;
             const pz = pos.z + rz * spreadLat + fz * spreadBack;
 
-            // Billowing steam: slight backward drift and strong buoyant upward thermal lift
-            const svx = -fx * (1.5 + Math.random() * 2.5) + rx * (Math.random() - 0.5) * 2.0;
-            const svy = 0.8 + Math.random() * 2.2 + turboK * 1.5;
-            const svz = -fz * (1.5 + Math.random() * 2.5) + rz * (Math.random() - 0.5) * 2.0;
+            // Billowing steam: slight backward drift and gentle buoyant upward lift
+            const svx = -fx * (1.2 + Math.random() * 1.8) + rx * (Math.random() - 0.5) * 1.5;
+            const svy = (isIce ? 0.5 + Math.random() * 1.2 : 0.8 + Math.random() * 2.0) + turboK * 1.0;
+            const svz = -fz * (1.2 + Math.random() * 1.8) + rz * (Math.random() - 0.5) * 1.5;
 
-            const size = (isIce ? 0.045 : 0.035) + Math.random() * 0.045 * (1.0 + turboK * 0.6);
-            const life = 0.55 + Math.random() * 0.45;
-            const kind = 0; // 0 = soft expanding puffy steam cloud
+            const size = isIce ? (0.025 + Math.random() * 0.025) : (0.035 + Math.random() * 0.040 * (1.0 + turboK * 0.5));
+            const life = isIce ? (0.35 + Math.random() * 0.25) : (0.50 + Math.random() * 0.40);
+            const kind = 0; // 0 = soft expanding wispy steam cloud
             const drag = 2.4 + Math.random() * 1.2;
 
             this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);

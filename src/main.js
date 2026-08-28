@@ -552,6 +552,9 @@ async function boot() {
         // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js
         tickSpellAudio(time, spells, character, spellAudio, spray);
 
+        // Jet booster queues terrain deformation brushes and particles before terrain pass
+        jetBooster.update(dt, character, rig, terrain.deform, spray);
+
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt, time);
         const tTerrain = performance.now();
@@ -561,7 +564,6 @@ async function boot() {
         // Before the spray: the wake decides where its own lip is, and the
         // grains it sheds have to be in the pool before the pool is uploaded.
         wake.update(dt, rig.camera.position);
-        jetBooster.update(dt, character, rig, terrain.deformation);
         auroraSilk.update(dt, character, time, rig);
         sublimation.update(dt, character.position);
         spray.update(dt, rig.camera.position);
