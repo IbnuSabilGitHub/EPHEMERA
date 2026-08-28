@@ -20,10 +20,10 @@ const _charPos = new Vector3();
 const _ndc = new Vector3();
 
 // Arc geometry parameters:
-// Center (20, 45), Radius 36, Sweep angle -50° to +50° (100° span)
-// Total Arc length L = 36 * (100 * Math.PI / 180) = 62.83
-const ARC_LENGTH = 62.83;
-const ARC_D_PATH = "M 43.14 17.42 A 36 36 0 0 1 43.14 72.58";
+// Center (20, 45), Radius 36, Shortened sweep angle -25° to +25° (50° span — shorter vertical length)
+// Total Arc length L = 36 * (50 * Math.PI / 180) = 31.42
+const ARC_LENGTH = 31.42;
+const ARC_D_PATH = "M 52.63 29.79 A 36 36 0 0 1 52.63 60.21";
 
 const BASE_CAMERA_DIST = 5.0;
 
@@ -37,7 +37,7 @@ export class HudStaminaArc {
         this.scale = 1.0;
         this.hasInitializedPos = false;
 
-        // SVG Track (Background dark casing — flat, clean, no glow)
+        // SVG Track (Background dark casing — bold, clean, no glow)
         this.trackPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
         this.trackPath.setAttribute("d", ARC_D_PATH);
         this.trackPath.setAttribute("fill", "none");
@@ -45,12 +45,12 @@ export class HudStaminaArc {
         this.trackPath.setAttribute("stroke-width", "4.5");
         this.trackPath.setAttribute("stroke-linecap", "round");
 
-        // SVG Fill Arc (Snowflow Theme Sky Blue — flat, crisp, no glow)
+        // SVG Fill Arc (Snowflow Theme Sky Blue — bold, crisp, no glow)
         this.fillPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
         this.fillPath.setAttribute("d", ARC_D_PATH);
         this.fillPath.setAttribute("fill", "none");
         this.fillPath.setAttribute("stroke", "#38bdf8"); // theme sky-400
-        this.fillPath.setAttribute("stroke-width", "3.0");
+        this.fillPath.setAttribute("stroke-width", "3.2");
         this.fillPath.setAttribute("stroke-linecap", "round");
         this.fillPath.setAttribute("stroke-dasharray", `${ARC_LENGTH}`);
         this.fillPath.setAttribute("stroke-dashoffset", "0");
@@ -161,13 +161,13 @@ export class HudStaminaArc {
         if (isExhausted || frac < 0.20) {
             // Overheat warning coral/red
             this.fillPath.setAttribute("stroke", "#f87171");
-            this.fillPath.setAttribute("stroke-width", "4.0");
+            this.fillPath.setAttribute("stroke-width", "4.2");
             this.fillPath.style.filter = "drop-shadow(0 0 6px rgba(248, 113, 113, 0.8))";
             this.fillPath.classList.add("animate-pulse");
             this.el.style.opacity = '1.0';
         } else if (isBoosting) {
             // High-power Jet Turbo: energetic bright cyan with dynamic stroke surge & neon plasma glow
-            const strokeW = (3.2 + turboIntensity * 2.2).toFixed(1);
+            const strokeW = (3.4 + turboIntensity * 2.2).toFixed(1);
             const glowPx = (4 + turboIntensity * 10).toFixed(1);
             this.fillPath.setAttribute("stroke", "#7dd3fc");
             this.fillPath.setAttribute("stroke-width", strokeW);
@@ -177,7 +177,7 @@ export class HudStaminaArc {
         } else {
             // Theme Sky Blue (clean & flat resting state)
             this.fillPath.setAttribute("stroke", "#38bdf8");
-            this.fillPath.setAttribute("stroke-width", "3.0");
+            this.fillPath.setAttribute("stroke-width", "3.2");
             this.fillPath.style.filter = "none";
             this.fillPath.classList.remove("animate-pulse");
             this.el.style.opacity = frac >= 0.999 ? '0.75' : '0.95';

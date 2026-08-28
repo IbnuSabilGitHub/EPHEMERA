@@ -126,18 +126,18 @@ export class CharacterController {
         this._prevSpeed = 0;
         this._prevBoosting = false;
 
-        /** Booster energy / stamina state (Shift key - tight capacity to prevent overpower) */
-        this.maxEnergy = 50;
-        this.energy = 50;
-        this.energyDrainRate = 22; // ~2.27 seconds of continuous high-thrust turbo boost
-        this.energyRegenRate = 9.0; // ~5.5 seconds of continuous surfing to fully recharge
-        this.energyRegenDelay = 0.65; // 0.65s pause after releasing Shift before recharging
+        /** Booster energy / stamina state (Nerfed: smaller pool, slower and longer recharge) */
+        this.maxEnergy = 30; // Reduced from 50 (tactical short bursts)
+        this.energy = 30;
+        this.energyDrainRate = 18; // ~1.65 seconds of continuous high-thrust turbo boost
+        this.energyRegenRate = 2.2; // ~13.6 seconds of surfing to fully recharge (much slower)
+        this.energyRegenDelay = 1.4; // 1.4s cooldown pause after releasing Shift before recharging begins
         this._energyRegenTimer = 0;
-        this.energyExhausted = false; // When 0, locked out until reaching >= 25% (12.5 energy)
+        this.energyExhausted = false; // When 0, locked out until reaching >= 35% (10.5 energy)
         this.isBoosting = false;
 
         /** Anti-Spam Ignition Cooldown & Feathering System */
-        this.energyActivationCost = 6.0; // Instant ~12% stamina chunk on cold ignition (prevents spam abuse)
+        this.energyActivationCost = 4.0; // Instant chunk on cold ignition
         this.ignitionCooldown = 0.45; // Minimum interval (seconds) between explosive shockwaves/hit-stops
         this._ignitionTimer = 0; // Internal timer tracking time since last explosive detonation
         this._boostHoldTimer = 0; // Tracks continuous hold of (Shift + W + LMB) combo to prevent tap-spamming
@@ -345,9 +345,9 @@ export class CharacterController {
             // High-skill carving at high speed refunds booster energy dynamically!
             const isApexDrifting = (this.driftFactor > 0.20 || Math.abs(this.carve) > 0.50) && this.speed > 15.0;
             if (isApexDrifting) {
-                const driftRegen = 16.0 * Math.max(this.driftFactor, Math.abs(this.carve) * 0.6) * (this.speed / SURF_MAX) * h;
+                const driftRegen = 3.5 * Math.max(this.driftFactor, Math.abs(this.carve) * 0.6) * (this.speed / SURF_MAX) * h;
                 this.energy = Math.min(this.maxEnergy, this.energy + driftRegen);
-                if (this.energyExhausted && this.energy >= this.maxEnergy * 0.20) {
+                if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
                     this.energyExhausted = false;
                 }
             }
@@ -374,7 +374,7 @@ export class CharacterController {
                     this._energyRegenTimer -= h;
                 } else {
                     this.energy = Math.min(this.maxEnergy, this.energy + this.energyRegenRate * h);
-                    if (this.energyExhausted && this.energy >= this.maxEnergy * 0.25) {
+                    if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
                         this.energyExhausted = false;
                     }
                 }
@@ -948,7 +948,7 @@ export class CharacterController {
     /** Add booster energy/stamina chunk (e.g. from crystal shatter or combo). */
     addEnergy(amount) {
         this.energy = Math.min(this.maxEnergy, this.energy + amount);
-        if (this.energyExhausted && this.energy >= this.maxEnergy * 0.25) {
+        if (this.energyExhausted && this.energy >= this.maxEnergy * 0.35) {
             this.energyExhausted = false;
         }
     }
