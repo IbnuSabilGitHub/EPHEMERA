@@ -515,6 +515,76 @@ export class SprayField {
         }
     }
 
+    /**
+     * Emits billowing thermal steam clouds from superheated plasma exhaust sublimating ice/snow.
+     * @param {{x: number, y: number, z: number}} pos
+     * @param {number} facing
+     * @param {number} turboK 0..1
+     * @param {boolean|number} [isIce=false]
+     */
+    emitTurboSteamSublimation(pos, facing, turboK = 1.0, isIce = false) {
+        if (turboK <= 0.05) return;
+        const count = isIce ? Math.floor(4 + turboK * 8) : Math.floor(2 + turboK * 5);
+        const fx = Math.sin(facing);
+        const fz = Math.cos(facing);
+        const rx = Math.cos(facing);
+        const rz = -Math.sin(facing);
+
+        for (let i = 0; i < count; i++) {
+            const spreadLat = (Math.random() - 0.5) * 0.75;
+            const spreadBack = -0.4 - Math.random() * 0.8;
+            const px = pos.x + rx * spreadLat + fx * spreadBack;
+            const py = pos.y + 0.05 + Math.random() * 0.25;
+            const pz = pos.z + rz * spreadLat + fz * spreadBack;
+
+            // Billowing steam: slight backward drift and strong buoyant upward thermal lift
+            const svx = -fx * (1.5 + Math.random() * 2.5) + rx * (Math.random() - 0.5) * 2.0;
+            const svy = 0.8 + Math.random() * 2.2 + turboK * 1.5;
+            const svz = -fz * (1.5 + Math.random() * 2.5) + rz * (Math.random() - 0.5) * 2.0;
+
+            const size = (isIce ? 0.045 : 0.035) + Math.random() * 0.045 * (1.0 + turboK * 0.6);
+            const life = 0.55 + Math.random() * 0.45;
+            const kind = 0; // 0 = soft expanding puffy steam cloud
+            const drag = 2.4 + Math.random() * 1.2;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
+        }
+    }
+
+    /**
+     * Emits Prandtl-Glauert Singularity condensation vapor cone when crossing Mach barrier.
+     * @param {{x: number, y: number, z: number}} pos
+     * @param {number} facing
+     * @param {number} speed
+     */
+    emitSonicBoomVaporCone(pos, facing, speed) {
+        const count = 32;
+        const fx = Math.sin(facing);
+        const fz = Math.cos(facing);
+        const rx = Math.cos(facing);
+        const rz = -Math.sin(facing);
+
+        for (let i = 0; i < count; i++) {
+            const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+            const r = 0.85 + Math.random() * 0.65;
+            const px = pos.x + rx * Math.cos(ang) * r - fx * 0.2;
+            const py = pos.y + 0.75 + Math.sin(ang) * (r * 0.7);
+            const pz = pos.z + rz * Math.cos(ang) * r - fz * 0.2;
+
+            // Radial expanding cone ring
+            const svx = rx * Math.cos(ang) * 4.5 + fx * (speed * 0.4);
+            const svy = Math.sin(ang) * 3.5;
+            const svz = rz * Math.cos(ang) * 4.5 + fz * (speed * 0.4);
+
+            const size = 0.065 + Math.random() * 0.08;
+            const life = 0.28 + Math.random() * 0.20;
+            const kind = 0; // soft condensation vapor
+            const drag = 3.2;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
+        }
+    }
+
 
 
     async warmUp() {

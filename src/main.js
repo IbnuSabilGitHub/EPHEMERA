@@ -421,13 +421,27 @@ async function boot() {
             character.justVentedTurbo = false;
         }
 
+        if (character.justBrokeSoundBarrier) {
+            hitStop.trigger(0.06); // 60ms transonic sonic boom freeze frame!
+            turboAudio.playSonicBoom();
+            if (spray && spray.emitSonicBoomVaporCone) {
+                spray.emitSonicBoomVaporCone(character.position, character.facing, character.speed);
+            }
+            character.justBrokeSoundBarrier = false;
+        }
+
         const turboIntensity = character.getTurboIntensity ? character.getTurboIntensity() : 0;
         const turboGForce = character.getTurboGForce ? character.getTurboGForce() : 0;
         turboAudio.update(turboIntensity, character.speed01, turboGForce, character.isBoosting, character.lean);
 
-        // Continuous high-velocity jet exhaust propellant particles
-        if (turboIntensity > 0.05 && spray && spray.emitTurboExhaust && isSurfingGround) {
-            spray.emitTurboExhaust(character.position, character.facing, character.speed, turboIntensity, character.iceFactor);
+        // Continuous high-velocity jet exhaust propellant particles & steam sublimation
+        if (turboIntensity > 0.05 && spray && isSurfingGround) {
+            if (spray.emitTurboExhaust) {
+                spray.emitTurboExhaust(character.position, character.facing, character.speed, turboIntensity, character.iceFactor);
+            }
+            if (spray.emitTurboSteamSublimation) {
+                spray.emitTurboSteamSublimation(character.position, character.facing, turboIntensity, character.iceFactor > 0.25);
+            }
         }
 
         if (character.shorelineCrossing && character.speed > 1.2) {

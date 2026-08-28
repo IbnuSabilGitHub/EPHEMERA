@@ -121,6 +121,9 @@ export class CharacterController {
         this.recoilKick = 0; // Spring-driven body recoil kick (0..1)
         this.recoilKickVel = 0;
         this.turboPressure = 0; // Accumulated boost pressure for blow-off valve
+        this.justBrokeSoundBarrier = false; // 1-frame trigger when crossing Mach speed threshold
+        this._machCooldown = 0;
+        this._prevSpeed = 0;
         this._prevBoosting = false;
 
         /** Booster energy / stamina state (Shift key - tight capacity to prevent overpower) */
@@ -472,6 +475,15 @@ export class CharacterController {
         // Deceleration Shock & Forward Weight Transfer
         const longDecel = Math.max(0, -longAccel);
         this.decelGForce = Scalar.Clamp(longDecel / 28.0, 0, 1);
+
+        // Transonic Mach Speed Threshold (Sonic Boom Pop)
+        if (this._machCooldown > 0) this._machCooldown -= h;
+        if (this.speed >= 27.5 && this._prevSpeed < 27.5 && this._machCooldown <= 0 && this.turboIntensity > 0.3) {
+            this.justBrokeSoundBarrier = true;
+            this._machCooldown = 2.5;
+            rig.addTrauma(0.42);
+        }
+        this._prevSpeed = this.speed;
 
         // Recoil Kick spring solver (damped spring with overshoot on rocket ignition)
         const rkFreq = 14;

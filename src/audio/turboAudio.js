@@ -239,6 +239,78 @@ export class TurboAudio {
 
         rumbleNoise.start(now);
         rumbleNoise.stop(now + 0.90);
+
+        // ══════════════════════════════════════════════════════════════════════
+        // 4. CONVOLVED MOUNTAIN ACOUSTIC ECHO REFLECTION (Gema Tebing Pegunungan)
+        // ══════════════════════════════════════════════════════════════════════
+        const echoFilter = this.ctx.createBiquadFilter();
+        echoFilter.type = "bandpass";
+        echoFilter.frequency.setValueAtTime(540, now);
+        echoFilter.Q.value = 1.3;
+
+        const echoGain = this.ctx.createGain();
+        echoGain.gain.setValueAtTime(0, now);
+        echoGain.gain.setValueAtTime(0, now + 0.32);
+        echoGain.gain.linearRampToValueAtTime(0.48 * scale, now + 0.36);
+        echoGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+
+        const echoNoise = this.ctx.createBufferSource();
+        echoNoise.buffer = this.fireBuffer;
+        echoNoise.playbackRate.value = 0.72;
+
+        echoNoise.connect(echoFilter);
+        echoFilter.connect(echoGain);
+        echoGain.connect(this.masterVolume);
+
+        echoNoise.start(now + 0.32);
+        echoNoise.stop(now + 0.98);
+    }
+
+    /**
+     * Trigger Sonic Boom Cavitation Pop ("THWUMP!") when crossing Mach barrier.
+     */
+    playSonicBoom() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 1. Infrasonic Cavitation Pop
+        const popOsc = this.ctx.createOscillator();
+        popOsc.type = "sine";
+        popOsc.frequency.setValueAtTime(82, now);
+        popOsc.frequency.exponentialRampToValueAtTime(18, now + 0.38);
+
+        const popGain = this.ctx.createGain();
+        popGain.gain.setValueAtTime(0, now);
+        popGain.gain.linearRampToValueAtTime(1.45, now + 0.004);
+        popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+        popOsc.connect(popGain);
+        popGain.connect(this.masterVolume);
+        popOsc.start(now);
+        popOsc.stop(now + 0.45);
+
+        // 2. Transonic Atmospheric Crackle
+        const crackleFilter = this.ctx.createBiquadFilter();
+        crackleFilter.type = "bandpass";
+        crackleFilter.frequency.setValueAtTime(1650, now);
+        crackleFilter.frequency.exponentialRampToValueAtTime(320, now + 0.22);
+        crackleFilter.Q.value = 3.6;
+
+        const crackleGain = this.ctx.createGain();
+        crackleGain.gain.setValueAtTime(0, now);
+        crackleGain.gain.linearRampToValueAtTime(0.95, now + 0.004);
+        crackleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+        const crackleNoise = this.ctx.createBufferSource();
+        crackleNoise.buffer = this.fireBuffer;
+        crackleNoise.playbackRate.value = 1.65;
+
+        crackleNoise.connect(crackleFilter);
+        crackleFilter.connect(crackleGain);
+        crackleGain.connect(this.masterVolume);
+
+        crackleNoise.start(now);
+        crackleNoise.stop(now + 0.28);
     }
 
     /**
