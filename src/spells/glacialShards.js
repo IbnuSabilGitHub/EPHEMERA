@@ -377,19 +377,24 @@ export class GlacialShards {
 
         const f = this.ctx.rig.forward;
 
-        // Apply visual squash and stretch needle shape (slightly larger for visibility)
-        mesh.scaling.set(0.5, 2.0, 0.5);
-
-        // Firing Recoil/Knockback force
         const ch = this.ctx.controller;
-        ch.velocity.x -= f.x * 2.8;
-        ch.velocity.z -= f.z * 2.8;
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : 0;
+
+        // Apply visual squash and stretch needle shape (elongates during supersonic booster boost)
+        const stretchY = 2.0 + turboK * 2.5;
+        const needleW = 0.5 - turboK * 0.15;
+        mesh.scaling.set(needleW, stretchY, needleW);
+
+        // Firing Recoil/Knockback force (damped slightly while boosting forward)
+        const recoilScale = 1.0 - turboK * 0.5;
+        ch.velocity.x -= f.x * 2.8 * recoilScale;
+        ch.velocity.z -= f.z * 2.8 * recoilScale;
         
         // Recoil vertical lift if airborne (rocket jump / vertical stall)
         if (!ch.grounded) {
-            const upwardBoost = -f.y * 3.5 + 1.0;
+            const upwardBoost = -f.y * (3.5 + turboK * 2.5) + 1.0;
             if (upwardBoost > 0) {
-                ch.velocityY = Math.max(ch.velocityY, Math.min(6.5, ch.velocityY + upwardBoost));
+                ch.velocityY = Math.max(ch.velocityY, Math.min(8.5, ch.velocityY + upwardBoost));
             }
         }
 
@@ -397,7 +402,7 @@ export class GlacialShards {
         this.orbitSpeedBoost = 6.0;
 
         // Camera kick shake (clamped to prevent rapid spam build-up)
-        this.ctx.rig.trauma = Math.min(0.22, this.ctx.rig.trauma + 0.05);
+        this.ctx.rig.trauma = Math.min(0.25, this.ctx.rig.trauma + 0.05 + turboK * 0.04);
 
         // Set up Bezier path points
         this.startX[targetIdx] = mesh.position.x;
@@ -434,28 +439,30 @@ export class GlacialShards {
         this.ctrlY[targetIdx] = midY + 3.0 + (targetIdx === 1 ? 1.5 : 0.0);
         this.ctrlZ[targetIdx] = midZ + right.z * sideOffset;
 
-        // Total flight duration scales with distance (snappier flight speed)
+        // Total flight duration scales with distance (hypersonic railgun speed under turbo boost)
         const dx = this.targetX[targetIdx] - this.startX[targetIdx];
         const dz = this.targetZ[targetIdx] - this.startZ[targetIdx];
         const dist = Math.hypot(dx, dz);
-        const duration = Math.max(0.15, Math.min(0.85, dist / 45.0));
+        const flightVelocity = 45.0 + turboK * 65.0; // 45 m/s -> 110 m/s railgun!
+        const duration = Math.max(0.08, Math.min(0.85, dist / flightVelocity));
         
         this.flightProgress[targetIdx] = 0;
         this.flightSpeed[targetIdx] = 1.0 / duration;
 
         // Muzzle blast/mist particles on launch
         if (this.ctx.spray) {
-            for (let k = 0; k < 8; k++) {
-                const vx = f.x * 4.0 + (Math.random() - 0.5) * 1.5;
-                const vy = f.y * 4.0 + (Math.random() - 0.5) * 1.5;
-                const vz = f.z * 4.0 + (Math.random() - 0.5) * 1.5;
+            const blastCount = turboK > 0.1 ? 16 : 8;
+            for (let k = 0; k < blastCount; k++) {
+                const vx = f.x * (4.0 + turboK * 6.0) + (Math.random() - 0.5) * 1.5;
+                const vy = f.y * (4.0 + turboK * 4.0) + (Math.random() - 0.5) * 1.5;
+                const vz = f.z * (4.0 + turboK * 6.0) + (Math.random() - 0.5) * 1.5;
                 this.ctx.spray.emit(
                     mesh.position.x, mesh.position.y, mesh.position.z,
                     vx, vy, vz,
-                    0.01 + Math.random() * 0.015,
+                    0.01 + Math.random() * 0.02,
                     0.3 + Math.random() * 0.3,
                     0, // mist texture
-                    0.5 // opacity
+                    0.6 // opacity
                 );
             }
         }
@@ -472,12 +479,18 @@ export class GlacialShards {
         mesh.isVisible = false;
         this.justHit = true;
 
-        // Camera shake thud (clamped to prevent rapid spam build-up)
-        this.ctx.rig.trauma = Math.min(0.35, this.ctx.rig.trauma + 0.12);
+        const ch = this.ctx.controller;
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : 0;
 
-        // Dent/deform the ground (boosted visual footprint)
+        // Camera shake thud (clamped to prevent rapid spam build-up)
+        this.ctx.rig.trauma = Math.min(0.48, this.ctx.rig.trauma + 0.12 + turboK * 0.15);
+
+        // Dent/deform the ground (amplified railgun impact crater when boosting)
         const f = this.ctx.deform;
-        f.brush(mesh.position.x, mesh.position.z, 1.8, 0.25, 0.35, 0.8, 0.95, 0, 1.5, 1.0);
+        const blastRadius = 1.8 + turboK * 1.2;
+        const blastDepth = 0.25 + turboK * 0.20;
+        const blastBerm = 0.35 + turboK * 0.25;
+        f.brush(mesh.position.x, mesh.position.z, blastRadius, blastDepth, blastBerm, 0.8, 0.95, 0, 1.5, 1.0);
 
         // Richer particle burst
         if (this.ctx.spray) {

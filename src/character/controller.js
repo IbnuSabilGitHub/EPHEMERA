@@ -322,6 +322,17 @@ export class CharacterController {
         const wantsSurfBoost = isSurfing && (input.boost || input.sprint || S.auroraAlwaysOn) && (input.moveZ >= 0);
 
         if (isSurfing) {
+            // Apex Power-Drift Momentum Return:
+            // High-skill carving at high speed refunds booster energy dynamically!
+            const isApexDrifting = (this.driftFactor > 0.20 || Math.abs(this.carve) > 0.50) && this.speed > 15.0;
+            if (isApexDrifting) {
+                const driftRegen = 16.0 * Math.max(this.driftFactor, Math.abs(this.carve) * 0.6) * (this.speed / SURF_MAX) * h;
+                this.energy = Math.min(this.maxEnergy, this.energy + driftRegen);
+                if (this.energyExhausted && this.energy >= this.maxEnergy * 0.20) {
+                    this.energyExhausted = false;
+                }
+            }
+
             if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
                 // If starting from cold boost, require at least energyActivationCost
                 const isColdStart = !this._prevBoosting && this._ignitionTimer <= 0;
@@ -898,6 +909,14 @@ export class CharacterController {
     /** Get normalized booster energy fraction (0..1). */
     getEnergyFraction() {
         return this.energy / this.maxEnergy;
+    }
+
+    /** Add booster energy/stamina chunk (e.g. from crystal shatter or combo). */
+    addEnergy(amount) {
+        this.energy = Math.min(this.maxEnergy, this.energy + amount);
+        if (this.energyExhausted && this.energy >= this.maxEnergy * 0.25) {
+            this.energyExhausted = false;
+        }
     }
 
     /** Check if booster is currently exhausted/locked out. */

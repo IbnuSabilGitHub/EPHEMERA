@@ -214,6 +214,11 @@ export class SpellSystem {
             this.lights.apply(this._consumers[i]);
         }
 
+        // Booster + Crystallise Synergy: supersonic dash shatters nearby crystals into frost shrapnel & returns stamina!
+        if (ch.turboIntensity > 0.15 && this.crystals) {
+            this.crystals.shatterNearby(ch.position.x, ch.position.y, ch.position.z, 2.2, this.ctx.spray, ch, this.ctx.rig);
+        }
+
         this.water.update(dt, cameraPos);
         this.crystals.update(dt, cameraPos);
     }

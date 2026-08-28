@@ -71,6 +71,34 @@ export class Vortex {
         this._stripOwed = 0;
         this._grainOwed = 0;
         this.active = true;
+
+        const ch = ctx.controller;
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : 0;
+        if (turboK > 0.05 && (ch.surf > 0.25 || ch.isBoosting)) {
+            // ── VORTEX CATAPULT / SUPER AIR LAUNCH ──
+            // Fuses the ascending vortex wind column with the supersonic nozzle thrust!
+            ch.velocityY = Math.max(ch.velocityY, 18.0 + turboK * 9.5);
+            ch.grounded = false;
+            ch.hasJumped = true;
+            ch._launchY = ch.position.y;
+            ch.position.y += 0.15;
+            if (ctx.rig) {
+                ctx.rig.addTrauma(0.48);
+            }
+            if (ctx.spray) {
+                for (let k = 0; k < 32; k++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const spd = 4.0 + Math.random() * 8.0;
+                    ctx.spray.emit(
+                        ch.position.x, ch.position.y + 0.5, ch.position.z,
+                        Math.cos(a) * spd, 6.0 + Math.random() * 8.0, Math.sin(a) * spd,
+                        0.03 + Math.random() * 0.04,
+                        0.7 + Math.random() * 0.5,
+                        1, 0.8
+                    );
+                }
+            }
+        }
     }
 
     /** @param {number} dt */
@@ -95,6 +123,12 @@ export class Vortex {
         // envelope, so the last frame is a fading column that is still turning
         // rather than one that is winding down.
         this.spin += dt * (5.2 + 2.4 * env);
+
+        const ch = ctx.controller;
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : 0;
+        if (turboK > 0.1 && !ch.grounded && this.t < RAMP + HOLD) {
+            ch.velocityY += 9.8 * 0.45 * dt * env; // Thermal updraft reduces gravity
+        }
 
         this._helices(env);
         this._strip(dt, env);
