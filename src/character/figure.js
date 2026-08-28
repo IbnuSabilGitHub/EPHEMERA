@@ -248,31 +248,46 @@ export class Figure {
         // that a figure is pushing rather than being dragged.
         const fwdAcc =
             ch.acceleration.x * Math.sin(ch.facing) + ch.acceleration.z * Math.cos(ch.facing);
-        // Clamped, because the accelerations at either end of a surf run are an
-        // order of magnitude larger than anything walking produces: letting go at
-        // top speed decelerates at 30 m/s^2, which unclamped throws the torso
-        // twenty degrees backwards and reads as a fall rather than as a scrub.
+        
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : 0;
+        const gForce = ch.getTurboGForce ? ch.getTurboGForce() : 0;
+        const decelG = ch.getDecelGForce ? ch.getDecelGForce() : 0;
+        const driftK = ch.getDriftFactor ? ch.getDriftFactor() : 0;
+        const recoilK = ch.getRecoilKick ? ch.getRecoilKick() : 0;
+        
+        const recoilPitch = recoilK * -0.38; // Sudden backward chest recoil on ignition shock
+        const turboPitch = (gForce * 0.18) + (turboK * 0.12); // Athletic aerodynamic forward tuck driven by actual acceleration load
+        const decelForwardPitch = decelG * 0.16; // Inertial forward weight transfer when releasing throttle / air braking
+
         const pitchWant =
             0.10 * run
             + 0.012 * clamp(fwdAcc, -9, 22)
-            + surf * (0.30 + 0.16 * ch.speed01);
-        this.pitch = damp(this.pitch, pitchWant, 7, h);
+            + surf * (0.30 + 0.16 * ch.speed01)
+            + turboPitch
+            + decelForwardPitch;
+        this.pitch = damp(this.pitch, pitchWant, 8, h) + recoilPitch;
 
-        const rollWant = ch.lean * (0.16 + 0.34 * surf);
-        this.roll = damp(this.roll, rollWant, 8, h);
+        // Centrifugal banking angle: theta = atan(v^2 / (g * r))
+        // Deep bank into the carve during high-speed rocket drift!
+        const speedRatio = Math.min(1.5, ch.speed / 19.5);
+        const centrifugalBank = ch.carve * (0.18 + 0.26 * speedRatio * (1.0 + turboK * 0.55 + driftK * 0.40));
+        const rollWant = ch.lean * (0.16 + 0.34 * surf) + centrifugalBank;
+        this.roll = damp(this.roll, rollWant, 9, h);
 
         // Vertical bob: the pelvis drops through each stance and rises over the
         // supporting leg, twice per stride. Suppressed while surfing, where the
         // stance is a static crouch.
-        // Add more 'squash and stretch' feeling to the gait
         const bobAmp = 0.035 + 0.05 * run;
         const bobWant =
             (1 - surf) * (-bobAmp * (0.5 - 0.5 * Math.cos(4 * Math.PI * ch.gaitPhase)));
         this.bob = damp(this.bob, bobWant, 18, h);
 
-        // Crouch: a little at running speed, a lot on the board.
-        const crouch = 0.035 * run + surf * (0.13 + 0.05 * ch.speed01);
-        this.hipY = damp(this.hipY, HIP_HEIGHT - crouch, 9, h);
+        // Dynamic suspension knee compression:
+        // - Absorbs rocket downforce (pressing into the board)
+        // - Deep tuck under heavy G-Forces and high-speed drift loads
+        const downforceCrouch = (turboK * 0.07) + (gForce * 0.06) + (driftK * 0.04);
+        const crouch = 0.035 * run + surf * (0.13 + 0.05 * ch.speed01) + downforceCrouch;
+        this.hipY = damp(this.hipY, HIP_HEIGHT - crouch, 10, h);
 
         // The figure settles into the snow it is standing on. Reading the real
         // depth would mean a GPU readback; this is the same number the contact
@@ -586,15 +601,18 @@ export class Figure {
                 tz += (cz - tz) * cast;
             }
 
-            // ---- surf target: out, forward and a little down ----------------
+            // ---- surf & turbo target: out, forward and a little down ----------------
             if (surf > 0.001) {
                 const carve = ch.carve;
-                // Trailing arm rises, leading arm drops into the turn — the
-                // same asymmetry a snowboarder holds through a carve.
-                const rise = 0.02 + carve * sgn * 0.22;
-                const sx = _sh[0] + rX * (sgn * 0.33) + fX * 0.24 + uX * rise;
-                const sy = _sh[1] + rY * (sgn * 0.33) + fY * 0.24 + uY * rise;
-                const sz = _sh[2] + rZ * (sgn * 0.33) + fZ * 0.24 + uZ * rise;
+                const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : 0;
+                // Trailing arm rises, leading arm drops into the turn
+                const rise = 0.02 + carve * sgn * 0.22 - turboK * 0.12;
+                // In turbo boost, arms streamline closer to torso and reach forward/down for stability
+                const armSpread = sgn * (0.33 - turboK * 0.12);
+                const armFwd = 0.24 + turboK * 0.14;
+                const sx = _sh[0] + rX * armSpread + fX * armFwd + uX * rise;
+                const sy = _sh[1] + rY * armSpread + fY * armFwd + uY * rise;
+                const sz = _sh[2] + rZ * armSpread + fZ * armFwd + uZ * rise;
                 tx += (sx - tx) * surf;
                 ty += (sy - ty) * surf;
                 tz += (sz - tz) * surf;

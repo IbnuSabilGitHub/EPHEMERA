@@ -108,19 +108,35 @@ export class CharacterController {
         this.surf = 0;
         this.surfActive = false;
 
-        /** Booster state (Snow-Surf High Speed Rocket Glide) */
+        /** Jet Turbo Booster State & G-Force Dynamics */
         this.boostActive = false;
         this.boostTimer = 0;
+        this.turboIntensity = 0; // 0..1 smoothed turbo thrust throttle
+        this.turboActive = false;
+        this.justIgnitedTurbo = false; // 1-frame trigger for hit-stop, pop sound, and backfire VFX
+        this.justVentedTurbo = false; // 1-frame trigger for BOV pneumatic pressure release
+        this.turboGForce = 0; // 0..1 longitudinal acceleration G-force
+        this.decelGForce = 0; // 0..1 deceleration drag shock / weight transfer
+        this.driftFactor = 0; // 0..1 active power-drift slip intensity
+        this.recoilKick = 0; // Spring-driven body recoil kick (0..1)
+        this.recoilKickVel = 0;
+        this.turboPressure = 0; // Accumulated boost pressure for blow-off valve
+        this._prevBoosting = false;
 
         /** Booster energy / stamina state (Shift key - tight capacity to prevent overpower) */
         this.maxEnergy = 50;
         this.energy = 50;
-        this.energyDrainRate = 25; // 2.0 seconds of continuous boost
-        this.energyRegenRate = 8.0; // ~6.25 seconds of continuous surfing to fully recharge
-        this.energyRegenDelay = 0.75; // 0.75s pause after releasing Shift before recharging
+        this.energyDrainRate = 22; // ~2.27 seconds of continuous high-thrust turbo boost
+        this.energyRegenRate = 9.0; // ~5.5 seconds of continuous surfing to fully recharge
+        this.energyRegenDelay = 0.65; // 0.65s pause after releasing Shift before recharging
         this._energyRegenTimer = 0;
         this.energyExhausted = false; // When 0, locked out until reaching >= 25% (12.5 energy)
         this.isBoosting = false;
+
+        /** Anti-Spam Ignition Cooldown & Feathering System */
+        this.energyActivationCost = 6.0; // Instant ~12% stamina chunk on cold ignition (prevents spam abuse)
+        this.ignitionCooldown = 0.45; // Minimum interval (seconds) between explosive shockwaves/hit-stops
+        this._ignitionTimer = 0; // Internal timer tracking time since last explosive detonation
 
         /** Ice interaction state */
         this.iceFactor = 0;
@@ -252,6 +268,8 @@ export class CharacterController {
         this.surfActive = input.surf;
         
         this.justJumped = false;
+        this.justIgnitedTurbo = false;
+        this.justVentedTurbo = false;
 
         // Ease the surf blend — entering and exiting are transitions, not switches.
         this.surf = expDamp(this.surf, this.surfActive ? 1 : 0, this.surfActive ? 2.6 : 3.4, h);
@@ -292,23 +310,32 @@ export class CharacterController {
         }
         this._snowReEntryTimer = Math.max(0, this._snowReEntryTimer - h);
 
-        // ------------------------------------------------- Energy / Booster System
+        // ------------------------------------------------- Energy / Turbo Booster System
         // Booster & Energy Regen are EXCLUSIVE to Surfing mode:
-        // - In Surf mode: Shift triggers High-Speed Rocket-Glide Booster (drains energy).
+        // - In Surf mode: Shift triggers Explosive Jet Turbo Propulsion (drains energy).
         //   When not holding Shift while surfing, energy recharges.
         // - In Walk/Run mode: Shift is standard unlimited Run (no energy drain).
         //   Energy does NOT recharge on foot (player must surf to generate energy).
+        this._ignitionTimer = Math.max(0, this._ignitionTimer - h);
+
         const isSurfing = this.surf > 0.25 || this.surfActive;
         const wantsSurfBoost = isSurfing && (input.boost || input.sprint || S.auroraAlwaysOn) && (input.moveZ >= 0);
 
         if (isSurfing) {
             if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
-                this.isBoosting = true;
-                this.energy = Math.max(0, this.energy - this.energyDrainRate * h);
-                this._energyRegenTimer = this.energyRegenDelay;
-                if (this.energy <= 0) {
-                    this.energyExhausted = true;
+                // If starting from cold boost, require at least energyActivationCost
+                const isColdStart = !this._prevBoosting && this._ignitionTimer <= 0;
+                if (isColdStart && this.energy < this.energyActivationCost) {
                     this.isBoosting = false;
+                    this.energyExhausted = true;
+                } else {
+                    this.isBoosting = true;
+                    this.energy = Math.max(0, this.energy - this.energyDrainRate * h);
+                    this._energyRegenTimer = this.energyRegenDelay;
+                    if (this.energy <= 0) {
+                        this.energyExhausted = true;
+                        this.isBoosting = false;
+                    }
                 }
             } else {
                 this.isBoosting = false;
@@ -327,6 +354,58 @@ export class CharacterController {
             this.isBoosting = false;
             this._energyRegenTimer = this.energyRegenDelay;
         }
+
+        // ══════════════════════════════════════════════════════════════════
+        // JET TURBO BOOSTER: Anti-Spam Lifecycle & Feathering Engine
+        // ══════════════════════════════════════════════════════════════════
+        const wantsBoostNow = this.isBoosting && this.surf > 0.25;
+        const justStartedBoost = wantsBoostNow && !this._prevBoosting;
+        const justStoppedBoost = !wantsBoostNow && this._prevBoosting;
+
+        if (justStartedBoost) {
+            // Cold-Start Ignition Detonation: only fires if ignition cooldown has expired
+            if (this._ignitionTimer <= 0) {
+                // Deduct upfront chunk activation cost (burns stamina quickly if spammed)
+                this.energy = Math.max(0, this.energy - this.energyActivationCost);
+
+                // Explosive Ignition Shock (Terpendal & Terdorong Keras!)
+                this.justIgnitedTurbo = true;
+                this.recoilKick = 1.0;
+                this.recoilKickVel = -12.0; // Instant backward torso kickback
+
+                // Violent forward propulsion impulse (scaled by headroom to prevent infinite speed exploits)
+                const fx = Math.sin(this.facing);
+                const fz = Math.cos(this.facing);
+                const speedHeadroom = Math.max(0.25, 1.0 - (this.speed / (SURF_MAX * 1.6)));
+                this.velocity.x += fx * (6.5 * speedHeadroom);
+                this.velocity.z += fz * (6.5 * speedHeadroom);
+
+                // Camera G-force trauma spike
+                rig.addTrauma(0.40);
+
+                // Reset ignition cooldown timer
+                this._ignitionTimer = this.ignitionCooldown;
+            } else {
+                // Warm Throttle Re-engagement (Feathering):
+                // Smooth burn restarts immediately without violent impulse, hit-stop, or ear-rape blast!
+                this.justIgnitedTurbo = false;
+            }
+        }
+
+        if (justStoppedBoost) {
+            // Only trigger blow-off valve release if booster was held long enough to accumulate pressure
+            if (this.turboPressure >= 0.28) {
+                this.justVentedTurbo = true;
+            }
+        }
+
+        this.boostActive = wantsBoostNow;
+        this.turboIntensity = expDamp(this.turboIntensity, this.boostActive ? 1.0 : 0.0, this.boostActive ? 10.0 : 5.5, h);
+        if (this.turboIntensity < 0.001) {
+            this.turboIntensity = 0;
+        }
+
+        this._prevBoosting = wantsBoostNow;
 
         if (this.grounded) {
             if (this.surf > 0.5) this._surfStep(h, rig);
@@ -373,6 +452,31 @@ export class CharacterController {
             this.acceleration.z = 0;
         }
 
+        // G-Force calculation: forward acceleration along character facing
+        const charFx = Math.sin(this.facing);
+        const charFz = Math.cos(this.facing);
+        const longAccel = this.acceleration.x * charFx + this.acceleration.z * charFz;
+        this.turboGForce = Scalar.Clamp(longAccel / 42.0, 0, 1);
+
+        // Deceleration Shock & Forward Weight Transfer
+        const longDecel = Math.max(0, -longAccel);
+        this.decelGForce = Scalar.Clamp(longDecel / 28.0, 0, 1);
+
+        // Recoil Kick spring solver (damped spring with overshoot on rocket ignition)
+        const rkFreq = 14;
+        const rkDamp = 0.52;
+        const rkK = rkFreq * rkFreq;
+        const rkC = 2 * rkDamp * rkFreq;
+        this.recoilKickVel += (rkK * (0 - this.recoilKick) - rkC * this.recoilKickVel) * h;
+        this.recoilKick += this.recoilKickVel * h;
+
+        // Turbo pressure accumulation (used for blow-off valve release)
+        if (this.boostActive) {
+            this.turboPressure = Math.min(1.0, this.turboPressure + h * 2.2);
+        } else {
+            this.turboPressure = Math.max(0.0, this.turboPressure - h * 3.5);
+        }
+
         // Lateral acceleration → lean. Project accel onto the character's right.
         const rx = Math.cos(this.facing);
         const rz = -Math.sin(this.facing);
@@ -382,7 +486,6 @@ export class CharacterController {
         // Overshoot / Squash & Stretch logic:
         // Using an under-damped spring (damping < 1) instead of expDamp so the character's 
         // body leans past the target during a hard snap, then settles. 
-        // This makes carves feel much more dynamic and forceful.
         
         // Lean spring: freq 12, damping 0.45 (bouncy for squash & stretch visuals)
         let k = 12 * 12;
@@ -396,7 +499,9 @@ export class CharacterController {
         this.carveVel += (k * (leanWant - this.carve) - c * this.carveVel) * h;
         this.carve += this.carveVel * h;
 
-        this.streak01 = this.surf * Scalar.Clamp((this.speed - 7) / 11, 0, 1);
+        // Speed streaks in post-processing: smoothly amplified by speed and turbo load
+        const targetStreak = this.surf * Scalar.Clamp((this.speed - 6) / 14 + (this.turboIntensity * 0.35 + this.turboGForce * 0.18), 0, 1);
+        this.streak01 = expDamp(this.streak01, targetStreak, 14.0, h);
 
         this._gait(h);
 
@@ -460,10 +565,28 @@ export class CharacterController {
     _airCoastStep(h) {
         // Airborne: no WASD steering, no slope thrust, no lateral grip.
         // Pure ballistic coasting with slight aerodynamic drag.
+        // Jet Turbo booster in mid-air provides continuous aerial thrust!
+        if (this.turboIntensity > 0.01) {
+            const fx = Math.sin(this.facing);
+            const fz = Math.cos(this.facing);
+            const airThrustPower = Math.pow(this.turboIntensity, 1.35) * 42.0;
+            const airThrust = (SURF_THRUST + airThrustPower) * (1.0 + 0.45 * this.iceFactor);
+            this.velocity.x += fx * airThrust * h;
+            this.velocity.z += fz * airThrust * h;
+        }
+
+        const boostMult = 1.0 + 0.75 * this.turboIntensity;
+        const maxSurfSpeed = (SURF_MAX * boostMult) * (1.0 + 0.42 * this.iceFactor);
+
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
             const drag = SURF_DRAG * s * s * 0.008; // much lower drag in the air
             const k = Math.max(0, s - drag * h) / s;
+            this.velocity.x *= k;
+            this.velocity.z *= k;
+        }
+        if (s > maxSurfSpeed) {
+            const k = maxSurfSpeed / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
         }
@@ -474,7 +597,7 @@ export class CharacterController {
         // - Top surf speed increases up to +40% (high-speed ice gliding).
         // - Thrust is snappier & friction/drag drop by up to 80% (infinite momentum slide).
         // - Steer & carve response are enhanced for high-speed ice carving.
-        const turnRateScale = 1.0 + 0.35 * this.iceFactor;
+        const turnRateScale = (1.0 + 0.35 * this.iceFactor) * (1.0 + 0.22 * this.turboIntensity);
         const steer = Scalar.Clamp(
             input.moveX * 0.85 + angleDelta(this.facing, rig.yaw) * 1.25,
             -1,
@@ -482,29 +605,21 @@ export class CharacterController {
         );
         this.facing += steer * SURF_TURN * turnRateScale * h;
 
-        // Booster logic: Shift held during surf accelerates to high-speed glide (gated by energy)
-        this.boostActive = this.isBoosting && this.surf > 0.3;
-        const boostMult = this.boostActive ? 1.55 : 1.0;
+        // Blistering top speed multiplier: reaches 1.75x on snow (~34 m/s) and ~48 m/s on ice!
+        const boostMult = 1.0 + 0.75 * this.turboIntensity;
+        const maxSurfSpeed = (SURF_MAX * boostMult) * (1.0 + 0.42 * this.iceFactor);
 
-        const maxSurfSpeed = (SURF_MAX * boostMult) * (1.0 + 0.40 * this.iceFactor);
-
-        // Camera shake: combination of edge carving (load), boost rush, and pure speed (chatter).
+        // Camera shake: combination of edge carving (load), jet buffetting, and pure speed (chatter).
         const load = Math.abs(steer) * (this.speed / maxSurfSpeed);
-        
         if (load > 0.25) rig.addTrauma((load - 0.25) * 1.35 * h);
-        if (this.boostActive) rig.addTrauma(0.15 * h);
+        if (this.turboIntensity > 0.05) rig.addTrauma(0.32 * this.turboIntensity * h);
 
         // --- [10] Camera behavior on ice: smoother ride but with random micro-chatter ---
-        // On snow: speed trauma is consistent. On ice: reduce continuous trauma by 40%,
-        // but add intermittent micro-spikes simulating blade chattering on hard frozen surface.
         const speedTraumaBase = this.speed01 > 0.4 ? (this.speed01 - 0.4) * 0.45 * h : 0;
         if (this.iceFactor < 0.3) {
-            // Normal snow: full speed trauma
             if (speedTraumaBase > 0) rig.addTrauma(speedTraumaBase);
         } else {
-            // On ice: reduced base (smoother glide), but chatter spikes
             if (speedTraumaBase > 0) rig.addTrauma(speedTraumaBase * 0.55 * (1.0 - this.iceFactor * 0.4));
-            // Chatter: random micro-spike every 0.3–0.8s at speed
             this._iceChatTimer -= h;
             if (this._iceChatTimer <= 0 && this.speed > 6.0) {
                 const chatIntensity = this.iceFactor * (this.speed01 - 0.3) * 0.28;
@@ -516,19 +631,23 @@ export class CharacterController {
         const fx = Math.sin(this.facing);
         const fz = Math.cos(this.facing);
 
-        // Slope assist is amplified on frictionless ice
+        // Slope assist & Uphill rocket climbing assist
         const slopeAssist = (_n.x * fx + _n.z * fz) * (26 * (1.0 + 0.40 * this.iceFactor));
+        const uphillDot = -(_n.x * fx + _n.z * fz); // positive when pointing uphill against gravity
+        const uphillAssist = uphillDot > 0.05 ? (uphillDot * 22.0 * this.turboIntensity) : 0;
+
+        // S-Curve Combustion Thrust: explosive power surge ramping into sustained hypersonic roar
+        const turboThrustPower = Math.pow(this.turboIntensity, 1.35) * 48.0;
 
         let thrust = slopeAssist;
-        if (this.boostActive) {
-            thrust += (SURF_THRUST + 24.0) * (1.0 + 0.50 * this.iceFactor);
+        if (this.turboIntensity > 0.01) {
+            thrust += (SURF_THRUST + turboThrustPower + uphillAssist) * (1.0 + 0.45 * this.iceFactor);
             this.hockeyStopping = false;
         } else if (input.moveZ > 0) {
-            thrust += SURF_THRUST * (1.0 + 0.50 * this.iceFactor); // Forward push is extra powerful on ice
+            thrust += SURF_THRUST * (1.0 + 0.50 * this.iceFactor);
             this.hockeyStopping = false;
         } else if (input.moveZ < 0) {
-            thrust -= 16.0 * (1.0 - 0.50 * this.iceFactor); // Hard brake is slicker on ice
-            // Hockey Stop Power-Brake feedback on ice
+            thrust -= 16.0 * (1.0 - 0.50 * this.iceFactor);
             if (this.iceFactor > 0.3 && this.speed > 2.5) {
                 rig.addTrauma(0.35 * h);
                 this.hockeyStopping = true;
@@ -539,29 +658,38 @@ export class CharacterController {
             this.hockeyStopping = false;
         }
 
-
         this.velocity.x += fx * thrust * h;
         this.velocity.z += fz * thrust * h;
 
-        // Lateral grip: allows power-drifts on ice
+        // ── Centrifugal Rocket Power-Drift & Grip Matrix ──
         const rx = Math.cos(this.facing);
         const rz = -Math.sin(this.facing);
         const lat = this.velocity.x * rx + this.velocity.z * rz;
-        const surfGripVal = SURF_GRIP * (1.0 - 0.65 * this.iceFactor);
-        const grip = Math.min(1, surfGripVal * h);
+
+        // Slip angle / Power drift: at high speed and steer, grip transitions into a controlled power slide
+        this.driftFactor = Math.abs(steer) * (this.speed / SURF_MAX) * this.turboIntensity;
+        const surfGripVal = SURF_GRIP * (1.0 - 0.50 * this.turboIntensity - 0.28 * this.driftFactor) * (1.0 - 0.65 * this.iceFactor);
+        const grip = Math.min(1, Math.max(0.08, surfGripVal) * h);
         this.velocity.x -= rx * lat * grip;
         this.velocity.z -= rz * lat * grip;
 
-        // Friction & Aerodynamic Drag System on Ice
+        // Thrust vectoring oversteer: jet exhaust pushes tail out during hard power slides
+        if (this.turboIntensity > 0.08 && Math.abs(steer) > 0.08) {
+            const tailKick = -steer * this.turboIntensity * this.speed * 0.14 * h;
+            this.velocity.x += rx * tailKick;
+            this.velocity.z += rz * tailKick;
+        }
+
+        // Friction & Aerodynamic Drag System
         const s = Math.hypot(this.velocity.x, this.velocity.z);
         if (s > 0.0001) {
             const lubricated = (this.ribbonHeld || this.glacialShardsActive) && this.surfActive;
             const baseFriction = (input.moveZ > 0 || this.boostActive)
-                ? (lubricated ? 0.15 : 0.35 * (1.0 - 0.75 * this.iceFactor))
+                ? (lubricated ? 0.12 : 0.28 * (1.0 - 0.75 * this.iceFactor))
                 : (lubricated ? 0.80 : 1.20 * (1.0 - 0.70 * this.iceFactor));
-            const dragCoeff = (lubricated ? SURF_DRAG * 0.40 : SURF_DRAG * (1.0 - 0.75 * this.iceFactor)) * (this.boostActive ? 0.45 : 1.0);
+            const dragCoeff = (lubricated ? SURF_DRAG * 0.35 : SURF_DRAG * (1.0 - 0.75 * this.iceFactor)) * (1.0 - 0.55 * this.turboIntensity);
 
-            const drag = dragCoeff * s * s * 0.02 + baseFriction;
+            const drag = dragCoeff * s * s * 0.018 + baseFriction;
             const k = Math.max(0, s - drag * h) / s;
             this.velocity.x *= k;
             this.velocity.z *= k;
@@ -643,19 +771,23 @@ export class CharacterController {
             // Predict next-frame position in free flight.
             const nextFreeY = this.position.y + this.velocityY * h;
 
+            // Nozzle Downforce: 14 deg downward jet angle pushes the character firmly into the terrain
+            // Prevents unwanted micro-hops while boosting at 30-48 m/s on bumpy snow
+            const nozzleDownforce = this.turboIntensity * (this.grounded ? 0.35 : 0.15);
+            const launchReqVy = LAUNCH_MIN_VY * (1.0 + nozzleDownforce * 0.85);
+
             // Lift-off: detach when the free-flight trajectory clears the terrain
             // and the character has meaningful upward velocity.
-            // The small clearance (LAUNCH_MIN_VY used as proxy) prevents micro-hops
-            // on nearly-flat ground from triggering airborne state.
             if (this._landLockout <= 0 && this.surf > 0.3
-                && this.velocityY > LAUNCH_MIN_VY
+                && this.velocityY > launchReqVy
                 && nextFreeY > this.groundY + 0.02) {
                 this.position.y = nextFreeY;
                 this._launchY = this.position.y;
                 this.grounded = false;
             } else {
-                // Stay grounded: soft-snap to terrain.
-                this.position.y = expDamp(this.position.y, this.groundY, 26, h);
+                // Enhanced ground-hugging snap under rocket downforce
+                const snapRate = 26 + this.turboIntensity * 16;
+                this.position.y = expDamp(this.position.y, this.groundY, snapRate, h);
                 if (this.velocityY < 0) this.velocityY = 0;
                 this.airTime = 0;
                 this.airHeight = 0;
@@ -771,6 +903,36 @@ export class CharacterController {
     /** Check if booster is currently exhausted/locked out. */
     isEnergyExhausted() {
         return this.energyExhausted;
+    }
+
+    /** Get smoothed Jet Turbo thrust intensity (0..1). */
+    getTurboIntensity() {
+        return this.turboIntensity;
+    }
+
+    /** Get longitudinal acceleration G-Force load (0..1). */
+    getTurboGForce() {
+        return this.turboGForce;
+    }
+
+    /** Get deceleration drag shock / weight transfer (0..1). */
+    getDecelGForce() {
+        return this.decelGForce;
+    }
+
+    /** Get active rocket power-drift intensity (0..1). */
+    getDriftFactor() {
+        return this.driftFactor;
+    }
+
+    /** Get body recoil kickback spring displacement (-1..1). */
+    getRecoilKick() {
+        return this.recoilKick;
+    }
+
+    /** Get accumulated turbo boost pressure (0..1). */
+    getTurboPressure() {
+        return this.turboPressure;
     }
 }
 

@@ -73,6 +73,11 @@ import auroraHemFrag from "./auroraHem.fragment.wgsl?raw";
 import auroraMoteVert from "./auroraMote.vertex.wgsl?raw";
 import auroraMoteFrag from "./auroraMote.fragment.wgsl?raw";
 
+import jetExhaustVert from "./jetExhaust.vertex.wgsl?raw";
+import jetExhaustFrag from "./jetExhaust.fragment.wgsl?raw";
+import jetRingVert from "./jetRing.vertex.wgsl?raw";
+import jetRingFrag from "./jetRing.fragment.wgsl?raw";
+
 
 const INCLUDES = {
     snowNoise: noiseLib,
@@ -133,6 +138,11 @@ const SHADERS = {
     auroraHemPixelShader: auroraHemFrag,
     auroraMoteVertexShader: auroraMoteVert,
     auroraMotePixelShader: auroraMoteFrag,
+
+    jetExhaustVertexShader: jetExhaustVert,
+    jetExhaustPixelShader: jetExhaustFrag,
+    jetRingVertexShader: jetRingVert,
+    jetRingPixelShader: jetRingFrag,
 
     // The camera-space depth prepass. One fragment stage shared by everything
     // that has nothing to discard; the wake carries its own because it does.

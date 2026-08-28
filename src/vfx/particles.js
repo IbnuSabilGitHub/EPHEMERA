@@ -381,24 +381,135 @@ export class SprayField {
     }
 
     /**
-     * Emits subtle, low-lying cold ice mist along the wake path on frozen lake.
-     * Delicate, non-intrusive micro-particles that settle quickly.
+     * Emits explosive ignition shockwave and backfire propellant plume on turbo engagement.
+     * @param {{x: number, y: number, z: number}} pos
+     * @param {number} facing
+     * @param {number} [iceFactor=0]
      */
-    emitIceMist(x, y, z, vx, vy, vz, count = 1) {
+    emitTurboIgnitionBlast(pos, facing, iceFactor = 0) {
+        const count = 36;
+        const fx = Math.sin(facing);
+        const fz = Math.cos(facing);
+        const rx = Math.cos(facing);
+        const rz = -Math.sin(facing);
+
+        // 1. Backward high-velocity propellant cone
         for (let i = 0; i < count; i++) {
-            const spread = 0.22;
-            const px = x + (Math.random() - 0.5) * spread;
-            const py = y + 0.02 + Math.random() * 0.03;
-            const pz = z + (Math.random() - 0.5) * spread;
+            const coneAngle = (Math.random() - 0.5) * 0.45;
+            const cosC = Math.cos(coneAngle);
+            const sinC = Math.sin(coneAngle);
+            const jetSpeed = 14.0 + Math.random() * 18.0;
+            const spreadVert = 0.5 + Math.random() * 3.8;
 
-            const svx = vx * 0.30 + (Math.random() - 0.5) * 0.35;
-            const svy = 0.12 + Math.random() * 0.20;
-            const svz = vz * 0.30 + (Math.random() - 0.5) * 0.35;
+            // Backward vector rotated by lateral coneAngle
+            const dirX = -fx * cosC + rx * sinC;
+            const dirZ = -fz * cosC + rz * sinC;
 
-            const size = 0.035 + Math.random() * 0.030;
-            const life = 0.24 + Math.random() * 0.18;
-            const kind = 0; // soft semi-transparent cold mist
-            const drag = 4.2 + Math.random() * 1.5;
+            const svx = dirX * jetSpeed;
+            const svy = spreadVert;
+            const svz = dirZ * jetSpeed;
+
+            const px = pos.x - fx * 0.45 + (Math.random() - 0.5) * 0.25;
+            const py = pos.y + 0.08 + Math.random() * 0.12;
+            const pz = pos.z - fz * 0.45 + (Math.random() - 0.5) * 0.25;
+
+            const size = 0.045 + Math.random() * 0.085;
+            const life = 0.35 + Math.random() * 0.35;
+            const kind = Math.random() < 0.65 ? 1 : 0; // dense sparkling thrust clods + mist
+            const drag = 0.8 + Math.random() * 1.2;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
+        }
+
+        // 2. Radial ground expansion shock ring
+        for (let i = 0; i < 18; i++) {
+            const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+            const ringSpeed = 6.5 + Math.random() * 5.5;
+            const rvx = Math.cos(ang) * ringSpeed;
+            const rvz = Math.sin(ang) * ringSpeed;
+            const rvy = 0.6 + Math.random() * 1.4;
+
+            const px = pos.x + Math.cos(ang) * 0.25;
+            const py = pos.y + 0.05;
+            const pz = pos.z + Math.sin(ang) * 0.25;
+
+            const size = 0.08 + Math.random() * 0.12;
+            const life = 0.40 + Math.random() * 0.30;
+            const kind = 0; // soft expanding powder ring
+            const drag = 2.4 + Math.random() * 1.5;
+
+            this.emit(px, py, pz, rvx, rvy, rvz, size, life, kind, drag);
+        }
+    }
+
+    /**
+     * Emits continuous high-pressure jet exhaust plume and trailing sparks while turbo is active.
+     * @param {{x: number, y: number, z: number}} pos
+     * @param {number} facing
+     * @param {number} speed
+     * @param {number} turboIntensity
+     * @param {number} [iceFactor=0]
+     */
+    emitTurboExhaust(pos, facing, speed, turboIntensity, iceFactor = 0) {
+        if (turboIntensity <= 0.05) return;
+        const count = Math.min(8, Math.max(2, Math.floor(turboIntensity * 6)));
+        const fx = Math.sin(facing);
+        const fz = Math.cos(facing);
+        const rx = Math.cos(facing);
+        const rz = -Math.sin(facing);
+
+        for (let i = 0; i < count; i++) {
+            const jetSpeed = (14.0 + Math.random() * 16.0) * turboIntensity;
+            const latJitter = (Math.random() - 0.5) * 2.2;
+            const vertJitter = 0.4 + Math.random() * 2.2;
+
+            const svx = -fx * jetSpeed + rx * latJitter;
+            const svy = vertJitter;
+            const svz = -fz * jetSpeed + rz * latJitter;
+
+            // Spawn at tail of the surfboard
+            const px = pos.x - fx * 0.55 + rx * (Math.random() - 0.5) * 0.22;
+            const py = pos.y + 0.06 + Math.random() * 0.08;
+            const pz = pos.z - fz * 0.55 + rz * (Math.random() - 0.5) * 0.22;
+
+            const isSpark = Math.random() < (0.45 + iceFactor * 0.35);
+            const size = isSpark ? (0.015 + Math.random() * 0.025) : (0.055 + Math.random() * 0.075);
+            const life = isSpark ? (0.22 + Math.random() * 0.25) : (0.35 + Math.random() * 0.30);
+            const kind = isSpark ? 1 : 0;
+            const drag = isSpark ? 0.6 : 1.8;
+
+            this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
+        }
+    }
+
+    /**
+     * Emits soft cooling exhaust vapor puff upon releasing boost.
+     * @param {{x: number, y: number, z: number}} pos
+     * @param {number} facing
+     * @param {number} pressure 0..1
+     */
+    emitTurboVentPuff(pos, facing, pressure = 1.0) {
+        const count = Math.floor(8 + pressure * 10);
+        const fx = Math.sin(facing);
+        const fz = Math.cos(facing);
+        const rx = Math.cos(facing);
+        const rz = -Math.sin(facing);
+
+        for (let i = 0; i < count; i++) {
+            const spreadLat = (Math.random() - 0.5) * 2.4;
+            const puffSpeed = 3.0 + Math.random() * 4.5 * pressure;
+            const svx = -fx * puffSpeed + rx * spreadLat;
+            const svy = 0.8 + Math.random() * 1.5;
+            const svz = -fz * puffSpeed + rz * spreadLat;
+
+            const px = pos.x - fx * 0.45 + rx * (Math.random() - 0.5) * 0.3;
+            const py = pos.y + 0.08 + Math.random() * 0.1;
+            const pz = pos.z - fz * 0.45 + rz * (Math.random() - 0.5) * 0.3;
+
+            const size = 0.06 + Math.random() * 0.08 * pressure;
+            const life = 0.28 + Math.random() * 0.22;
+            const kind = 0; // soft expanding cooling mist
+            const drag = 2.2 + Math.random() * 1.0;
 
             this.emit(px, py, pz, svx, svy, svz, size, life, kind, drag);
         }

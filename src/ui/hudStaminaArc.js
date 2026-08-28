@@ -149,27 +149,36 @@ export class HudStaminaArc {
 
         this.el.style.transform = `translate3d(${Math.round(this.posX - 40)}px, ${Math.round(this.posY - 45)}px, 0) scale(${this.scale.toFixed(3)})`;
 
-        // ── 2. Stamina Fill & State Visuals ──
+        // ── 2. Stamina / Turbo Fill & State Visuals ──
         const frac = character.getEnergyFraction ? character.getEnergyFraction() : 1.0;
         const isExhausted = character.isEnergyExhausted ? character.isEnergyExhausted() : false;
-        const isBoosting = character.isBoosting || false;
+        const isBoosting = (character.isBoosting || (character.getTurboIntensity && character.getTurboIntensity() > 0.05)) || false;
+        const turboIntensity = character.getTurboIntensity ? character.getTurboIntensity() : 0;
 
         const dashOffset = ARC_LENGTH * (1.0 - Math.max(0, Math.min(1, frac)));
         this.fillPath.setAttribute("stroke-dashoffset", dashOffset.toFixed(2));
 
         if (isExhausted || frac < 0.20) {
-            // Flat warning coral/red
+            // Overheat warning coral/red
             this.fillPath.setAttribute("stroke", "#f87171");
+            this.fillPath.setAttribute("stroke-width", "4.0");
+            this.fillPath.style.filter = "drop-shadow(0 0 6px rgba(248, 113, 113, 0.8))";
             this.fillPath.classList.add("animate-pulse");
             this.el.style.opacity = '1.0';
         } else if (isBoosting) {
-            // Flat crisp ice-sky blue while actively boosting
-            this.fillPath.setAttribute("stroke", "#bae6fd");
+            // High-power Jet Turbo: energetic bright cyan with dynamic stroke surge & neon plasma glow
+            const strokeW = (3.2 + turboIntensity * 2.2).toFixed(1);
+            const glowPx = (4 + turboIntensity * 10).toFixed(1);
+            this.fillPath.setAttribute("stroke", "#7dd3fc");
+            this.fillPath.setAttribute("stroke-width", strokeW);
+            this.fillPath.style.filter = `drop-shadow(0 0 ${glowPx}px rgba(125, 211, 252, 0.9))`;
             this.fillPath.classList.remove("animate-pulse");
             this.el.style.opacity = '1.0';
         } else {
-            // Theme Sky Blue (clean & flat)
+            // Theme Sky Blue (clean & flat resting state)
             this.fillPath.setAttribute("stroke", "#38bdf8");
+            this.fillPath.setAttribute("stroke-width", "3.0");
+            this.fillPath.style.filter = "none";
             this.fillPath.classList.remove("animate-pulse");
             this.el.style.opacity = frac >= 0.999 ? '0.75' : '0.95';
         }

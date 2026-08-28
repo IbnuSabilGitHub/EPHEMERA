@@ -13,6 +13,7 @@ export class ControlHints {
         const hintItems = [
             { key: "WASD", desc: "Bergerak" },
             { key: "RMB", desc: "Surf" },
+            { key: "Shift (Surf)", desc: "Jet Turbo" },
             { key: "Space", desc: "Lompat" },
             { key: "1-3", desc: "Spell Slots" },
             { key: "Esc", desc: "Menu / Settings" },

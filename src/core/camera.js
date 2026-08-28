@@ -120,13 +120,16 @@ export class CameraRig {
     }
 
     /**
-     * @param {number} dt seconds
-     * @param {Vector3} targetPos character world position (feet)
+     * @param {number} dt delta time, seconds
+     * @param {Vector3} targetPos character world position
      * @param {Vector3} targetVel character world velocity
-     * @param {number} lean signed lean amount, -1..1, for banking
-     * @param {number} speed01 normalised speed for FOV widening
+     * @param {number} lean character signed lean, -1..1
+     * @param {number} speed01 normalized character speed
+     * @param {number} [turboIntensity=0] 0..1 turbo throttle
+     * @param {number} [gForce=0] 0..1 longitudinal acceleration G-force
+     * @param {number} [decelGForce=0] 0..1 deceleration drag shock / forward weight transfer
      */
-    update(dt, targetPos, targetVel, lean, speed01) {
+    update(dt, targetPos, targetVel, lean, speed01, turboIntensity = 0, gForce = 0, decelGForce = 0) {
         // ------------------------------------------------------------- look
         this.yaw += input.lookX;
         this.pitch = Scalar.Clamp(this.pitch + input.lookY, PITCH_MIN, PITCH_MAX);
@@ -159,10 +162,11 @@ export class CameraRig {
         }
 
         // -------------------------------------------------------------- fov
-        // Dynamic FOV modulation (Speed Warp) — widens dramatically only at very high speeds
+        // Dynamic FOV modulation (Speed Warp) — widens dramatically during high speed and jet turbo
         const speedSq = speed01 * speed01;
-        const fovWant = this.baseFov * (1 + speedSq * 0.45);
-        this.fov = expDamp(this.fov, fovWant, 4.0, dt);
+        const turboFovBonus = turboIntensity * 0.20;
+        const fovWant = this.baseFov * (1 + speedSq * 0.45 + turboFovBonus);
+        this.fov = expDamp(this.fov, fovWant, turboIntensity > 0.05 ? 6.5 : 4.0, dt);
 
         // ------------------------------------------------------------- bank
         this.rollTarget = -lean * 0.085;
@@ -188,27 +192,25 @@ export class CameraRig {
         this.right.copyFrom(_right);
         this.up.copyFrom(_up);
 
+        // G-Force Arm Lag: arm stretches backward under rocket acceleration,
+        // and snaps forward under air braking / throttle release
+        const gArmLag = gForce * 1.6 + turboIntensity * 0.75;
+        const decelCompress = decelGForce * -0.65;
+        const actualDistance = Math.max(DIST_MIN * 0.75, this.distance + gArmLag + decelCompress);
+
         _desired.copyFrom(this.pivot);
-        _desired.addInPlace(_tmp.copyFrom(_fwd).scaleInPlace(-this.distance));
+        _desired.addInPlace(_tmp.copyFrom(_fwd).scaleInPlace(-actualDistance));
         _desired.addInPlace(_tmp.copyFrom(_right).scaleInPlace(this.shoulder));
         _desired.addInPlace(_tmp.copyFrom(_up).scaleInPlace(0.22));
 
         // ---- keep the arm out of the snow --------------------------------
-        // The lift rises quickly and relaxes slowly: snapping down the instant a
-        // crest passes under the arm reads as a jolt, while being slow to rise
-        // means a frame or two actually inside the snow.
         if (this.groundAt) {
-            // Worst case over the whole arm, not just the eye: a crest between
-            // the player and the camera can fill the view while the eye itself
-            // is legally above the snow.
             let need = 0;
             for (let i = 0; i <= ARM_SAMPLES; i++) {
                 const t = i / ARM_SAMPLES;
                 const x = this.pivot.x + (_desired.x - this.pivot.x) * t;
                 const z = this.pivot.z + (_desired.z - this.pivot.z) * t;
                 const y = this.pivot.y + (_desired.y - this.pivot.y) * t;
-                // Clearance eases in along the arm so it does not shove the
-                // camera up merely for being near the player's own feet.
                 const gh = this.groundAt(x, z) + this.groundClearance * (0.35 + 0.65 * t);
                 const d = gh - y;
                 if (d > need) need = d;
@@ -225,6 +227,14 @@ export class CameraRig {
             _desired.x += (noise1(t) * 2 - 1) * shake * 0.16;
             _desired.y += (noise1(t + 31.7) * 2 - 1) * shake * 0.16;
             _desired.z += (noise1(t + 71.3) * 2 - 1) * shake * 0.10;
+        }
+
+        // Aerodynamic High-Speed Jet Buffet Shake
+        if (turboIntensity > 0.05) {
+            const buffT = this.shakeTime * 42.0;
+            const buffAmp = turboIntensity * 0.032;
+            _desired.x += (noise1(buffT) * 2 - 1) * buffAmp;
+            _desired.y += (noise1(buffT + 23.4) * 2 - 1) * buffAmp;
         }
 
         const cam = this.camera;
