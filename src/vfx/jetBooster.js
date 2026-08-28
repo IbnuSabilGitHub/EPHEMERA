@@ -1,13 +1,14 @@
 /**
- * @module jetBooster — 3D Jet Booster VFX System (WebGPU/WGSL).
+ * @module jetBooster — 3D Arcane Booster VFX System (WebGPU/WGSL).
  *
- * Implements high-impact 3D supersonic thruster plumes mounted behind the character:
- *  - DUAL THRUSTER CONES: Tapered plasma exhaust cones with dynamic length & radius scaling.
- *  - SUPERSONIC MACH DIAMONDS: Concentric compression shock disks strobing at 30-50Hz.
- *  - TURBULENT FLUTTER: High-frequency procedural exhaust flutter and heat shimmering.
- *  - SHOCKWAVE EXPANSION RINGS: Periodic supersonic shock rings trailing behind the character.
- *  - DYNAMIC LIGHT SPILL: Injects luminous thrust glow onto character garments and snow.
- *  - SKIN PALETTE ADAPTATION: Exhaust colors automatically adapt to character skin (Ice, Fire, Void, Nature, Gold).
+ * Implements high-impact 3D supersonic arcane thrusters and stasis runic sigils:
+ *  - SACRED LUMBAR SIGIL: Concentric glowing arcane mandala on player's cloak lumbar.
+ *  - DUAL STASIS FOCUS NODES: Floating counter-rotating runic stasis rings at nozzle origins.
+ *  - CHIRAL HELICAL PLUMES: Dual plasma plumes with twin braided energy filaments.
+ *  - SUPERSONIC MACH DIAMONDS: Concentric compression shock nodes with harmonic pulses.
+ *  - 12-POINT SACRED SHOCK RINGS: Expanding chromatic Fabry-Pérot interference shockwaves.
+ *  - DYNAMIC LIGHT SPILL: Injects luminous thrust glow onto garments and snow.
+ *  - ELEMENTAL PALETTE ADAPTATION: Multi-tone arcane spectra (Sol-Flare, Cryo, Void, Verdant, Celestial).
  *
  * Allocation per frame: none (pre-allocated matrices and scratch vectors).
  */
@@ -24,44 +25,44 @@ import { whenReady } from "../core/gpuUtil.js";
 
 const NUM_RINGS = 6;
 
-// Skin palette exhaust color mappings
+// Skin palette exhaust color mappings (Magical Arcane Spectra)
 const JET_PALETTES = {
     ice: {
-        core: new Color3(0.92, 0.98, 1.0),
-        flame: new Color3(0.22, 0.72, 1.0),
-        edge: new Color3(0.48, 0.28, 0.95),
+        core: new Color3(0.92, 0.98, 1.0),      // Stellar diamond white
+        flame: new Color3(0.20, 0.85, 1.0),     // Glacial celestial cyan
+        edge: new Color3(0.42, 0.22, 0.96),     // Auroral indigo / violet
     },
     fire: {
-        core: new Color3(1.0, 0.96, 0.85),
-        flame: new Color3(1.0, 0.45, 0.08),
-        edge: new Color3(0.85, 0.08, 0.12),
+        core: new Color3(1.0, 0.98, 0.90),      // Solar incandescent white
+        flame: new Color3(1.0, 0.55, 0.10),     // Liquid gold & amber
+        edge: new Color3(0.95, 0.12, 0.08),     // Crimson solar flare prominence
     },
     void: {
-        core: new Color3(0.96, 0.88, 1.0),
-        flame: new Color3(0.68, 0.18, 0.95),
-        edge: new Color3(0.22, 0.04, 0.45),
+        core: new Color3(0.98, 0.92, 1.0),      // Singularity white-violet
+        flame: new Color3(0.72, 0.18, 0.98),    // Deep void magenta
+        edge: new Color3(0.18, 0.02, 0.48),     // Event horizon ultraviolet
     },
     nature: {
-        core: new Color3(0.92, 1.0, 0.88),
-        flame: new Color3(0.20, 0.88, 0.42),
-        edge: new Color3(0.10, 0.45, 0.22),
+        core: new Color3(0.94, 1.0, 0.92),      // Pure mint starlight
+        flame: new Color3(0.18, 0.92, 0.45),    // Emerald celestial fire
+        edge: new Color3(0.08, 0.48, 0.28),     // Deep boreal forest green
     },
     gold: {
-        core: new Color3(1.0, 0.98, 0.85),
-        flame: new Color3(1.0, 0.78, 0.22),
-        edge: new Color3(0.88, 0.52, 0.08),
+        core: new Color3(1.0, 0.99, 0.92),      // Pearlescent solar white
+        flame: new Color3(1.0, 0.82, 0.25),     // Radiant imperial gold
+        edge: new Color3(0.92, 0.48, 0.06),     // Warm amber radiance
     },
 };
 
 // Scratch matrices & vectors (zero per-frame allocation)
 const _worldLeft = new Matrix();
 const _worldRight = new Matrix();
+const _worldSigil = new Matrix();
+const _worldNodeL = new Matrix();
+const _worldNodeR = new Matrix();
 const _worldRing = new Matrix();
 const _posL = new Vector3();
 const _posR = new Vector3();
-const _fwd = new Vector3();
-const _right = new Vector3();
-const _up = new Vector3();
 const _rotMat = new Matrix();
 const _scaleMat = new Matrix();
 const _transMat = new Matrix();
@@ -78,6 +79,7 @@ export class JetBoosterSystem {
         this.intensity = 0;
         this.flameLength = 0.4;
         this.flameRadius = 0.08;
+        this.sigilAlpha = 0;
 
         // Shockwave rings pool
         this.rings = [];
@@ -106,7 +108,25 @@ export class JetBoosterSystem {
         this.coneMeshLeft.renderingGroupId = 2;
         this.coneMeshRight.renderingGroupId = 2;
 
-        // 2. Build Shock Ring Meshes
+        // 2. Build Lumbar Arcane Sigil & Stasis Focus Nodes
+        this.sigilMesh = this._buildDiskMesh("jetSigilMesh", 0.34, 20);
+        this.sigilMat = this._makeSigilMaterial("jetSigilMat");
+        this.sigilMesh.material = this.sigilMat;
+        this.sigilMesh.renderingGroupId = 2;
+        this.sigilMesh.isVisible = false;
+
+        this.nodeMeshL = this._buildDiskMesh("jetNodeMeshL", 0.14, 16);
+        this.nodeMeshR = this._buildDiskMesh("jetNodeMeshR", 0.14, 16);
+        this.nodeMatL = this._makeSigilMaterial("jetNodeMatL");
+        this.nodeMatR = this._makeSigilMaterial("jetNodeMatR");
+        this.nodeMeshL.material = this.nodeMatL;
+        this.nodeMeshR.material = this.nodeMatR;
+        this.nodeMeshL.renderingGroupId = 2;
+        this.nodeMeshR.renderingGroupId = 2;
+        this.nodeMeshL.isVisible = false;
+        this.nodeMeshR.isVisible = false;
+
+        // 3. Build Shock Ring Meshes
         this.ringMeshes = [];
         this.ringMats = [];
         for (let i = 0; i < NUM_RINGS; i++) {
@@ -120,6 +140,58 @@ export class JetBoosterSystem {
         }
 
         this.time = 0;
+    }
+
+    _buildDiskMesh(name, radius = 0.5, segs = 16) {
+        const positions = new Float32Array((segs + 1 + 1) * 3);
+        const normals = new Float32Array((segs + 1 + 1) * 3);
+        const uvs = new Float32Array((segs + 1 + 1) * 2);
+        const indices = [];
+
+        // Center vertex
+        positions[0] = 0;
+        positions[1] = 0;
+        positions[2] = 0;
+        normals[0] = 0;
+        normals[1] = 0;
+        normals[2] = 1;
+        uvs[0] = 0.5;
+        uvs[1] = 0.5;
+
+        for (let i = 0; i <= segs; i++) {
+            const u = i / segs;
+            const angle = u * Math.PI * 2;
+            const cosA = Math.cos(angle);
+            const sinA = Math.sin(angle);
+
+            const vi = i + 1;
+            positions[vi * 3] = cosA * radius;
+            positions[vi * 3 + 1] = sinA * radius;
+            positions[vi * 3 + 2] = 0;
+
+            normals[vi * 3] = 0;
+            normals[vi * 3 + 1] = 0;
+            normals[vi * 3 + 2] = 1;
+
+            uvs[vi * 2] = cosA * 0.5 + 0.5;
+            uvs[vi * 2 + 1] = sinA * 0.5 + 0.5;
+        }
+
+        for (let i = 1; i <= segs; i++) {
+            indices.push(0, i, i + 1);
+        }
+
+        const vd = new VertexData();
+        vd.positions = positions;
+        vd.normals = normals;
+        vd.uvs = uvs;
+        vd.indices = indices;
+
+        const mesh = new Mesh(name, this.scene);
+        vd.applyToMesh(mesh, false);
+        mesh.isPickable = false;
+        mesh.alwaysSelectAsActiveMesh = true;
+        return mesh;
     }
 
     _buildConeMesh(name) {
@@ -248,6 +320,27 @@ export class JetBoosterSystem {
         return mat;
     }
 
+    _makeSigilMaterial(name) {
+        const mat = new ShaderMaterial(
+            name,
+            this.scene,
+            { vertex: "jetSigil", fragment: "jetSigil" },
+            {
+                attributes: ["position", "uv"],
+                uniforms: [
+                    "viewProjection", "world", "uTime", "uIntensity",
+                    "uTurboK", "uAlpha", "uCoreColor", "uFlameColor", "uEdgeColor"
+                ],
+                shaderLanguage: ShaderLanguage.WGSL,
+            }
+        );
+        mat.backFaceCulling = false;
+        mat.alphaMode = Constants.ALPHA_ADD;
+        mat.needAlphaBlending = () => true;
+        mat.needAlphaTesting = () => false;
+        return mat;
+    }
+
     _makeRingMaterial(name) {
         const mat = new ShaderMaterial(
             name,
@@ -271,11 +364,6 @@ export class JetBoosterSystem {
      * @param {number} dt seconds
      * @param {import("../character/controller.js").CharacterController} character
      * @param {import("../core/camera.js").CameraRig} rig
-     */
-    /**
-     * @param {number} dt
-     * @param {import("../character/controller.js").CharacterController} character
-     * @param {import("../core/camera.js").CameraRig} rig
      * @param {import("../terrain/deformation.js").DeformationField} [deformation]
      */
     update(dt, character, rig, deformation) {
@@ -292,11 +380,20 @@ export class JetBoosterSystem {
         const targetIntensity = (isSurfing && turboK > 0.01) ? (0.35 + turboK * 0.65) : 0.0;
         this.intensity = expDamp(this.intensity, targetIntensity, turboK > 0.01 ? 16.0 : 8.0, dt);
 
+        // Sigil alpha: subtle ethereal idle breathing while surfing, flaring bright with turbo
+        const targetSigilAlpha = isSurfing ? (0.18 + turboK * 0.82) : 0.0;
+        this.sigilAlpha = expDamp(this.sigilAlpha, targetSigilAlpha, 10.0, dt);
+
         const visible = this.intensity > 0.02;
         this.coneMeshLeft.isVisible = visible;
         this.coneMeshRight.isVisible = visible;
 
-        if (!visible && this.rings.every(r => !r.active)) return;
+        const sigilVisible = this.sigilAlpha > 0.01;
+        this.sigilMesh.isVisible = sigilVisible;
+        this.nodeMeshL.isVisible = sigilVisible;
+        this.nodeMeshR.isVisible = sigilVisible;
+
+        if (!visible && !sigilVisible && this.rings.every(r => !r.active)) return;
 
         // Dynamic length and radius scaling
         const targetLength = isSurfing ? (0.45 + turboK * 2.2 + character.speed01 * 0.35) : 0.05;
@@ -334,13 +431,9 @@ export class JetBoosterSystem {
 
         // Jet blast direction: pointing backward along facing and slightly down (-14deg)
         const downAngle = 0.24; // rad (~14 deg)
-        // Construct exhaust orientation: Local -Y aligns with exhaust stream
-        // Rotation: Yaw around Y, Pitch around X, Roll around Z
-        const cosP = Math.cos(pitch + downAngle);
-        const sinP = Math.sin(pitch + downAngle);
+        const pitchRot = Math.PI * 0.5 - pitch - downAngle;
 
         // Compose local transform matrix for Left and Right thruster cones
-        const pitchRot = Math.PI * 0.5 - pitch - downAngle;
         Matrix.RotationYawPitchRollToRef(facing, pitchRot, roll, _rotMat);
         Matrix.ScalingToRef(1.0, 1.0, 1.0, _scaleMat);
 
@@ -353,7 +446,66 @@ export class JetBoosterSystem {
         _worldRight.multiplyToRef(_transMat, _worldRight);
 
         // ══════════════════════════════════════════════════════════════════
-        // 2. Update Exhaust Plume Materials & Uniforms
+        // 2. Compose Lumbar Arcane Sigil & Stasis Focus Rings
+        // ══════════════════════════════════════════════════════════════════
+        if (sigilVisible) {
+            // Lumbar Sigil: placed flat against player's lower back
+            const sigilY = character.position.y + 0.82;
+            const sigilBack = -0.18;
+            const sigilX = character.position.x + fwdX * sigilBack;
+            const sigilZ = character.position.z + fwdZ * sigilBack;
+
+            // Facing backward outward from spine
+            Matrix.RotationYawPitchRollToRef(facing + Math.PI, -pitch, -roll, _rotMat);
+            const sigilScale = 0.85 + turboK * 0.35;
+            Matrix.ScalingToRef(sigilScale, sigilScale, sigilScale, _scaleMat);
+            Matrix.TranslationToRef(sigilX, sigilY, sigilZ, _transMat);
+            _scaleMat.multiplyToRef(_rotMat, _worldSigil);
+            _worldSigil.multiplyToRef(_transMat, _worldSigil);
+
+            this.sigilMat.setMatrix("world", _worldSigil);
+            this.sigilMat.setFloat("uTime", this.time);
+            this.sigilMat.setFloat("uIntensity", Math.max(0.2, this.intensity));
+            this.sigilMat.setFloat("uTurboK", turboK);
+            this.sigilMat.setFloat("uAlpha", this.sigilAlpha);
+            this.sigilMat.setColor3("uCoreColor", pal.core);
+            this.sigilMat.setColor3("uFlameColor", pal.flame);
+            this.sigilMat.setColor3("uEdgeColor", pal.edge);
+
+            // Stasis Nodes: placed at nozzle origins perpendicular to exhaust
+            Matrix.RotationYawPitchRollToRef(facing, pitchRot, roll, _rotMat);
+            const nodeScale = 1.0 + turboK * 0.40;
+            Matrix.ScalingToRef(nodeScale, nodeScale, nodeScale, _scaleMat);
+
+            Matrix.TranslationToRef(_posL.x, _posL.y, _posL.z, _transMat);
+            _scaleMat.multiplyToRef(_rotMat, _worldNodeL);
+            _worldNodeL.multiplyToRef(_transMat, _worldNodeL);
+
+            Matrix.TranslationToRef(_posR.x, _posR.y, _posR.z, _transMat);
+            _scaleMat.multiplyToRef(_rotMat, _worldNodeR);
+            _worldNodeR.multiplyToRef(_transMat, _worldNodeR);
+
+            this.nodeMatL.setMatrix("world", _worldNodeL);
+            this.nodeMatL.setFloat("uTime", this.time);
+            this.nodeMatL.setFloat("uIntensity", Math.max(0.2, this.intensity));
+            this.nodeMatL.setFloat("uTurboK", turboK);
+            this.nodeMatL.setFloat("uAlpha", this.sigilAlpha);
+            this.nodeMatL.setColor3("uCoreColor", pal.core);
+            this.nodeMatL.setColor3("uFlameColor", pal.flame);
+            this.nodeMatL.setColor3("uEdgeColor", pal.edge);
+
+            this.nodeMatR.setMatrix("world", _worldNodeR);
+            this.nodeMatR.setFloat("uTime", this.time + 1.57); // offset phase
+            this.nodeMatR.setFloat("uIntensity", Math.max(0.2, this.intensity));
+            this.nodeMatR.setFloat("uTurboK", turboK);
+            this.nodeMatR.setFloat("uAlpha", this.sigilAlpha);
+            this.nodeMatR.setColor3("uCoreColor", pal.core);
+            this.nodeMatR.setColor3("uFlameColor", pal.flame);
+            this.nodeMatR.setColor3("uEdgeColor", pal.edge);
+        }
+
+        // ══════════════════════════════════════════════════════════════════
+        // 3. Update Exhaust Plume Materials & Uniforms
         // ══════════════════════════════════════════════════════════════════
         const flutter = 0.15 + turboK * 0.85;
 
@@ -361,7 +513,7 @@ export class JetBoosterSystem {
         this._updateMatUniforms(this.exhaustMatRight, _worldRight, this.flameLength, this.flameRadius, flutter, turboK, pal, rig);
 
         // ══════════════════════════════════════════════════════════════════
-        // 3. Supersonic Shockwave Rings Update & Spawning
+        // 4. Supersonic Shockwave Rings Update & Spawning
         // ══════════════════════════════════════════════════════════════════
         if (turboK > 0.25 && isSurfing) {
             this._ringSpawnTimer -= dt;
@@ -409,7 +561,7 @@ export class JetBoosterSystem {
         }
 
         // ══════════════════════════════════════════════════════════════════
-        // 4. Dynamic Point Light Spill (Subsurface glow on snow & robe)
+        // 5. Dynamic Point Light Spill (Subsurface glow on snow & robe)
         // ══════════════════════════════════════════════════════════════════
         if (this.spells && this.spells.lights && this.intensity > 0.08) {
             const lightColor = pal.flame;
@@ -425,22 +577,9 @@ export class JetBoosterSystem {
         }
 
         // ══════════════════════════════════════════════════════════════════
-        // 5. Environmental Snow Blast
-        //
-        // The plasma exhaust at several thousand Kelvin instantly compresses
-        // and partially vitrifies the snowpack underneath. We paint this into
-        // the deformation buffer as a high-compression, partially-glazed
-        // elongated ellipse pointing backward along the exhaust vector.
-        //
-        // Channels written:
-        //   B (compression) — denser, darker, tigher specular
-        //   A (ice)         — partially refrozen, specular and smooth
-        //   R (depression)  — slight crater from pressure wave
-        //   G (berm)        — minor displaced rim around crater
+        // 6. Environmental Snow Blast
         // ══════════════════════════════════════════════════════════════════
         if (this._deformation && turboK > 0.05 && isGrounded) {
-            // Blast footprint scales with throttle. At min turbo: subtle 0.9 m
-            // compressed patch. At max: a 2.2 m × 5.5 m glazed channel.
             const blastRadius   = 0.9  + turboK * 1.3;   // 0.9 → 2.2 m
             const blastDepth    = 0.010 + turboK * 0.030; // 1 → 4 cm depression
             const blastBerm     = 0.005 + turboK * 0.012; // slight raised rim
@@ -448,10 +587,9 @@ export class JetBoosterSystem {
             const blastIce      = 0.12 + turboK * 0.45;   // 0.12 → 0.57 ice glaze
             const blastElongate = 2.2  + turboK * 1.5;   // 2.2 → 3.7× elongation
             const blastEdge     = 0.35;                   // medium soft rim
-            // Blast centre: half a metre behind nozzle, at ground level
+
             const blastX = baseX - fwdX * 0.5;
             const blastZ = baseZ - fwdZ * 0.5;
-            // Yaw points into the exhaust stream (backward along facing)
             const blastYaw = facing + Math.PI;
 
             this._deformation.brush(
@@ -470,7 +608,7 @@ export class JetBoosterSystem {
         mat.setFloat("uTime", this.time);
         mat.setFloat("uIntensity", this.intensity);
         mat.setFloat("uFlutter", flutter);
-        mat.setFloat("uTurboK", turboK);   // drives tip-whip amplitude in vertex shader
+        mat.setFloat("uTurboK", turboK);
         mat.setColor3("uCoreColor", pal.core);
         mat.setColor3("uFlameColor", pal.flame);
         mat.setColor3("uEdgeColor", pal.edge);
@@ -497,6 +635,9 @@ export class JetBoosterSystem {
     async warmUp() {
         await whenReady(this.exhaustMatLeft, "jetExhaustLeft", [this.coneMeshLeft, false]);
         await whenReady(this.exhaustMatRight, "jetExhaustRight", [this.coneMeshRight, false]);
+        await whenReady(this.sigilMat, "jetSigil", [this.sigilMesh, false]);
+        await whenReady(this.nodeMatL, "jetNodeL", [this.nodeMeshL, false]);
+        await whenReady(this.nodeMatR, "jetNodeR", [this.nodeMeshR, false]);
         for (let i = 0; i < NUM_RINGS; i++) {
             await whenReady(this.ringMats[i], "jetRing_" + i, [this.ringMeshes[i], false]);
         }
@@ -507,6 +648,12 @@ export class JetBoosterSystem {
         this.coneMeshRight.dispose();
         this.exhaustMatLeft.dispose();
         this.exhaustMatRight.dispose();
+        this.sigilMesh.dispose();
+        this.nodeMeshL.dispose();
+        this.nodeMeshR.dispose();
+        this.sigilMat.dispose();
+        this.nodeMatL.dispose();
+        this.nodeMatR.dispose();
         for (let i = 0; i < NUM_RINGS; i++) {
             this.ringMeshes[i].dispose();
             this.ringMats[i].dispose();

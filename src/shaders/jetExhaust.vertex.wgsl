@@ -1,10 +1,9 @@
-// Jet Booster Exhaust Plume & Shock Diamonds — Vertex Shader (Babylon.js WebGPU / WGSL)
+// Arcane Solar-Plasma Plume & Chiral Filaments — Vertex Shader (Babylon.js WebGPU / WGSL)
 //
-// AAA turbulence model: 3-octave Kelvin-Helmholtz shear instability.
-// Real supersonic jet plumes exhibit:
-//   1. Multi-frequency flutter (broad instability envelope)
-//   2. Kelvin-Helmholtz vortex shedding at the shear boundary (hot core / cold ambient)
-//   3. Wild tip whip — the far end of the plume has no axial support and flails freely
+// AAA Arcane Plasma model:
+//   1. Helical Chiral Vortex Twist: Twin counter-rotating energy strands wrapping the core
+//   2. 3-Octave Kelvin-Helmholtz shear instability at the plasma-ambient boundary
+//   3. Tip-Whip flutter scaling with supersonic flow velocity
 
 attribute position: vec3f;
 attribute normal: vec3f;
@@ -35,21 +34,24 @@ fn main(input: VertexInputs) -> FragmentInputs {
     // Stretch length dynamically with turbo intensity
     localPos.y = localPos.y * uniforms.uLength;
 
-    // Tapering: nozzle is wider, pinches into Mach reflection zone, then re-expands
-    let taper = mix(1.0, 0.40 + 0.60 * sin(v * 3.14159), v);
+    // ── Helical Chiral Vortex Spiraling ──────────────────────────────────────
+    // The arcane plasma twists as it exits the stasis focus rings
+    let helixSpeed = 12.0 + uniforms.uTurboK * 24.0;
+    let helixAngle = (v * 4.0 * 3.14159) - (uniforms.uTime * helixSpeed);
+    let cosH = cos(helixAngle);
+    let sinH = sin(helixAngle);
+    let rx = localPos.x * cosH - localPos.z * sinH;
+    let rz = localPos.x * sinH + localPos.z * cosH;
+    let helixBlend = smoothstep(0.0, 0.4, v) * 0.45;
+    localPos.x = mix(localPos.x, rx, helixBlend);
+    localPos.z = mix(localPos.z, rz, helixBlend);
+
+    // Tapering: nozzle throat is focused, pinches into nodal Mach zone, then flares
+    let taper = mix(1.0, 0.38 + 0.62 * sin(v * 3.14159), v);
     localPos.x = localPos.x * uniforms.uRadius * taper;
     localPos.z = localPos.z * uniforms.uRadius * taper;
 
     // ── Multi-Octave Kelvin-Helmholtz Turbulence ──────────────────────────────
-    //
-    // Three octaves of flutter at prime-ratio speeds so they never constructively
-    // reinforce at the same phase — avoids the "throbbing" artefact of a single
-    // dominant frequency. The amplitude ratios follow a 1 / lacunarity^gain pattern
-    // (0.55 : 0.28 : 0.17) so the sum stays inside ±1.
-    //
-    // Shear layer: real KH instability rolls up at the hot/cold boundary. We
-    // approximate this by modulating amplitude with |sin(u*π)| — zero at the
-    // seam (u=0/1), maximum at the equator of the cylinder (u=0.5).
     let shearEnvelope = abs(sin(u * 3.14159)); // KH strongest at flow boundary
 
     let oct1 = sin(uniforms.uTime * 38.0  + v * 13.0 + u * 6.28318) * 0.55;
@@ -57,13 +59,10 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let oct3 = sin(uniforms.uTime * 127.0 + v * 52.0 + u * 9.42478) * 0.17;
     let fbm   = (oct1 + oct2 + oct3) * uniforms.uFlutter;
 
-    // Tip whip: the far end of the plume has zero axial momentum and flails wildly.
-    // Power curve on v steepens the effect toward the tip; turboK amplifies it
-    // further so at max throttle the tip traces a chaotic path.
+    // Tip whip: the far end of the plume has zero axial momentum and flails wildly
     let tipFactor  = pow(v, 1.35) * (0.7 + uniforms.uTurboK * 0.6);
 
-    // Orthogonal axis flutter: X and Z driven by different phases so the
-    // displacement traces an ellipse rather than a flat oscillation.
+    // Orthogonal axis flutter: X and Z driven by different phases
     let xDisplace = fbm * 0.10 * tipFactor * shearEnvelope;
     let zDisplace = cos(uniforms.uTime * 61.0 + v * 19.0 + u * 4.71239)
                   * uniforms.uFlutter * 0.08 * tipFactor;

@@ -77,6 +77,8 @@ import jetExhaustVert from "./jetExhaust.vertex.wgsl?raw";
 import jetExhaustFrag from "./jetExhaust.fragment.wgsl?raw";
 import jetRingVert from "./jetRing.vertex.wgsl?raw";
 import jetRingFrag from "./jetRing.fragment.wgsl?raw";
+import jetSigilVert from "./jetSigil.vertex.wgsl?raw";
+import jetSigilFrag from "./jetSigil.fragment.wgsl?raw";
 
 
 const INCLUDES = {
@@ -143,6 +145,8 @@ const SHADERS = {
     jetExhaustPixelShader: jetExhaustFrag,
     jetRingVertexShader: jetRingVert,
     jetRingPixelShader: jetRingFrag,
+    jetSigilVertexShader: jetSigilVert,
+    jetSigilPixelShader: jetSigilFrag,
 
     // The camera-space depth prepass. One fragment stage shared by everything
     // that has nothing to discard; the wake carries its own because it does.
