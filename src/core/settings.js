@@ -79,6 +79,8 @@ export const S = {
     deformResolution: 2048,
 
     // ------------------------------------------------------------- snow-surf
+    /** Unlimited booster energy mode (no drain, infinite thrust). */
+    unlimitedBooster: false,
     /** Height of the breaking wall thrown by a carve. */
     wakeHeight: 0.65,
     /** Density of the plume shed off the wake's lip. */
@@ -198,6 +200,7 @@ export const SCHEMA = [
     {
         group: "Snow-surf",
         items: [
+            { k: "unlimitedBooster", l: "Unlimited booster", t: "b" },
             { k: "wakeHeight", l: "Wake height", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "wakeSpray", l: "Plume density", t: "f", min: 0, max: 2.5, step: 0.01 },
             { k: "windStreaks", l: "Speed streaks", t: "b" },

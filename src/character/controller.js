@@ -814,7 +814,13 @@ export class CharacterController {
                 }
             }
 
-            if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
+            if (S.unlimitedBooster) {
+                // Unlimited Booster Mode: Infinite energy, zero lockout, continuous full power
+                this.energy = this.maxEnergy;
+                this.energyExhausted = false;
+                this.isBoosting = wantsSurfBoost;
+                this._energyRegenTimer = 0;
+            } else if (wantsSurfBoost && !this.energyExhausted && this.energy > 0) {
                 // If starting from cold boost, require at least energyActivationCost
                 const isColdStart = !this._prevBoosting && this._ignitionTimer <= 0;
                 if (isColdStart && this.energy < this.energyActivationCost) {
@@ -846,6 +852,10 @@ export class CharacterController {
             this.isBoosting = false;
             this._boostHoldTimer = 0;
             this._energyRegenTimer = this.energyRegenDelay;
+            if (S.unlimitedBooster) {
+                this.energy = this.maxEnergy;
+                this.energyExhausted = false;
+            }
         }
     }
 
@@ -864,7 +874,9 @@ export class CharacterController {
         if (justStartedBoost) {
             // Cold-Start Ignition Detonation: only fires if ignition cooldown has expired
             if (this._ignitionTimer <= 0) {
-                this.energy = Math.max(0, this.energy - this.energyActivationCost);
+                if (!S.unlimitedBooster) {
+                    this.energy = Math.max(0, this.energy - this.energyActivationCost);
+                }
                 this.justIgnitedTurbo = true;
                 this.recoilKick = 1.0;
                 this.recoilKickVel = -12.0;
@@ -948,6 +960,7 @@ export class CharacterController {
 
     /** Get current booster energy level (0..maxEnergy). */
     getEnergy() {
+        if (S.unlimitedBooster) return this.maxEnergy;
         return this.energy;
     }
 
@@ -958,6 +971,7 @@ export class CharacterController {
 
     /** Get normalized booster energy fraction (0..1). */
     getEnergyFraction() {
+        if (S.unlimitedBooster) return 1.0;
         return this.energy / this.maxEnergy;
     }
 
@@ -971,6 +985,7 @@ export class CharacterController {
 
     /** Check if booster is currently exhausted/locked out. */
     isEnergyExhausted() {
+        if (S.unlimitedBooster) return false;
         return this.energyExhausted;
     }
 
