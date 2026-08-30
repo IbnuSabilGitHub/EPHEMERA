@@ -60,6 +60,15 @@ export const RINGS_CONFIG = {
     outerRadius: 1.0,      // Normalized outer rim
 };
 
+export const EMBER_CONFIG = {
+    count: 72,             // Pool capacity for supersonic ember sparks
+    minLife: 0.10,         // Minimum lifespan seconds
+    maxLife: 0.26,         // Maximum lifespan seconds
+    ejectSpeedMin: 24.0,   // Supersonic backward ejection m/s
+    ejectSpeedMax: 54.0,   // High-speed ejection m/s
+    spreadCone: 0.16,      // Cone half-angle in radians
+};
+
 // Skin palette exhaust color mappings (Magical Arcane Spectra)
 export const JET_PALETTES = {
     ice: {
@@ -101,6 +110,9 @@ const _rotMat = new Matrix();
 const _scaleMat = new Matrix();
 const _transMat = new Matrix();
 const _scratchCam = new Vector3(0, 5, -10);
+const _scratchCamRight = new Vector3(1, 0, 0);
+const _scratchCamUp = new Vector3(0, 1, 0);
+const _scratchCamPos = new Vector3(0, 5, -10);
 
 // ══════════════════════════════════════════════════════════════════════
 // 2. JET BOOSTER SYSTEM CLASS
@@ -122,6 +134,9 @@ export class JetBoosterSystem {
         this._prevTurboK = 0;
         this._ringSpawnTimer = 0;
         this._ignitionFlashTimer = 0;
+        this._lastScorchX = undefined;
+        this._lastScorchZ = undefined;
+        this._emberSpawnAccum = 0;
 
         // 1. Single Central Dynamic Flame Ribbon
         this.trail = this._initTrailData();
@@ -168,6 +183,29 @@ export class JetBoosterSystem {
             this.ringMeshes.push(rMesh);
             this.ringMats.push(rMat);
         }
+
+        // 4. Supersonic Ember Spark Flecks System
+        this.embers = [];
+        for (let i = 0; i < EMBER_CONFIG.count; i++) {
+            this.embers.push({
+                x: 0, y: 0, z: 0,
+                vx: 0, vy: 0, vz: 0,
+                age: 1.0,
+                life: 0.20,
+                size: 0.045,
+                r: 1, g: 1, b: 1, a: 0,
+                active: false,
+            });
+        }
+        this._emberDataBuffer = new Float32Array(EMBER_CONFIG.count * 4 * 4);
+        this._emberVelBuffer = new Float32Array(EMBER_CONFIG.count * 4 * 4);
+        this._emberColorBuffer = new Float32Array(EMBER_CONFIG.count * 4 * 4);
+
+        this.emberMesh = this._buildEmberMesh("jetEmberMesh");
+        this.emberMat = this._makeEmberMaterial("jetEmberMat");
+        this.emberMesh.material = this.emberMat;
+        this.emberMesh.renderingGroupId = 2;
+        this.emberMesh.isVisible = false;
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -253,7 +291,10 @@ export class JetBoosterSystem {
             this._renderLightSpill(character, waistY, fwdX, fwdZ, rgtX, rgtZ, turboK, pal);
         }
 
-        // 5. Terrain Scorch Trench & Explosive Particle Dust Blast
+        // 5. Supersonic Ember Spark Flecks Streaming & Detonation Bursts
+        this._updateEmberSparks(dt, character, _posL, _posR, fwdX, fwdZ, rgtX, rgtZ, pal, turboK, visible, justIgnited);
+
+        // 6. Terrain Scorch Trench & Explosive Particle Dust Blast
         this._applyTerrainDeformation(
             character, facing, fwdX, fwdZ, rgtX, rgtZ, carve,
             turboK, isGrounded, isSurfing, justIgnited, visible, deformation, spray
@@ -452,25 +493,26 @@ export class JetBoosterSystem {
         }
     }
 
-    /** Apply physical ground impact (snow crater, thermal melt trench, and powder/spark spray). */
+    /** Apply physical ground impact (continuous snow trench on snow field, razor ice sparks & clean reflections on ice lake). */
     _applyTerrainDeformation(character, facing, fwdX, fwdZ, rgtX, rgtZ, carve, turboK, isGrounded, isSurfing, justIgnited, visible, deformation, spray) {
         const iceFactor = character.iceFactor || 0;
-        const snowWeight = Math.max(0, 1.0 - iceFactor * 1.2);
-        const onIce = iceFactor > 0.25;
+        const snowWeight = Math.max(0, 1.0 - iceFactor * 1.5);
+        const onIce = iceFactor > 0.15;
 
-        // A. Sudden Ignition Shockwave Blast
+        // A. Sudden Ignition Shockwave Blast (Detonation flash)
         if (justIgnited && isGrounded) {
             const blastX = character.position.x - fwdX * 0.70;
             const blastZ = character.position.z - fwdZ * 0.70;
 
-            if (deformation) {
-                const blastDepth = 0.18 * snowWeight + 0.012 * iceFactor;
-                const blastBerm = 0.10 * snowWeight; // Solid ice never displaces berms
-                const blastRadius = 1.10 * snowWeight + 0.30 * iceFactor;
-                const blastElong = 1.3 * snowWeight + 2.5 * iceFactor;
-                deformation.brush(blastX, blastZ, blastRadius, blastDepth, blastBerm, 0.95, 1.0, facing, blastElong, onIce ? 0.08 : 0.40);
+            // Stamp blast crater only on soft snow (never on solid glass ice)
+            if (deformation && snowWeight > 0.05) {
+                const blastDepth = 0.18 * snowWeight;
+                const blastBerm = 0.10 * snowWeight;
+                const blastRadius = 1.10 * snowWeight;
+                deformation.brush(blastX, blastZ, blastRadius, blastDepth, blastBerm, 0.95, 1.0, facing, 1.3, 0.40);
             }
 
+            // Radial explosive shockwave particles
             if (spray) {
                 if (!onIce) {
                     const blastCount = 32;
@@ -488,44 +530,68 @@ export class JetBoosterSystem {
                         spray.emit(px, py, pz, vx, vy, vz, size, life, 0, 2.6);
                     }
                 } else if (spray.emitIceSparks) {
-                    spray.emitIceSparks(blastX, character.position.y + 0.06, blastZ, -fwdX * 4.0, 1.2, -fwdZ * 4.0, 12, 1.3);
+                    spray.emitIceSparks(blastX, character.position.y + 0.06, blastZ, -fwdX * 5.0, 1.3, -fwdZ * 5.0, 14, 1.4);
                 }
             }
         }
 
-        // B. Continuous Thermal Snow Trench & Billowing Particles While Active
+        // B. Continuous Thermal Snow Trench (sub-stepped along path to eliminate dashed zipper lines) & Billowing Dust
         if (visible && isGrounded && isSurfing) {
             const scorchDist = 0.60 + turboK * 0.35;
             const scorchX = character.position.x - fwdX * scorchDist;
             const scorchZ = character.position.z - fwdZ * scorchDist;
 
-            if (deformation) {
-                const trenchRadius = (0.42 + turboK * 0.28) * snowWeight + (0.05 + turboK * 0.03) * iceFactor;
-                const trenchDepth = (0.070 + turboK * 0.085) * snowWeight + (0.008 + turboK * 0.008) * iceFactor;
-                const trenchBerm = (0.045 + turboK * 0.055) * snowWeight;
-                const trenchElong = (2.0 + turboK * 1.5) * snowWeight + (5.0 + turboK * 2.0) * iceFactor;
-                deformation.brush(scorchX, scorchZ, trenchRadius, trenchDepth, trenchBerm, 0.95, 1.0, facing, trenchElong, onIce ? 0.05 : 0.25);
+            // Only stamp thermal ditch on soft snow with sub-stepping for seamless, unbroken trench lines.
+            // On solid ice lake, deformation is completely skipped to avoid broken/dashed zipper decals.
+            if (deformation && snowWeight > 0.05) {
+                const prevX = (this._lastScorchX !== undefined) ? this._lastScorchX : scorchX;
+                const prevZ = (this._lastScorchZ !== undefined) ? this._lastScorchZ : scorchZ;
+                this._lastScorchX = scorchX;
+                this._lastScorchZ = scorchZ;
+
+                const dist = Math.hypot(scorchX - prevX, scorchZ - prevZ);
+                const subSteps = Math.min(8, Math.max(1, Math.ceil(dist / 0.16)));
+
+                const trenchRadius = (0.38 + turboK * 0.22) * snowWeight;
+                const trenchDepth = (0.065 + turboK * 0.075) * snowWeight;
+                const trenchBerm = (0.040 + turboK * 0.050) * snowWeight;
+
+                for (let s = 0; s < subSteps; s++) {
+                    const t = (s + 1) / subSteps;
+                    const px = prevX + (scorchX - prevX) * t;
+                    const pz = prevZ + (scorchZ - prevZ) * t;
+                    deformation.brush(px, pz, trenchRadius, trenchDepth, trenchBerm, 0.95, 1.0, facing, 1.4, 0.30);
+                }
+            } else {
+                this._lastScorchX = undefined;
+                this._lastScorchZ = undefined;
             }
 
+            // Particle emission from ground impact:
             if (spray) {
-                const puffs = Math.floor((3 + Math.floor(turboK * 4)) * snowWeight);
-                for (let i = 0; i < puffs; i++) {
-                    const sx = scorchX + (Math.random() - 0.5) * 0.35;
-                    const sz = scorchZ + (Math.random() - 0.5) * 0.35;
-                    const sy = character.position.y + 0.06 + Math.random() * 0.08;
-                    const bvx = -fwdX * (8.0 + Math.random() * 9.0) - rgtX * (carve * 4.0) + (Math.random() - 0.5) * 2.2;
-                    const bvy = 0.8 + Math.random() * 2.2;
-                    const bvz = -fwdZ * (8.0 + Math.random() * 9.0) - rgtZ * (carve * 4.0) + (Math.random() - 0.5) * 2.2;
-                    const pSize = 0.16 + Math.random() * 0.20;
-                    const pLife = 0.40 + Math.random() * 0.30;
-                    spray.emit(sx, sy, sz, bvx, bvy, bvz, pSize, pLife, 0, 3.0);
+                if (snowWeight > 0.05) {
+                    const puffs = Math.floor((3 + Math.floor(turboK * 4)) * snowWeight);
+                    for (let i = 0; i < puffs; i++) {
+                        const sx = scorchX + (Math.random() - 0.5) * 0.35;
+                        const sz = scorchZ + (Math.random() - 0.5) * 0.35;
+                        const sy = character.position.y + 0.06 + Math.random() * 0.08;
+                        const bvx = -fwdX * (8.0 + Math.random() * 9.0) - rgtX * (carve * 4.0) + (Math.random() - 0.5) * 2.2;
+                        const bvy = 0.8 + Math.random() * 2.2;
+                        const bvz = -fwdZ * (8.0 + Math.random() * 9.0) - rgtZ * (carve * 4.0) + (Math.random() - 0.5) * 2.2;
+                        const pSize = 0.16 + Math.random() * 0.20;
+                        const pLife = 0.40 + Math.random() * 0.30;
+                        spray.emit(sx, sy, sz, bvx, bvy, bvz, pSize, pLife, 0, 3.0);
+                    }
                 }
 
                 if (onIce && spray.emitIceSparks) {
-                    const sparkCount = (Math.abs(carve) > 0.20) ? 3 : 1;
-                    spray.emitIceSparks(scorchX, character.position.y + 0.05, scorchZ, -fwdX * 7.0, 0.9, -fwdZ * 7.0, sparkCount, 1.1);
+                    const sparkCount = (Math.abs(carve) > 0.20) ? 4 : 2;
+                    spray.emitIceSparks(scorchX, character.position.y + 0.05, scorchZ, -fwdX * 8.0, 0.9, -fwdZ * 8.0, sparkCount, 1.2);
                 }
             }
+        } else {
+            this._lastScorchX = undefined;
+            this._lastScorchZ = undefined;
         }
     }
 
@@ -885,6 +951,253 @@ export class JetBoosterSystem {
         return mat;
     }
 
+    /**
+     * Simulate and render supersonic ember spark flecks streaming from nozzle exhausts.
+     */
+    _updateEmberSparks(dt, character, posL, posR, fwdX, fwdZ, rgtX, rgtZ, pal, turboK, visible, justIgnited) {
+        // 1. Spark Ejection Controller
+        if (justIgnited) {
+            // Explosive detonation spark burst
+            const burstCount = 22;
+            for (let i = 0; i < burstCount; i++) {
+                this._spawnEmber(
+                    _posCenter.x, _posCenter.y, _posCenter.z,
+                    -fwdX, -fwdZ,
+                    character, pal, turboK, true
+                );
+            }
+        } else if (visible && turboK > 0.05) {
+            const emitRate = 80 + turboK * 220; // 80 to 300 sparks/sec
+            this._emberSpawnAccum += dt * emitRate;
+            const toSpawn = Math.min(8, Math.floor(this._emberSpawnAccum));
+            if (toSpawn > 0) {
+                this._emberSpawnAccum -= toSpawn;
+                for (let i = 0; i < toSpawn; i++) {
+                    const useLeft = (Math.random() < 0.5);
+                    const origin = useLeft ? posL : posR;
+                    this._spawnEmber(
+                        origin.x, origin.y, origin.z,
+                        -fwdX, -fwdZ,
+                        character, pal, turboK, false
+                    );
+                }
+            }
+        }
+
+        // 2. Camera Orientation for Billboarding
+        const cam = this.scene.activeCamera;
+        if (cam) {
+            const v = cam.getViewMatrix();
+            _scratchCamRight.set(v.m[0], v.m[4], v.m[8]);
+            _scratchCamUp.set(v.m[1], v.m[5], v.m[9]);
+            _scratchCamPos.copyFrom(cam.globalPosition || cam.position);
+        }
+
+        // 3. Physics Step & Buffer Packing
+        let liveCount = 0;
+        const dBuf = this._emberDataBuffer;
+        const vBuf = this._emberVelBuffer;
+        const cBuf = this._emberColorBuffer;
+
+        for (let i = 0; i < EMBER_CONFIG.count; i++) {
+            const em = this.embers[i];
+            if (!em.active) {
+                // Zero scale collapses unused quad vertices
+                for (let c = 0; c < 4; c++) {
+                    const idx = (i * 4 + c) * 4;
+                    dBuf[idx + 3] = 0;
+                    cBuf[idx + 3] = 0;
+                }
+                continue;
+            }
+
+            em.age += dt;
+            if (em.age >= em.life) {
+                em.active = false;
+                for (let c = 0; c < 4; c++) {
+                    const idx = (i * 4 + c) * 4;
+                    dBuf[idx + 3] = 0;
+                    cBuf[idx + 3] = 0;
+                }
+                continue;
+            }
+
+            liveCount++;
+            const age01 = em.age / em.life;
+
+            // Supersonic drag, micro-gravity, and high-frequency turbulent flutter
+            const dragK = Math.exp(-2.5 * dt);
+            em.vx = em.vx * dragK + (Math.random() - 0.5) * 8.0 * dt;
+            em.vy = (em.vy - 3.2 * dt) * dragK + (Math.random() - 0.5) * 6.0 * dt;
+            em.vz = em.vz * dragK + (Math.random() - 0.5) * 8.0 * dt;
+
+            em.x += em.vx * dt;
+            em.y += em.vy * dt;
+            em.z += em.vz * dt;
+
+            // Pack 4 quad vertices
+            for (let c = 0; c < 4; c++) {
+                const idx = (i * 4 + c) * 4;
+                dBuf[idx] = em.x;
+                dBuf[idx + 1] = em.y;
+                dBuf[idx + 2] = em.z;
+                dBuf[idx + 3] = em.size;
+
+                vBuf[idx] = em.vx;
+                vBuf[idx + 1] = em.vy;
+                vBuf[idx + 2] = em.vz;
+                vBuf[idx + 3] = age01;
+
+                cBuf[idx] = em.r;
+                cBuf[idx + 1] = em.g;
+                cBuf[idx + 2] = em.b;
+                cBuf[idx + 3] = em.a;
+            }
+        }
+
+        if (liveCount > 0) {
+            this.emberMesh.isVisible = true;
+            this.emberMesh.updateVerticesData("emberData", dBuf);
+            this.emberMesh.updateVerticesData("emberVel", vBuf);
+            this.emberMesh.updateVerticesData("emberColor", cBuf);
+
+            this.emberMat.setMatrix("viewProjection", this.scene.getTransformMatrix());
+            this.emberMat.setVector3("camRight", _scratchCamRight);
+            this.emberMat.setVector3("camUp", _scratchCamUp);
+            this.emberMat.setVector3("cameraPos", _scratchCamPos);
+        } else {
+            this.emberMesh.isVisible = false;
+        }
+    }
+
+    _spawnEmber(x, y, z, ejectX, ejectZ, character, pal, turboK, isDetonation) {
+        let slot = null;
+        for (let i = 0; i < EMBER_CONFIG.count; i++) {
+            if (!this.embers[i].active) {
+                slot = this.embers[i];
+                break;
+            }
+        }
+        if (!slot) return;
+
+        slot.active = true;
+        slot.age = 0;
+        slot.life = isDetonation 
+            ? (0.18 + Math.random() * 0.16) 
+            : (EMBER_CONFIG.minLife + Math.random() * (EMBER_CONFIG.maxLife - EMBER_CONFIG.minLife));
+
+        slot.x = x + (Math.random() - 0.5) * 0.08;
+        slot.y = y + (Math.random() - 0.5) * 0.08;
+        slot.z = z + (Math.random() - 0.5) * 0.08;
+
+        const speed = isDetonation
+            ? (32.0 + Math.random() * 36.0)
+            : (EMBER_CONFIG.ejectSpeedMin + Math.random() * (EMBER_CONFIG.ejectSpeedMax - EMBER_CONFIG.ejectSpeedMin) * (0.8 + turboK * 0.5));
+
+        // Supersonic cone ejection
+        const spread = isDetonation ? 0.80 : EMBER_CONFIG.spreadCone;
+        const rx = (Math.random() - 0.5) * spread;
+        const ry = (Math.random() - 0.5) * spread;
+        const rz = (Math.random() - 0.5) * spread;
+
+        const charVx = character.velocity?.x || 0;
+        const charVy = character.velocity?.y || 0;
+        const charVz = character.velocity?.z || 0;
+
+        slot.vx = (ejectX + rx) * speed + charVx * 0.35;
+        slot.vy = ry * speed * 0.5 + charVy * 0.35 + (isDetonation ? 2.2 : 0.6);
+        slot.vz = (ejectZ + rz) * speed + charVz * 0.35;
+
+        slot.size = isDetonation 
+            ? (0.052 + Math.random() * 0.040)
+            : (0.032 + Math.random() * 0.032 * (1.0 + turboK * 0.5));
+
+        // Color blending: mostly hot elemental flame with white-hot core
+        const whiteHot = (Math.random() < 0.45);
+        if (whiteHot) {
+            slot.r = pal.core.r;
+            slot.g = pal.core.g;
+            slot.b = pal.core.b;
+            slot.a = 2.4 + turboK * 1.4;
+        } else {
+            slot.r = pal.flame.r;
+            slot.g = pal.flame.g;
+            slot.b = pal.flame.b;
+            slot.a = 1.9 + turboK * 1.2;
+        }
+    }
+
+    _buildEmberMesh(name) {
+        const count = EMBER_CONFIG.count;
+        const positions = new Float32Array(count * 4 * 3);
+        const uvs = new Float32Array(count * 4 * 2);
+        const indices = new Uint32Array(count * 6);
+        const emberData = new Float32Array(count * 4 * 4);
+        const emberVel = new Float32Array(count * 4 * 4);
+        const emberColor = new Float32Array(count * 4 * 4);
+
+        const CORNERS = [-1, -1, 1, -1, 1, 1, -1, 1];
+        const UV_CORNERS = [0, 0, 1, 0, 1, 1, 0, 1];
+
+        for (let i = 0; i < count; i++) {
+            for (let c = 0; c < 4; c++) {
+                const vi = (i * 4 + c);
+                const po = vi * 3;
+                positions[po] = CORNERS[c * 2];
+                positions[po + 1] = CORNERS[c * 2 + 1];
+                positions[po + 2] = 0;
+
+                const uo = vi * 2;
+                uvs[uo] = UV_CORNERS[c * 2];
+                uvs[uo + 1] = UV_CORNERS[c * 2 + 1];
+            }
+            const b = i * 4;
+            const q = i * 6;
+            indices[q] = b;
+            indices[q + 1] = b + 1;
+            indices[q + 2] = b + 2;
+            indices[q + 3] = b;
+            indices[q + 4] = b + 2;
+            indices[q + 5] = b + 3;
+        }
+
+        const mesh = new Mesh(name, this.scene);
+        const vd = new VertexData();
+        vd.positions = positions;
+        vd.uvs = uvs;
+        vd.indices = indices;
+        vd.applyToMesh(mesh, true); // dynamic
+
+        mesh.setVerticesData("emberData", emberData, true, 4);
+        mesh.setVerticesData("emberVel", emberVel, true, 4);
+        mesh.setVerticesData("emberColor", emberColor, true, 4);
+
+        mesh.isPickable = false;
+        mesh.alwaysSelectAsActiveMesh = true;
+        mesh.doNotSyncBoundingInfo = true;
+        mesh.renderingGroupId = 2;
+        return mesh;
+    }
+
+    _makeEmberMaterial(name) {
+        const mat = new ShaderMaterial(
+            name,
+            this.scene,
+            { vertex: "jetEmber", fragment: "jetEmber" },
+            {
+                attributes: ["position", "uv", "emberData", "emberVel", "emberColor"],
+                uniforms: ["viewProjection", "camRight", "camUp", "cameraPos"],
+                shaderLanguage: ShaderLanguage.WGSL,
+            }
+        );
+        mat.backFaceCulling = false;
+        mat.alphaMode = Constants.ALPHA_ADD;
+        mat.disableDepthWrite = true;
+        mat.needAlphaBlending = () => true;
+        mat.needAlphaTesting = () => false;
+        return mat;
+    }
+
     // ══════════════════════════════════════════════════════════════════
     // LIFECYCLE MANAGEMENT
     // ══════════════════════════════════════════════════════════════════
@@ -892,6 +1205,7 @@ export class JetBoosterSystem {
     async warmUp() {
         await whenReady(this.exhaustMat, "jetExhaustMat", [this.trailMesh, false]);
         await whenReady(this.sigilMat, "jetSigilMat", [this.sigilMesh, false]);
+        await whenReady(this.emberMat, "jetEmberMat", [this.emberMesh, false]);
     }
 
     dispose() {
@@ -905,6 +1219,9 @@ export class JetBoosterSystem {
         this.nodeMeshR?.dispose();
         this.nodeMatL?.dispose();
         this.nodeMatR?.dispose();
+
+        this.emberMesh?.dispose();
+        this.emberMat?.dispose();
 
         for (let i = 0; i < this.ringMeshes.length; i++) {
             this.ringMeshes[i]?.dispose();

@@ -88,43 +88,63 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let streamSpeed = 12.0 + turbo * 20.0;
 
     // ══════════════════════════════════════════════════════════════════════
-    // 1. Fluidic Flame Tendrils
-    // ══════════════════════════════════════════════════════════════════
+    // 1. Fluidic Flame Tendrils & Core Flow
+    // ══════════════════════════════════════════════════════════════════════
     let flame = flameNoise(vec2f(u * 2.0, v * 1.6), t, streamSpeed);
 
     // Subtle spine filament
     let spineStreak = sin(u * 6.28318 - v * 16.0 + t * 24.0) * 0.5 + 0.5;
     let spineRibbon = pow(spineStreak, 4.0) * (1.0 - v * 0.6);
 
-    // ══════════════════════════════════════════════════════════════════
-    // 2. Controlled Center Core (Clean & Non-Glaring)
-    // ══════════════════════════════════════════════════════════════════
+    // ══════════════════════════════════════════════════════════════════════
+    // 2. Supersonic Mach Shock Diamonds (Periodic Standing Compression Nodes)
+    // ══════════════════════════════════════════════════════════════════════
+    // Standing compression nodes formed along nozzle throat axis (v ~ 0.03 .. 0.45)
+    let diamondFreq = 16.0 + turbo * 4.0;
+    let diamondOffset = v * diamondFreq - t * 2.2;
+    let diamondPhase = abs(fract(diamondOffset) - 0.5) * 2.0; // 0 at center, 1 at boundary
+    
+    // Rhombus / diamond SDF envelope along ribbon width
+    let diamondDist = diamondPhase * 1.6 + centerDist * 2.6;
+    let diamondShape = clamp(1.0 - diamondDist, 0.0, 1.0);
+    
+    // Longitudinal envelope: concentrated near the nozzle throat (peaks at v ~ 0.06..0.38, fades at tail)
+    let diamondZone = smoothstep(0.02, 0.07, v) * smoothstep(0.50, 0.16, v);
+    let shockDiamonds = pow(diamondShape, 2.2) * diamondZone * (1.4 + turbo * 2.2);
+
+    // Ultra-bright incandescent diamond focal point
+    let diamondCoreDist = diamondPhase * 2.8 + centerDist * 3.8;
+    let diamondCore = pow(clamp(1.0 - diamondCoreDist, 0.0, 1.0), 3.5) * diamondZone * (2.2 + turbo * 2.8);
+
+    // ══════════════════════════════════════════════════════════════════════
+    // 3. Controlled Center Core & Shockwave Blending
+    // ══════════════════════════════════════════════════════════════════════
     let coreLine = smoothstep(0.70, 0.0, centerDist);
     let throatGlow = smoothstep(0.20, 0.0, v) * 0.8;
 
-    // ══════════════════════════════════════════════════════════════════
-    // 3. Balanced Color Composition (Pleasing, Elegant Electric Blue)
-    // ══════════════════════════════════════════════════════════════════
-    // Soft White Core
-    let colWhite = vec3f(1.0, 1.0, 1.0) * (pow(coreLine, 2.8) * 1.35 + throatGlow * 1.2);
+    // ══════════════════════════════════════════════════════════════════════
+    // 4. Balanced Color Composition (Incandescent White-Hot & Elemental Flame)
+    // ══════════════════════════════════════════════════════════════════════
+    // Incandescent White Core & Shock Diamond Starburst Nodes
+    let colWhite = vec3f(1.0, 1.0, 1.0) * (pow(coreLine, 2.8) * 1.35 + throatGlow * 1.2 + diamondCore * 2.8);
 
-    // Radiant Cyan/Blue Flame Body
-    let colFlame = uniforms.uFlameColor * (coreLine * 1.6 + flame * 1.8 + spineRibbon * 1.4);
+    // Radiant Cyan/Blue/Elemental Flame Body
+    let colFlame = uniforms.uFlameColor * (coreLine * 1.5 + flame * 1.7 + spineRibbon * 1.3 + shockDiamonds * 2.6);
 
-    // Deep Cobalt/Violet Edge Tone
-    let colEdge = uniforms.uEdgeColor * (fresnel * 1.3 + (1.0 - coreLine) * 1.0);
+    // Deep Cobalt/Violet/Edge Radiance
+    let colEdge = uniforms.uEdgeColor * (fresnel * 1.3 + (1.0 - coreLine) * 1.0 + shockDiamonds * 0.6);
 
     let totalRgb = (colWhite + colFlame + colEdge) * uniforms.uIntensity * (0.95 + turbo * 0.45);
 
     // ══════════════════════════════════════════════════════════════════
-    // 4. Swift & Organic Dissipation at Tail
+    // 5. Swift & Organic Dissipation at Tail
     // ══════════════════════════════════════════════════════════════════
     let edgeErosion = smoothstep(0.10, 0.65, flame + (1.0 - centerDist) * 0.5);
     // Smooth quadratic fade out along trail
     let tailFade = pow(v, 1.6);
     
     let alpha = clamp(
-        (coreLine * 0.85 + flame * 0.75 + throatGlow * 0.6 + fresnel * 0.35)
+        (coreLine * 0.85 + flame * 0.75 + throatGlow * 0.6 + shockDiamonds * 0.8 + fresnel * 0.35)
         * edgeErosion
         * (1.0 - tailFade)
         * uniforms.uIntensity,
