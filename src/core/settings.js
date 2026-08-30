@@ -79,10 +79,10 @@ export const S = {
     deformResolution: 2048,
 
     // ------------------------------------------------------------- snow-surf
-    /** Height of the breaking wall thrown by a carve, as a multiple of 1.45 m. */
-    wakeHeight: 1.0,
+    /** Height of the breaking wall thrown by a carve. */
+    wakeHeight: 0.65,
     /** Density of the plume shed off the wake's lip. */
-    wakeSpray: 1.0,
+    wakeSpray: 0.65,
     /** Screen-space speed streaks while surfing. */
     windStreaks: true,
     streakStrength: 1.0,
