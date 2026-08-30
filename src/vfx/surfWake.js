@@ -333,9 +333,15 @@ export class SurfWake {
         // Speed sets how much snow there is to throw; the surf blend eases the
         // whole thing in and out so entering and leaving are never a switch.
         // On ice, heavy snow wake wall height is cross-faded smoothly to 0.
+        // Dynamic speed scaling: scales smoothly from 0 at slow speeds, 1.0 at standard cruising (12m/s),
+        // and increases tastefully up to +50% at high/supersonic speeds without excessive clipping.
         const smoothIce = (this.terrain && this.terrain.isIceAt) ? this.terrain.isIceAt(bx, bz) : (ch.iceFactor || 0);
         const snowScale = (1.0 - smoothIce) * (1.0 - smoothIce);
-        this._strength[i] = ch.surf * clamp01((ch.speed - 2.2) / 9.0) * snowScale;
+        const baseSpeed01 = clamp01((ch.speed - 2.0) / 10.0);
+        const extraSpeed = Math.max(0, ch.speed - 12.0);
+        const speedBoost = 0.50 * (1.0 - Math.exp(-extraSpeed / 18.0));
+        const dynamicSpeedMult = baseSpeed01 * (1.0 + speedBoost);
+        this._strength[i] = ch.surf * dynamicSpeedMult * snowScale;
         this._carve[i] = ch.carve;
 
 
@@ -475,12 +481,14 @@ export class SurfWake {
         const travelled = ch.speed * dt;
         this._icePlumeOwed = (this._icePlumeOwed || 0) + travelled;
 
-        // Controlled, tasteful particle density (not exaggerated)
-        const perMetre = (12 + carve * 32) * iceWeight;
+        // Controlled, tasteful particle density with dynamic speed scaling
+        const extraIceSpeed = Math.max(0, ch.speed - 12.0);
+        const dynamicIceBoost = 1.0 + 0.40 * (1.0 - Math.exp(-extraIceSpeed / 16.0));
+        const perMetre = (12 + carve * 32) * iceWeight * dynamicIceBoost;
         let count = (this._icePlumeOwed * perMetre) | 0;
         if (count > 0) {
             this._icePlumeOwed -= count / perMetre;
-            if (count > 16) count = 16;
+            if (count > 18) count = 18;
 
             const yaw = ch.facing;
             const rx = Math.cos(yaw);
@@ -523,11 +531,19 @@ export class SurfWake {
         this._plumeOwed += travelled;
         this._driftOwed += travelled;
 
-        const perMetre = 88 * S.wakeSpray * snowWeight;
+        // Dynamic speed scaling for plume density:
+        // Grows smoothly from 0 at slow entry speeds, reaches 1.0 at standard cruising (12m/s),
+        // and increases smoothly up to +55% at high/supersonic speeds without overwhelming the screen.
+        const baseSpray01 = clamp01((ch.speed - 2.5) / 9.5);
+        const extraSpraySpeed = Math.max(0, ch.speed - 12.0);
+        const dynamicSprayBoost = 0.55 * (1.0 - Math.exp(-extraSpraySpeed / 16.0));
+        const dynamicSprayScale = baseSpray01 * (1.0 + dynamicSprayBoost);
+
+        const perMetre = 88 * S.wakeSpray * dynamicSprayScale * snowWeight;
         let count = (this._plumeOwed * perMetre) | 0;
         if (count > 0) {
             this._plumeOwed -= count / (perMetre > 0.001 ? perMetre : 1);
-            if (count > 150) count = 150;
+            if (count > 160) count = 160;
 
             const span = Math.min(n - 1, 15);
 
@@ -595,7 +611,7 @@ export class SurfWake {
             }
         }
 
-        const driftPerMetre = 1.2 * S.wakeSpray * snowWeight;
+        const driftPerMetre = 1.2 * S.wakeSpray * dynamicSprayScale * snowWeight;
         let drift = (this._driftOwed * driftPerMetre) | 0;
         if (drift > 0) {
             this._driftOwed -= drift / (driftPerMetre > 0.001 ? driftPerMetre : 1);
