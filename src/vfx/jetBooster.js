@@ -45,9 +45,7 @@ export const SIGIL_CONFIG = {
     carveDrift: 0.10,      // Centrifugal slip displacement
 };
 
-export const NODE_CONFIG = {
-    radius: 0.12,          // Stasis focus ring radius
-    segs: 16,              // Radial resolution
+export const NOZZLE_CONFIG = {
     waistOffset: 0.78,     // Vertical height from character base
     backOffset: -0.28,     // Forward/backward offset
     span: 0.12,            // Lateral offset from spine center
@@ -100,8 +98,6 @@ export const JET_PALETTES = {
 
 // Scratch matrices & vectors (zero per-frame runtime allocations)
 const _worldSigil = new Matrix();
-const _worldNodeL = new Matrix();
-const _worldNodeR = new Matrix();
 const _worldRing = new Matrix();
 const _posCenter = new Vector3();
 const _posL = new Vector3();
@@ -145,23 +141,12 @@ export class JetBoosterSystem {
         this.trailMesh.material = this.exhaustMat;
         this.trailMesh.renderingGroupId = 2;
 
-        // 2. Lumbar Arcane Sigil & Dual Stasis Focus Nodes
+        // 2. Sacred Lumbar Arcane Sigil
         this.sigilMesh = this._buildDiskMesh("jetSigilMesh", SIGIL_CONFIG.radius, SIGIL_CONFIG.segs);
         this.sigilMat = this._makeSigilMaterial("jetSigilMat");
         this.sigilMesh.material = this.sigilMat;
         this.sigilMesh.renderingGroupId = 2;
         this.sigilMesh.isVisible = false;
-
-        this.nodeMeshL = this._buildDiskMesh("jetNodeMeshL", NODE_CONFIG.radius, NODE_CONFIG.segs);
-        this.nodeMeshR = this._buildDiskMesh("jetNodeMeshR", NODE_CONFIG.radius, NODE_CONFIG.segs);
-        this.nodeMatL = this._makeSigilMaterial("jetNodeMatL");
-        this.nodeMatR = this._makeSigilMaterial("jetNodeMatR");
-        this.nodeMeshL.material = this.nodeMatL;
-        this.nodeMeshR.material = this.nodeMatR;
-        this.nodeMeshL.renderingGroupId = 2;
-        this.nodeMeshR.renderingGroupId = 2;
-        this.nodeMeshL.isVisible = false;
-        this.nodeMeshR.isVisible = false;
 
         // 3. Supersonic Shock Rings Pool
         this.rings = [];
@@ -243,8 +228,6 @@ export class JetBoosterSystem {
 
         this.trailMesh.isVisible = visible;
         this.sigilMesh.isVisible = sigilVisible;
-        this.nodeMeshL.isVisible = sigilVisible;
-        this.nodeMeshR.isVisible = sigilVisible;
 
         if (!visible && !sigilVisible && this.rings.every(r => !r.active) && this._ignitionFlashTimer <= 0) return;
 
@@ -262,13 +245,13 @@ export class JetBoosterSystem {
         const rgtZ = -Math.sin(facing);
 
         // Nozzle origins
-        const waistY = character.position.y + NODE_CONFIG.waistOffset;
-        const baseX = character.position.x + fwdX * NODE_CONFIG.backOffset;
-        const baseZ = character.position.z + fwdZ * NODE_CONFIG.backOffset;
+        const waistY = character.position.y + NOZZLE_CONFIG.waistOffset;
+        const baseX = character.position.x + fwdX * NOZZLE_CONFIG.backOffset;
+        const baseZ = character.position.z + fwdZ * NOZZLE_CONFIG.backOffset;
 
         _posCenter.set(baseX, waistY, baseZ);
-        _posL.set(baseX - rgtX * NODE_CONFIG.span, waistY, baseZ - rgtZ * NODE_CONFIG.span);
-        _posR.set(baseX + rgtX * NODE_CONFIG.span, waistY, baseZ + rgtZ * NODE_CONFIG.span);
+        _posL.set(baseX - rgtX * NOZZLE_CONFIG.span, waistY, baseZ - rgtZ * NOZZLE_CONFIG.span);
+        _posR.set(baseX + rgtX * NOZZLE_CONFIG.span, waistY, baseZ + rgtZ * NOZZLE_CONFIG.span);
 
         const pitchRot = Math.PI * 0.5 - pitch - TRAIL_CONFIG.downAngle;
         const ejectSpeed = TRAIL_CONFIG.ejectSpeedBase + turboK * TRAIL_CONFIG.ejectSpeedScale;
@@ -278,9 +261,9 @@ export class JetBoosterSystem {
             this._renderFlameTrail(turboK, carve, fwdX, fwdZ, rgtX, rgtZ, ejectSpeed, dt, rig, pal);
         }
 
-        // 2. Compose Lumbar Arcane Sigil with Centrifugal Banking
+        // 2. Compose Sacred Lumbar Arcane Sigil with Centrifugal Banking
         if (sigilVisible) {
-            this._renderSigilAndNodes(character, turboK, facing, pitch, roll, carve, fwdX, fwdZ, rgtX, rgtZ, pitchRot, dt, pal);
+            this._renderSigil(character, turboK, facing, pitch, roll, carve, fwdX, fwdZ, rgtX, rgtZ, dt, pal);
         }
 
         // 3. Update Supersonic Shock Rings Pool
@@ -330,8 +313,8 @@ export class JetBoosterSystem {
         this.exhaustMat.setVector3("cameraPos", camPos);
     }
 
-    /** Compose and transform lumbar sigil & counter-rotating stasis focus nodes. */
-    _renderSigilAndNodes(character, turboK, facing, pitch, roll, carve, fwdX, fwdZ, rgtX, rgtZ, pitchRot, dt, pal) {
+    /** Compose and transform sacred lumbar sigil with centrifugal banking. */
+    _renderSigil(character, turboK, facing, pitch, roll, carve, fwdX, fwdZ, rgtX, rgtZ, dt, pal) {
         // Dynamic centrifugal banking & spring response when turning/carving
         const targetSigilRoll = -roll * 0.70 - carve * 0.45;
         this.sigilRoll = expDamp(this.sigilRoll || 0, targetSigilRoll, 14.0, dt);
@@ -349,45 +332,16 @@ export class JetBoosterSystem {
         _scaleMat.multiplyToRef(_rotMat, _worldSigil);
         _worldSigil.multiplyToRef(_transMat, _worldSigil);
 
+        const sigilBrightness = Math.max(0.2, this.intensity);
+
         this.sigilMat.setMatrix("world", _worldSigil);
         this.sigilMat.setFloat("uTime", this.time);
-        this.sigilMat.setFloat("uIntensity", Math.max(0.2, this.intensity));
+        this.sigilMat.setFloat("uIntensity", sigilBrightness);
         this.sigilMat.setFloat("uTurboK", turboK);
         this.sigilMat.setFloat("uAlpha", this.sigilAlpha);
         this.sigilMat.setColor3("uCoreColor", pal.core);
         this.sigilMat.setColor3("uFlameColor", pal.flame);
         this.sigilMat.setColor3("uEdgeColor", pal.edge);
-
-        // Stasis Focus Nodes (counter-rotating at nozzle origins)
-        Matrix.RotationYawPitchRollToRef(facing, pitchRot, roll, _rotMat);
-        const nodeScale = 0.80 + turboK * 0.25;
-        Matrix.ScalingToRef(nodeScale, nodeScale, nodeScale, _scaleMat);
-
-        Matrix.TranslationToRef(_posL.x, _posL.y, _posL.z, _transMat);
-        _scaleMat.multiplyToRef(_rotMat, _worldNodeL);
-        _worldNodeL.multiplyToRef(_transMat, _worldNodeL);
-
-        Matrix.TranslationToRef(_posR.x, _posR.y, _posR.z, _transMat);
-        _scaleMat.multiplyToRef(_rotMat, _worldNodeR);
-        _worldNodeR.multiplyToRef(_transMat, _worldNodeR);
-
-        this.nodeMatL.setMatrix("world", _worldNodeL);
-        this.nodeMatL.setFloat("uTime", this.time);
-        this.nodeMatL.setFloat("uIntensity", Math.max(0.2, this.intensity));
-        this.nodeMatL.setFloat("uTurboK", turboK);
-        this.nodeMatL.setFloat("uAlpha", this.sigilAlpha);
-        this.nodeMatL.setColor3("uCoreColor", pal.core);
-        this.nodeMatL.setColor3("uFlameColor", pal.flame);
-        this.nodeMatL.setColor3("uEdgeColor", pal.edge);
-
-        this.nodeMatR.setMatrix("world", _worldNodeR);
-        this.nodeMatR.setFloat("uTime", this.time + 1.57); // Phase shift for counter-rotation visual
-        this.nodeMatR.setFloat("uIntensity", Math.max(0.2, this.intensity));
-        this.nodeMatR.setFloat("uTurboK", turboK);
-        this.nodeMatR.setFloat("uAlpha", this.sigilAlpha);
-        this.nodeMatR.setColor3("uCoreColor", pal.core);
-        this.nodeMatR.setColor3("uFlameColor", pal.flame);
-        this.nodeMatR.setColor3("uEdgeColor", pal.edge);
     }
 
     /** Spawn and animate supersonic shock rings with chromatic interference scaling. */
@@ -1214,11 +1168,6 @@ export class JetBoosterSystem {
 
         this.sigilMesh?.dispose();
         this.sigilMat?.dispose();
-
-        this.nodeMeshL?.dispose();
-        this.nodeMeshR?.dispose();
-        this.nodeMatL?.dispose();
-        this.nodeMatR?.dispose();
 
         this.emberMesh?.dispose();
         this.emberMat?.dispose();
