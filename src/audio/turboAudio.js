@@ -20,16 +20,16 @@
 
 import { getProgress } from "../core/progress.js";
 
-function makeWarmSaturationCurve() {
-    const n_samples = 2048;
-    const curve = new Float32Array(n_samples);
-    for (let i = 0; i < n_samples; ++i) {
-        const x = (i * 2) / n_samples - 1;
-        // Smooth soft-clip tanh-like curve (warm, analog, removes harsh edges)
+const WARM_SATURATION_CURVE = (() => {
+    const n = 2048;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; ++i) {
+        const x = (i * 2) / n - 1;
+        // Smooth soft-clip tanh curve (warm, analog, removes harsh high edges)
         curve[i] = (Math.PI / 2) * Math.tanh(1.8 * x);
     }
     return curve;
-}
+})();
 
 export class TurboAudio {
     /**
@@ -56,7 +56,7 @@ export class TurboAudio {
 
         // Warm analog saturator (rounds off highs, enriches low-mids)
         this.saturator = this.ctx.createWaveShaper();
-        this.saturator.curve = makeWarmSaturationCurve();
+        this.saturator.curve = WARM_SATURATION_CURVE;
         this.saturator.oversample = "2x";
         this.saturator.connect(this.masterVolume);
 

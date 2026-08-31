@@ -1,19 +1,20 @@
 /**
  * @module jetBooster — 3D Arcane Booster VFX System (WebGPU / WGSL).
  *
- * Implements high-impact 3D supersonic arcane thrusters and stasis runic sigils:
+ * Implements high-impact 3D supersonic arcane thrusters and runic mandala:
  *  - SACRED LUMBAR SIGIL: Concentric glowing arcane mandala floating behind player's cloak lumbar.
- *  - DUAL STASIS FOCUS NODES: Floating counter-rotating runic stasis rings at nozzle origins.
- *  - SINGLE FLUIDIC CURVED FLAME RIBBON: Single sleek world-space dynamic trailing fire stream
- *    that curves naturally along the player's path and evaporates swiftly behind.
+ *  - SINGLE FLUIDIC CURVED FLAME RIBBON: World-space dynamic trailing fire stream
+ *    with supersonic Mach shock diamonds, curving naturally with carving momentum.
+ *  - SUPERSONIC EMBER SPARKS: High-velocity velocity-aligned plasma flecks with aerodynamic drag.
  *  - SACRED SHOCK RINGS: Expanding chromatic Fabry-Pérot interference shockwaves.
- *  - DYNAMIC LIGHT SPILL: Injects luminous thrust glow onto garments and snow.
- *  - ELEMENTAL PALETTE ADAPTATION: Multi-tone arcane spectra (Sol-Flare, Cryo, Void, Verdant, Celestial).
+ *  - DYNAMIC LIGHT SPILL: Injects luminous multi-octave combustion flicker onto garments and snow.
+ *  - ELEMENTAL PALETTE ADAPTATION: Multi-tone arcane spectra (Ice, Fire, Void, Nature, Gold).
  *
  * Zero runtime allocations per frame (pre-allocated typed arrays, scratch vectors & matrices).
  */
 
-import { Vector3, Matrix, Color3 } from "@babylonjs/core/Maths/math";
+import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
