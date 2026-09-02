@@ -82,6 +82,12 @@ import jetSigilFrag from "./jetSigil.fragment.wgsl?raw";
 import jetEmberVert from "./jetEmber.vertex.wgsl?raw";
 import jetEmberFrag from "./jetEmber.fragment.wgsl?raw";
 
+import crownVert from "./crown.vertex.wgsl?raw";
+import crownFrag from "./crown.fragment.wgsl?raw";
+import crownDepthVert from "./crownDepth.vertex.wgsl?raw";
+import crownMoteVert from "./crownMote.vertex.wgsl?raw";
+import crownMoteFrag from "./crownMote.fragment.wgsl?raw";
+
 
 const INCLUDES = {
     snowNoise: noiseLib,
@@ -151,6 +157,12 @@ const SHADERS = {
     jetSigilPixelShader: jetSigilFrag,
     jetEmberVertexShader: jetEmberVert,
     jetEmberPixelShader: jetEmberFrag,
+
+    crownVertexShader: crownVert,
+    crownPixelShader: crownFrag,
+    crownDepthVertexShader: crownDepthVert,
+    crownMoteVertexShader: crownMoteVert,
+    crownMotePixelShader: crownMoteFrag,
 
     // The camera-space depth prepass. One fragment stage shared by everything
     // that has nothing to discard; the wake carries its own because it does.

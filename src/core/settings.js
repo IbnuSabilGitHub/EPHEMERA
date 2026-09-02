@@ -136,6 +136,9 @@ export const S = {
     // --------------------------------------------------------------- systems
     showTerrain: true,
     showCharacter: true,
+    showCrown: true,
+    crownGlow: 1.0,
+    crownParticles: true,
     showWake: true,
     showLightShafts: true,
     wireframe: false,
@@ -252,6 +255,9 @@ export const SCHEMA = [
         items: [
             { k: "showTerrain", l: "Terrain", t: "b" },
             { k: "showCharacter", l: "Character", t: "b" },
+            { k: "showCrown", l: "Ice Crown", t: "b" },
+            { k: "crownGlow", l: "Crown Glow", t: "f", min: 0, max: 2.5, step: 0.05 },
+            { k: "crownParticles", l: "Crown Sparkles", t: "b" },
             { k: "wireframe", l: "Wireframe", t: "b" },
             { k: "freezeTime", l: "Freeze time", t: "b" },
             { k: "resolutionScale", l: "Resolution", t: "f", min: 0.5, max: 1.5, step: 0.05 },

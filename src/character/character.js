@@ -23,6 +23,7 @@ import { Vector2, Vector3, Vector4, Color3 } from "@babylonjs/core/Maths/math";
 import { Figure, BONE_COUNT } from "./figure.js";
 import { makePanels, ClothSolver } from "./cloth.js";
 import { buildBody, buildFur, buildClothMesh } from "./build.js";
+import { IceCrown } from "./iceCrown.js";
 import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
@@ -179,10 +180,14 @@ export class Character {
         // would contribute is a slightly fuzzier edge on a shadow already an
         // order of magnitude softer than that.
 
+        // ---- accessory: glacial ice crown --------------------------------
+        this.crown = new IceCrown(scene, sky, shadows, this.charTex, this.figure);
+
         this.triangles =
             this.bodyMesh.metadata.triangles +
             this.clothMesh.metadata.triangles +
-            this.furMesh.metadata.triangles;
+            this.furMesh.metadata.triangles +
+            this.crown.triangles;
 
         this._cameraPos = new Vector3();
         this._splits = new Vector4(0, 0, 0, 0);
@@ -322,6 +327,9 @@ export class Character {
             this._prepassMats.push(mat);
             depth.registerCaster(spec.mesh, mat);
         }
+        if (this.crown) {
+            this.crown.registerPrepass(depth);
+        }
     }
 
     setVisible(v) {
@@ -329,6 +337,9 @@ export class Character {
         this.bodyMesh.isVisible = this._visible;
         this.clothMesh.isVisible = this._visible;
         this.furMesh.isVisible = this._visible;
+        if (this.crown) {
+            this.crown.setVisible(this._visible && S.showCrown !== false);
+        }
     }
 
     /**
@@ -340,8 +351,10 @@ export class Character {
      * or the garments render one frame behind the body they hang from.
      *
      * @param {number} dt
+     * @param {number} [time]
+     * @param {any} [spellLights]
      */
-    update(dt) {
+    update(dt, time, spellLights) {
         const ch = this.controller;
         this.figure.update(dt, ch);
         this.stepsThisFrame = (this.figure.touchdown[0] ? 1 : 0) + (this.figure.touchdown[1] ? 1 : 0);
@@ -351,6 +364,9 @@ export class Character {
         }
         this.solver.update(dt, this.figure, ch);
         this._uploadTransforms();
+        if (this.crown) {
+            this.crown.update(dt, time || 0, ch, spellLights);
+        }
     }
 
     /**
@@ -367,6 +383,9 @@ export class Character {
     sync(cameraPos) {
         this._cameraPos.copyFrom(cameraPos);
         this._pushUniforms();
+        if (this.crown) {
+            this.crown.sync(cameraPos);
+        }
     }
 
     /**
@@ -510,9 +529,13 @@ export class Character {
                 await whenReady(m, m.name, [mesh, false]);
             }
         }
+        if (this.crown) {
+            await this.crown.warmUp();
+        }
     }
 
     dispose() {
+        if (this.crown) this.crown.dispose();
         this.bodyMesh.dispose();
         this.clothMesh.dispose();
         this.furMesh.dispose();

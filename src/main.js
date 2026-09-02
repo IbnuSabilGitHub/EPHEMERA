@@ -194,8 +194,10 @@ async function boot() {
     // Every surface a spell can light.
     spells.addConsumers(
         terrain.material, figure.bodyMat, figure.clothMat,
+        figure.crown.material,
         wake.material, spray.material
     );
+    onChange("showCrown", (v) => figure.crown && figure.crown.setVisible(v));
     spells.registerPrepass(depthPass);
 
     // Aurora Silk booster trail VFX
@@ -481,7 +483,7 @@ async function boot() {
         // Pose and simulate before the contact pass: the footprints are stamped
         // at the boot's actual planted position, which only exists once the
         // figure has been solved.
-        figure.update(dt);
+        figure.update(dt, time, spells.lights);
         if (figure.stepsThisFrame > 0) {
             for (let i = 0; i < figure.stepsThisFrame; i++) {
                 playFootstep(character.speed, character.position.x, character.position.y, character.position.z, character.iceFactor);
