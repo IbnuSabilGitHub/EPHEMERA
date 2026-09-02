@@ -136,8 +136,6 @@ export const S = {
     // --------------------------------------------------------------- systems
     showTerrain: true,
     showCharacter: true,
-    characterSkin: "ice", // "ice" | "fire" | "void" | "nature" | "gold"
-    characterOutfit: "archmage", // "archmage" | "battlemage" | "wanderer" | "scholar" | "minimal"
     showWake: true,
     showLightShafts: true,
     wireframe: false,

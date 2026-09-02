@@ -11,7 +11,7 @@
  *     spellHeld2   LMB held (Ribbon spell continuous cast)
  *
  *   **Impulse state** — set on keydown, cleared at end of frame in `endFrame()`:
- *     jumpPressed, hudPressed, skinPressed, outfitPressed, snowSurfPressed
+ *     jumpPressed, hudPressed, snowSurfPressed
  *     spellPressed (1..6, consumed by SpellSystem)
  *
  * Keybinding Map:
@@ -26,8 +26,6 @@
  * │ RMB        │ Surf start                   │
  * │ 1-6        │ Cast spell #N                │
  * │ H          │ Toggle HUD visibility        │
- * │ K          │ Cycle character skin          │
- * │ L          │ Cycle character outfit        │
  * │ F1/`       │ Toggle debug overlay          │
  * │ Escape     │ Pause / Resume               │
  * │ Alt        │ Toggle pointer lock (no pause)│
@@ -74,8 +72,6 @@ sprint: false,           // Shift held — run speed in walk mode
 boost: false,            // Shift or B held — booster during surf
 jumpPressed: false,      // Space key impulse (consumed once per frame)
 hudPressed: false,       // H key impulse
-skinPressed: false,      // K key impulse — cycle character skin
-outfitPressed: false,    // L key impulse — cycle character outfit
 snowSurfPressed: false,  // LMB/RMB impulse — initial surf engagement
 
 /** @type {number} 0 = none, else 1..3 — slot index set on keydown, cleared each frame */
@@ -229,14 +225,6 @@ export function initInput(canvas, hooks) {
             input.hudPressed = true;
         }
 
-        if (e.code === "KeyK") {
-            input.skinPressed = true;
-        }
-
-        if (e.code === "KeyL") {
-            input.outfitPressed = true;
-        }
-
         const n = SPELL_KEYS[e.code];
         if (n) {
             input.spellPressed = n;
@@ -326,8 +314,6 @@ export function endFrame() {
     input.spellPressed = 0;
     input.jumpPressed = false;
     input.hudPressed = false;
-    input.skinPressed = false;
-    input.outfitPressed = false;
     input.snowSurfPressed = false;
 }
 

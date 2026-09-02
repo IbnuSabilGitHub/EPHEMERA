@@ -17,8 +17,7 @@
  *   → VFX → scene.render → post.endFrame → overlay → endFrame
  *
  * God-object mitigation: audio dispatch lives in `audioBridge.js`,
- * hit-stop timing in `hitStop.js`. Skin/outfit cycling is inline but
- * short enough to stay here.
+ * hit-stop timing in `hitStop.js`.
  */
 
 import "./index.css";
@@ -367,21 +366,7 @@ async function boot() {
             }
         }
 
-        if (input.skinPressed) {
-            const skinList = ["ice", "fire", "void", "nature", "gold"];
-            const idx = skinList.indexOf(S.characterSkin);
-            const nextSkin = skinList[(idx + 1) % skinList.length];
-            set("characterSkin", nextSkin);
-            notif.show("Skin Equipped: " + nextSkin.toUpperCase());
-        }
 
-        if (input.outfitPressed) {
-            const outfitList = ["archmage", "battlemage", "wanderer", "scholar", "minimal"];
-            const idx = outfitList.indexOf(S.characterOutfit);
-            const nextOutfit = outfitList[(idx + 1) % outfitList.length];
-            set("characterOutfit", nextOutfit);
-            notif.show("Outfit Equipped: " + nextOutfit.toUpperCase());
-        }
 
 
         // Per-system CPU timing. Babylon's WebGPU timestamp queries are
