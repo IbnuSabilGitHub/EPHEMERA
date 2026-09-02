@@ -54,6 +54,22 @@ export class SpellAudio {
         const safeV = Math.max(0, Math.min(1, v));
         this.masterVolume.gain.setTargetAtTime(safeV, this.ctx.currentTime, 0.1);
     }
+
+    /**
+     * Instantly stop any looping spell sounds (used on Pause).
+     */
+    silence() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.spells.forEach((spell) => {
+            if (spell && typeof spell.stop === 'function') {
+                try { spell.stop(now, 0, 0, 0); } catch {}
+            }
+        });
+        if (this.ribbon && typeof this.ribbon.dissipate === 'function') {
+            try { this.ribbon.dissipate(0, 0, 0); } catch {}
+        }
+    }
     
     _ensureCtx() {
         if (this.ctx.state === 'suspended') {

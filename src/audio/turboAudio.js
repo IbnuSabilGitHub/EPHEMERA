@@ -161,6 +161,23 @@ export class TurboAudio {
     }
 
     /**
+     * Instantly silence all active jet turbo flame layers (used on Pause).
+     */
+    silence() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.furnaceGain.gain.cancelScheduledValues(now);
+        this.gustGain.gain.cancelScheduledValues(now);
+        this.subGain.gain.cancelScheduledValues(now);
+
+        this.furnaceGain.gain.setTargetAtTime(0, now, 0.02);
+        this.gustGain.gain.setTargetAtTime(0, now, 0.02);
+        this.subGain.gain.setTargetAtTime(0, now, 0.02);
+
+        this._prevBoosting = false;
+    }
+
+    /**
      * Trigger massive, heavy KABOOOM ignition explosion.
      * Deep sub-bass detonation + fiery shockwave burst + rolling mountain rumble.
      * @param {number} [intensity=1.0] 0..1

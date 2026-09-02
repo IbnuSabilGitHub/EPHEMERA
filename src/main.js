@@ -254,7 +254,20 @@ async function boot() {
     // Create master gain node
     const masterGain = audioCtx.createGain();
     masterGain.gain.value = typeof S.masterAudio !== 'undefined' ? S.masterAudio : 1.0;
-    masterGain.connect(audioCtx.destination);
+
+    // Master Pause Muffle Filter (450Hz lowpass on Pause, bypassed 22050Hz on Playing)
+    const pauseFilter = audioCtx.createBiquadFilter();
+    pauseFilter.type = "lowpass";
+    pauseFilter.frequency.value = 22050;
+    pauseFilter.Q.value = 0.7;
+
+    // Master Pause Gain (ducks volume down to 35% on Pause, 100% on Playing)
+    const pauseGain = audioCtx.createGain();
+    pauseGain.gain.value = 1.0;
+
+    masterGain.connect(pauseFilter);
+    pauseFilter.connect(pauseGain);
+    pauseGain.connect(audioCtx.destination);
     
     // Listen for master volume changes
     onChange('masterAudio', (val) => {
@@ -331,12 +344,36 @@ async function boot() {
 
     // ------------------------------------------------------------- state & visibility hooks
     onStateChange((state, prevState) => {
+        const audioNow = audioCtx ? audioCtx.currentTime : 0;
         if (state === GAME_STATES.PLAYING) {
             hints.start();
             prev = performance.now(); // Reset delta-time on resume to avoid physics spike
+            if (audioCtx) {
+                // Restore full clear audio spectrum and volume
+                pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
+                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
+            }
         } else if (state === GAME_STATES.PAUSED) {
             _needForcedRender = true; // Immediately render one crisp frozen frame on pause
             _lastPauseRenderTime = 0;
+            if (audioCtx) {
+                // Engage warm muffled lowpass filter (450Hz) and duck volume to 35%
+                pauseFilter.frequency.setTargetAtTime(450, audioNow, 0.08);
+                pauseGain.gain.setTargetAtTime(0.35, audioNow, 0.08);
+
+                // Sound freeze: instantly silence continuous SFX
+                if (surfAudio) surfAudio.silence();
+                if (turboAudio) turboAudio.silence();
+                if (spellAudio) spellAudio.silence();
+            }
+        } else if (state === GAME_STATES.MAIN_MENU) {
+            if (audioCtx) {
+                pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
+                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
+                if (surfAudio) surfAudio.silence();
+                if (turboAudio) turboAudio.silence();
+                if (spellAudio) spellAudio.silence();
+            }
         }
     });
 
@@ -351,32 +388,39 @@ async function boot() {
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             if (audioCtx && audioCtx.state === "running") {
-                audioCtx.suspend();
+                audioCtx.suspend().catch(() => {});
             }
             if (getGameState() === GAME_STATES.PLAYING) {
                 setGameState(GAME_STATES.PAUSED);
+                if (document.exitPointerLock) document.exitPointerLock();
             }
         } else {
             prev = performance.now();
             if (getGameState() === GAME_STATES.PAUSED) {
                 _needForcedRender = true;
-            } else if (audioCtx && audioCtx.state === "suspended") {
-                audioCtx.resume();
+            }
+            if (audioCtx && audioCtx.state === "suspended") {
+                audioCtx.resume().catch(() => {});
             }
         }
     });
 
     engine.runRenderLoop(() => {
+        // ── 0% GPU & CPU EXECUTION WHEN TAB IS HIDDEN / MINIMIZED ──────
+        if (document.hidden) {
+            return;
+        }
+
         const now = performance.now();
         const currentState = getGameState();
         const isPaused = currentState === GAME_STATES.PAUSED;
         const isGameActive = currentState === GAME_STATES.PLAYING;
 
         // ── GPU RENDER THROTTLING SAAT PAUSED ─────────────────────────
-        // When paused, cap 3D GPU rendering to ~10 FPS (100ms) or 0 FPS if tab is hidden,
+        // When paused, cap 3D GPU rendering to ~10 FPS (100ms),
         // saving 85-95% GPU power, unless an immediate re-render was forced by settings change.
         if (isPaused) {
-            if (document.hidden || (!_needForcedRender && (now - _lastPauseRenderTime < PAUSE_RENDER_INTERVAL_MS))) {
+            if (!_needForcedRender && (now - _lastPauseRenderTime < PAUSE_RENDER_INTERVAL_MS)) {
                 return; // Early exit: completely skip all GPU passes & draw calls
             }
             _lastPauseRenderTime = now;

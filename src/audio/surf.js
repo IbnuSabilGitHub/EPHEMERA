@@ -164,6 +164,27 @@ export class SurfAudio {
     }
 
     /**
+     * Instantly silence all active surf friction & carving audio layers (used on Pause).
+     */
+    silence() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.rumbleGain.gain.cancelScheduledValues(now);
+        this.hissGain.gain.cancelScheduledValues(now);
+        this.scrapeGain.gain.cancelScheduledValues(now);
+        this.edgeScreechGain.gain.cancelScheduledValues(now);
+        this.iceAmbientGain.gain.cancelScheduledValues(now);
+
+        this.rumbleGain.gain.setTargetAtTime(0, now, 0.02);
+        this.hissGain.gain.setTargetAtTime(0, now, 0.02);
+        this.scrapeGain.gain.setTargetAtTime(0, now, 0.02);
+        this.edgeScreechGain.gain.setTargetAtTime(0, now, 0.02);
+        this.iceAmbientGain.gain.setTargetAtTime(0, now, 0.02);
+
+        this._wasSurfing = false;
+    }
+
+    /**
      * Plays a one-shot hockey stop screech burst.
      * Call this once per hockey-stop event (not every frame).
      * @param {number} speed - character speed in m/s
