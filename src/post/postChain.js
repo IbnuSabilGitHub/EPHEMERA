@@ -124,6 +124,16 @@ export class PostChain {
         /** Eased focal distance, metres. Tracks the spring arm. */
         this.focusDist = 6.2;
 
+        /**
+         * 0..1 turbo heat, written each frame by main.js from turboIntensity.
+         * Lowers the bloom knee so the jet plume HDR-overflows the tonemapper
+         * shoulder at full throttle — reads as incandescent plasma rather than
+         * a coloured cone. At 0.0 the knee sits at 3.0 (default, unaffected).
+         * At 1.0 it drops to 1.6, putting even moderately bright lit snow
+         * above the threshold only when the plume is at its peak.
+         */
+        this.turboHeat = 0;
+
         this._frame = 0;
         this._historyValid = 0;
         this._k = 0;
@@ -284,7 +294,19 @@ export class PostChain {
         this.bloomA.onApply = (e) => {
             e.setFloat2("srcTexel", this._invRes.x * 2, this._invRes.y * 2);
             e.setFloat("prefilter", 1);
-            const c = this._bloomCurve;
+            // Dynamic bloom knee: lowers the threshold when the jet booster fires
+            // so the plasma plume overflows the tonemapper shoulder. At turboHeat=0
+            // the knee is at 3.0 (default sunlit-snow calibration); at 1.0 it
+            // drops to 1.6 — still above the snow field (~1.26) but well below
+            // the jet core (5-8x), so only the plume truly blooms.
+            const th   = 3.0 - this.turboHeat * 1.4;
+            const knee = 1.4;
+            const c    = {
+                x: th,
+                y: th - knee,
+                z: knee * 2,
+                w: 0.25 / Math.max(knee, 1e-4),
+            };
             e.setFloat4("curve", c.x, c.y, c.z, c.w);
             e.setTexture("sourceTex", this.history[this._k]);
         };
@@ -389,18 +411,10 @@ export class PostChain {
         this._sunOnScreen = fwdDot > 0.05 ? 1 : 0;
         this._sunColor.copyFrom(this.sky.sunRadiance);
 
-        // ---- bloom knee ----------------------------------------------------
-        // Threshold in exposed units, so it does not move when the exposure
-        // slider does. Sunlit snow here exposes to ~1.26, so anything near 1.0
-        // puts the entire lit half of the frame above the knee and the bloom
-        // becomes a uniform milky veil. At 3.0 the field sits a stop and a half
-        // below it and only the sun disc, the glints and lit spray reach it.
-        const th = 3.0;
-        const knee = 1.4;
-        this._bloomCurve.x = th;
-        this._bloomCurve.y = th - knee;
-        this._bloomCurve.z = knee * 2;
-        this._bloomCurve.w = 0.25 / Math.max(knee, 1e-4);
+        // ---- bloom knee — now live in bloomA.onApply (turboHeat-aware) --------
+        // The knee is no longer computed here; bloomA.onApply reads this.turboHeat
+        // every frame so the threshold responds immediately to throttle changes.
+        // (Previously: fixed th=3.0. Now: 3.0 - turboHeat * 1.4, range 1.6..3.0.)
 
         // ---- jitter ---------------------------------------------------------
         let jx = 0;

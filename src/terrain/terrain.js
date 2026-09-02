@@ -86,6 +86,10 @@ export class Terrain {
         this.setDeformTexture(this.deform.texture);
     }
 
+    get deformation() {
+        return this.deform;
+    }
+
     _makeSnowMaterial() {
         const mat = new ShaderMaterial(
             "snow",

@@ -269,6 +269,72 @@ export class CrystalField {
         if (this.mesh.isVisible) this._pushUniforms();
     }
 
+    /**
+     * Shatter crystals near the character during supersonic booster dash.
+     * @param {number} px
+     * @param {number} py
+     * @param {number} pz
+     * @param {number} radius
+     * @param {any} [spray]
+     * @param {import("../character/controller.js").CharacterController} [ch]
+     * @param {any} [rig]
+     */
+    shatterNearby(px, py, pz, radius = 2.2, spray = null, ch = null, rig = null) {
+        if (this.liveCount === 0) return;
+        const d = this._texData;
+        const w = CRYSTAL_MAX * 4;
+        const growRow = w * 2;
+        const rSq = radius * radius;
+        let anyShattered = false;
+
+        for (let i = 0; i < CRYSTAL_MAX; i++) {
+            if (!this.alive[i]) continue;
+            const cx = d[i * 4];
+            const cy = d[i * 4 + 1];
+            const cz = d[i * 4 + 2];
+            const dx = cx - px;
+            const dy = cy - py;
+            const dz = cz - pz;
+            const distSq = dx * dx + dy * dy + dz * dz;
+
+            if (distSq <= rSq) {
+                // Shatter this crystal!
+                this.alive[i] = 0;
+                d[growRow + i * 4] = 0;
+                this._dirty = true;
+                anyShattered = true;
+
+                // Emit explosive glittering frost shrapnel
+                if (spray) {
+                    for (let k = 0; k < 10; k++) {
+                        const a = Math.random() * Math.PI * 2;
+                        const spd = 2.5 + Math.random() * 5.0;
+                        spray.emit(
+                            cx, cy + 0.2, cz,
+                            Math.cos(a) * spd, 1.5 + Math.random() * 4.0, Math.sin(a) * spd,
+                            0.02 + Math.random() * 0.035,
+                            0.4 + Math.random() * 0.4,
+                            1, // crystal texture
+                            0.9
+                        );
+                    }
+                }
+            }
+        }
+
+        if (anyShattered) {
+            if (ch && ch.addEnergy) {
+                ch.addEnergy(8.0); // Reward +8 stamina for shatter combo!
+            }
+            if (rig && rig.addTrauma) {
+                rig.addTrauma(0.16);
+            }
+            if (this.lights) {
+                this.lights.add(px, py + 0.5, pz, 6.0, 0.4, 0.9, 1.0, 4.0);
+            }
+        }
+    }
+
     _pushUniforms() {
         const m = this.material;
         const sky = this.sky;

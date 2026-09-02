@@ -182,9 +182,9 @@ export function createSettingsTab() {
 
     // --- Controls ---
     const controlsList = [
-        { key: 'W A S D', desc: 'Bergerak' },
-        { key: 'RMB', desc: 'Snow Surf' },
-        { key: 'Shift (Hold saat Surf)', desc: 'Booster + Aurora Silk' },
+        { key: 'W A S D', desc: 'Bergerak (Shift = Lari Cepat)' },
+        { key: 'RMB / LMB', desc: 'Snow Surf' },
+        { key: 'Hold (Shift + W + LMB)', desc: 'Jet Turbo Booster (Saat Surf)' },
         { key: '1, 3 – 6', desc: 'Spell (Radial/Domain)' },
         { key: '2', desc: 'Mode Glacial Shards' },
         { key: 'LMB', desc: 'Pancar Ribbon / Tembak Shards' },

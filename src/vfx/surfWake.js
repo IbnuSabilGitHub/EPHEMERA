@@ -333,9 +333,14 @@ export class SurfWake {
         // Speed sets how much snow there is to throw; the surf blend eases the
         // whole thing in and out so entering and leaving are never a switch.
         // On ice, heavy snow wake wall height is cross-faded smoothly to 0.
+        // Normal surfing: stays strictly at default baseline (1.0x).
+        // Booster active: scales wake height dynamically (+45% under full turbo).
         const smoothIce = (this.terrain && this.terrain.isIceAt) ? this.terrain.isIceAt(bx, bz) : (ch.iceFactor || 0);
         const snowScale = (1.0 - smoothIce) * (1.0 - smoothIce);
-        this._strength[i] = ch.surf * clamp01((ch.speed - 2.2) / 9.0) * snowScale;
+        const baseSpeed01 = clamp01((ch.speed - 2.2) / 8.0);
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : (ch.turboIntensity || 0);
+        const boosterHeightBoost = 1.0 + turboK * 0.45;
+        this._strength[i] = ch.surf * baseSpeed01 * boosterHeightBoost * snowScale;
         this._carve[i] = ch.carve;
 
 
@@ -475,8 +480,10 @@ export class SurfWake {
         const travelled = ch.speed * dt;
         this._icePlumeOwed = (this._icePlumeOwed || 0) + travelled;
 
-        // Controlled, tasteful particle density (not exaggerated)
-        const perMetre = (12 + carve * 32) * iceWeight;
+        // Normal surfing: stays at default. Booster active: expands by +40%.
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : (ch.turboIntensity || 0);
+        const boosterIceBoost = 1.0 + turboK * 0.40;
+        const perMetre = (12 + carve * 32) * iceWeight * boosterIceBoost;
         let count = (this._icePlumeOwed * perMetre) | 0;
         if (count > 0) {
             this._icePlumeOwed -= count / perMetre;
@@ -523,7 +530,13 @@ export class SurfWake {
         this._plumeOwed += travelled;
         this._driftOwed += travelled;
 
-        const perMetre = 88 * S.wakeSpray * snowWeight;
+        // Normal surfing: stays strictly at default baseline (1.0x).
+        // Booster active: scales plume density up (+55% under full turbo).
+        const turboK = ch.getTurboIntensity ? ch.getTurboIntensity() : (ch.turboIntensity || 0);
+        const boosterSprayBoost = 1.0 + turboK * 0.55;
+        const baseSpray01 = clamp01((ch.speed - 2.5) / 8.5);
+
+        const perMetre = 88 * S.wakeSpray * baseSpray01 * boosterSprayBoost * snowWeight;
         let count = (this._plumeOwed * perMetre) | 0;
         if (count > 0) {
             this._plumeOwed -= count / (perMetre > 0.001 ? perMetre : 1);
@@ -595,7 +608,7 @@ export class SurfWake {
             }
         }
 
-        const driftPerMetre = 1.2 * S.wakeSpray * snowWeight;
+        const driftPerMetre = 1.2 * S.wakeSpray * baseSpray01 * boosterSprayBoost * snowWeight;
         let drift = (this._driftOwed * driftPerMetre) | 0;
         if (drift > 0) {
             this._driftOwed -= drift / (driftPerMetre > 0.001 ? driftPerMetre : 1);

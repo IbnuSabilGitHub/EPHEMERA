@@ -45,6 +45,7 @@ import { SnowContact } from "./character/snowContact.js";
 import { SprayField, SublimationEmitter } from "./vfx/particles.js";
 import { SurfWake } from "./vfx/surfWake.js";
 import { AuroraSilkSystem } from "./vfx/auroraSilk.js";
+import { JetBoosterSystem } from "./vfx/jetBooster.js";
 import { SpellSystem } from "./spells/spellSystem.js";
 import { Overlay } from "./ui/overlay.js";
 import { Sky } from "./render/sky.js";
@@ -61,6 +62,7 @@ import { setSFXVolumeCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
+import { TurboAudio } from "./audio/turboAudio.js";
 import { MilestoneNotif } from "./ui/milestoneNotif.js";
 import { ControlHints } from "./ui/hints.js";
 import { HudSpellBar } from "./ui/hudSpellBar.js";
@@ -200,6 +202,9 @@ async function boot() {
     // Aurora Silk booster trail VFX
     const auroraSilk = new AuroraSilkSystem(scene, terrain, spells);
 
+    // Jet Booster 3D thruster VFX (supersonic plumes, shock diamonds, shock rings)
+    const jetBooster = new JetBoosterSystem(scene, spells);
+
     // The rig needs ground heights to keep the spring arm above the snow.
     rig.groundAt = (x, z) => terrain.heightAt(x, z);
 
@@ -229,6 +234,7 @@ async function boot() {
         setSFXVolume(val);
         if (spellAudio) spellAudio.setVolume(val);
         if (surfAudio) surfAudio.setVolume(val);
+        if (turboAudio) turboAudio.setVolume(val);
         progress.settings.volumeSFX = val;
         saveAudioSettings(val);
     });
@@ -261,7 +267,8 @@ async function boot() {
     const spellAudio = new SpellAudio(audioCtx, masterGain);
     spells.audio = spellAudio;
     const surfAudio = new SurfAudio(audioCtx, masterGain);
-    overlay.attach({ spellAudio, surfAudio });
+    const turboAudio = new TurboAudio(audioCtx, masterGain);
+    overlay.attach({ spellAudio, surfAudio, turboAudio });
     // NOTE: prevSpellActive, prevRibbonHeld, prevRibbonSplashed, lastWhooshTime
     // moved to audioBridge.js as module-scope state.
 
@@ -284,6 +291,7 @@ async function boot() {
     spray.update(0, rig.camera.position);
     await spray.warmUp();
     await wake.warmUp();
+    await jetBooster.warmUp();
     await spells.warmUp(
         character.position.x + 3, character.position.y, character.position.z + 3
     );
@@ -392,6 +400,50 @@ async function boot() {
         const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
         surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround, character.iceFactor, character.hockeyStopping || false);
 
+        // ══════════════════════════════════════════════════════════════════
+        // JET TURBO BOOSTER: Audio & VFX Ignition / Venting Dispatch
+        // ══════════════════════════════════════════════════════════════════
+        if (character.justIgnitedTurbo) {
+            hitStop.trigger(0.095); // 95ms (~6 frames) visceral impact freeze frame on rocket ignition!
+            turboAudio.playIgnition(1.0);
+            if (spray && spray.emitTurboIgnitionBlast) {
+                spray.emitTurboIgnitionBlast(character.position, character.facing, character.iceFactor);
+            }
+            character.justIgnitedTurbo = false;
+        }
+
+        if (character.justVentedTurbo) {
+            const ventPressure = character.getTurboPressure ? character.getTurboPressure() : 1.0;
+            turboAudio.playBlowOffValve(ventPressure);
+            if (spray && spray.emitTurboVentPuff && isSurfingGround) {
+                spray.emitTurboVentPuff(character.position, character.facing, ventPressure);
+            }
+            character.justVentedTurbo = false;
+        }
+
+        if (character.justBrokeSoundBarrier) {
+            hitStop.trigger(0.06); // 60ms transonic sonic boom freeze frame!
+            turboAudio.playSonicBoom();
+            if (spray && spray.emitSonicBoomVaporCone) {
+                spray.emitSonicBoomVaporCone(character.position, character.facing, character.speed);
+            }
+            character.justBrokeSoundBarrier = false;
+        }
+
+        const turboIntensity = character.getTurboIntensity ? character.getTurboIntensity() : 0;
+        const turboGForce = character.getTurboGForce ? character.getTurboGForce() : 0;
+        turboAudio.update(turboIntensity, character.speed01, turboGForce, character.isBoosting, character.lean);
+
+        // Continuous high-velocity jet exhaust propellant particles & steam sublimation
+        if (turboIntensity > 0.05 && spray && isSurfingGround) {
+            if (spray.emitTurboExhaust) {
+                spray.emitTurboExhaust(character.position, character.facing, character.speed, turboIntensity, character.iceFactor);
+            }
+            if (spray.emitTurboSteamSublimation) {
+                spray.emitTurboSteamSublimation(character.position, character.facing, turboIntensity, character.iceFactor > 0.25);
+            }
+        }
+
         if (character.shorelineCrossing && character.speed > 1.2) {
             surfAudio.playShorelineTransition(character.speed, character.justEnteredIce);
         }
@@ -461,7 +513,13 @@ async function boot() {
         const tChar = performance.now();
 
         _vel.copyFrom(character.velocity);
-        rig.update(dt, character.position, _vel, character.lean, character.speed01);
+        const decelGForce = character.getDecelGForce ? character.getDecelGForce() : 0;
+        rig.update(dt, character.position, _vel, character.lean, character.speed01, turboIntensity, turboGForce, decelGForce);
+
+        // Drive the dynamic bloom knee: at full turbo the plasma plume lowers the
+        // bloom threshold from 3.0 → 1.6 so it genuinely overflows the tonemapper
+        // shoulder. Must be set before post.update() which reads it in onApply.
+        post.turboHeat = turboIntensity;
 
         // Jitters the projection and republishes everything the screen-space
         // passes derive from the camera. Must be after the rig has moved and
@@ -493,6 +551,10 @@ async function boot() {
 
         // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js
         tickSpellAudio(time, spells, character, spellAudio, spray);
+
+        // Jet booster queues terrain deformation brushes, particles, and dynamic flame light
+        jetBooster.update(dt, character, rig, terrain.deform, spray);
+        spells.flushLights();
 
         const tSpells = performance.now();
         terrain.update(rig.camera.position, character.position, dt, time);
@@ -539,7 +601,7 @@ async function boot() {
     setTimeout(() => overlay.resetSpikes(), 800);
 
     globalThis.SNOWFLOW = {
-        engine, scene, rig, character, figure, contact, spray, wake, auroraSilk, spells,
+        engine, scene, rig, character, figure, contact, spray, wake, auroraSilk, jetBooster, spells,
         overlay, terrain, sky, shadows, post, depthPass,
         S, input, perfStats: stats, milestoneNotif: notif,
     };
