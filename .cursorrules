@@ -1,0 +1,12 @@
+# Cursor Rules for Snowflow Demo
+
+You are working on Snowflow Demo, a real-time procedural snow rendering & action mage engine built with Babylon.js WebGPU and WGSL.
+
+MANDATORY RULES:
+1. ZERO EXTERNAL ASSETS: No .gltf, .obj, .png, .jpg, .mp3, .wav. Everything is procedural geometry, procedural WGSL shaders, and Web Audio API synthesis.
+2. ZERO ALLOCATIONS IN RENDER LOOP: No `new Vector3()`, `new Array()`, `new Object()`, `.map()`, `.filter()` inside per-frame updates. Pre-allocate module-scope scratch variables (`_scratchVec = new Vector3()`).
+3. FRAMERATE INDEPENDENT MATH: Use `expDamp(cur, target, rate, dt)` from `src/core/mathUtils.js`, not naive `lerp`.
+4. SHADER REGISTRY: All custom WGSL shaders must be registered in `src/shaders/registry.js`.
+5. WARM-UP PASS: All pipelines, materials, and render targets must be warmed up in `warmUp()` before transition to `MAIN_MENU` or `PLAYING`.
+
+Read `AGENTS.md` for full system architecture and recipes.

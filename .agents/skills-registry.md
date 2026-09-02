@@ -15,6 +15,7 @@ This registry serves as a quick reference guide for AI Agents to determine which
 
 | Skill Name | Path | Use this skill if the user... |
 | :--- | :--- | :--- |
+| **Snowflow Architecture** | `C:\Users\ibnu\Coding\Procedural\snowflow_demo\.agents\skills\snowflow-architecture\SKILL.md` | Wants to add a new feature (spell, VFX, audio, enemy, terrain, shader), refactor, understand architecture, or write/modify any code in the Snowflow Demo project. |
 | **Antigravity Guide** | `C:\Users\ibnu\.gemini\antigravity-cli\builtin\skills\antigravity_guide\SKILL.md` | Asks questions about how to use, configure, or customize the Antigravity agent, CLI, IDE, or how to use MCPs, skills, or rules. |
 | **Find Skills** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\find-skills\SKILL.md` | Wants to discover new skills, asks "how do I do X" (and no current skill exists), or explicitly asks to search for new capabilities to install. |
 | **Game Feel** | `C:\Users\ibnu\Coding\snowflow_demo\.agents\skills\game-feel\SKILL.md` | Wants to improve the "game feel", polish physics, refine controls, add screen shake, tweak momentum, or make the gameplay "satisfying" and responsive. |
