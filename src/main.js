@@ -424,189 +424,188 @@ async function boot() {
         // whole-frame, so the GPU row is a total and these are not subdivisions
         // of it — the overlay labels them `cpu` for that reason.
         const tFrame = performance.now();
+        let tChar = tFrame;
+        let tSpells = tFrame;
+        let tTerrain = tFrame;
+        let tVfx = tFrame;
 
-        character.update(dt, rig);
-        terrain.heightfield.clampToPlayArea(character.position);
+        if (!isPaused) {
+            character.update(dt, rig);
+            terrain.heightfield.clampToPlayArea(character.position);
 
-        // Milestone polling — after character.update(), before rig/spells.
-        tickMilestones(dt, { character, spells, terrain, time });
-        
-        // Update ambient and surf audio
-        updateAmbient(character.speed01, character.surfActive && character.surf > 0.5, dt, character.iceFactor);
-        const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
-        surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround, character.iceFactor, character.hockeyStopping || false);
-
-        // ══════════════════════════════════════════════════════════════════
-        // JET TURBO BOOSTER: Audio & VFX Ignition / Venting Dispatch
-        // ══════════════════════════════════════════════════════════════════
-        if (character.justIgnitedTurbo) {
-            hitStop.trigger(0.095); // 95ms (~6 frames) visceral impact freeze frame on rocket ignition!
-            turboAudio.playIgnition(1.0);
-            if (spray && spray.emitTurboIgnitionBlast) {
-                spray.emitTurboIgnitionBlast(character.position, character.facing, character.iceFactor);
-            }
-            character.justIgnitedTurbo = false;
-        }
-
-        if (character.justVentedTurbo) {
-            const ventPressure = character.getTurboPressure ? character.getTurboPressure() : 1.0;
-            turboAudio.playBlowOffValve(ventPressure);
-            if (spray && spray.emitTurboVentPuff && isSurfingGround) {
-                spray.emitTurboVentPuff(character.position, character.facing, ventPressure);
-            }
-            character.justVentedTurbo = false;
-        }
-
-        if (character.justBrokeSoundBarrier) {
-            hitStop.trigger(0.06); // 60ms transonic sonic boom freeze frame!
-            turboAudio.playSonicBoom();
-            if (spray && spray.emitSonicBoomVaporCone) {
-                spray.emitSonicBoomVaporCone(character.position, character.facing, character.speed);
-            }
-            character.justBrokeSoundBarrier = false;
-        }
-
-        const turboIntensity = character.getTurboIntensity ? character.getTurboIntensity() : 0;
-        const turboGForce = character.getTurboGForce ? character.getTurboGForce() : 0;
-        turboAudio.update(turboIntensity, character.speed01, turboGForce, character.isBoosting, character.lean);
-
-        // Continuous high-velocity jet exhaust propellant particles & steam sublimation
-        if (turboIntensity > 0.05 && spray && isSurfingGround) {
-            if (spray.emitTurboExhaust) {
-                spray.emitTurboExhaust(character.position, character.facing, character.speed, turboIntensity, character.iceFactor);
-            }
-            if (spray.emitTurboSteamSublimation) {
-                spray.emitTurboSteamSublimation(character.position, character.facing, turboIntensity, character.iceFactor > 0.25);
-            }
-        }
-
-        if (character.shorelineCrossing && character.speed > 1.2) {
-            surfAudio.playShorelineTransition(character.speed, character.justEnteredIce);
-        }
-
-        // Update 3D Audio Listener to match the camera
-        const listener = audioCtx.listener;
-        if (listener.positionX) {
-            listener.positionX.value = rig.camera.position.x;
-            listener.positionY.value = rig.camera.position.y;
-            listener.positionZ.value = rig.camera.position.z;
-            listener.forwardX.value = rig.forward.x;
-            listener.forwardY.value = rig.forward.y;
-            listener.forwardZ.value = rig.forward.z;
-            listener.upX.value = rig.up.x;
-            listener.upY.value = rig.up.y;
-            listener.upZ.value = rig.up.z;
-        }
-
-        // Landing camera shake: feed the impact back into the camera rig.
-        // landingImpact is 0 on all frames except the one where the character
-        // touches down; on that frame it is 0..1 proportional to drop speed.
-        if (character.landingImpact > 0) {
-            const impact = character.landingImpact;
-            character.landingImpact = 0; // Clear immediately to prevent re-triggering freeze loop
-
-            rig.addTrauma(impact * 0.7);
+            // Milestone polling — after character.update(), before rig/spells.
+            tickMilestones(dt, { character, spells, terrain, time });
             
-            playLanding(impact, character.iceFactor);
+            // Update ambient and surf audio
+            updateAmbient(character.speed01, character.surfActive && character.surf > 0.5, dt, character.iceFactor);
+            const isSurfingGround = character.surfActive && character.surf > 0.5 && character.grounded;
+            surfAudio.updateSurf(character.speed01, character.carve, isSurfingGround, character.iceFactor, character.hockeyStopping || false);
 
-            if (character.iceFactor > 0.25 && contact && contact.stampIceFracture && impact > 0.35) {
-                contact.stampIceFracture(character.position.x, character.position.z, impact * character.iceFactor);
+            // ══════════════════════════════════════════════════════════════════
+            // JET TURBO BOOSTER: Audio & VFX Ignition / Venting Dispatch
+            // ══════════════════════════════════════════════════════════════════
+            if (character.justIgnitedTurbo) {
+                hitStop.trigger(0.095); // 95ms (~6 frames) visceral impact freeze frame on rocket ignition!
+                turboAudio.playIgnition(1.0);
+                if (spray && spray.emitTurboIgnitionBlast) {
+                    spray.emitTurboIgnitionBlast(character.position, character.facing, character.iceFactor);
+                }
+                character.justIgnitedTurbo = false;
             }
 
-            if (character.iceFactor > 0.15 && spray && spray.emitIceSparks && impact > 0.2) {
-                spray.emitIceSparks(character.position.x, character.position.y, character.position.z, 0, 1.5, 0, Math.round(24 * character.iceFactor), 1.4);
+            if (character.justVentedTurbo) {
+                const ventPressure = character.getTurboPressure ? character.getTurboPressure() : 1.0;
+                turboAudio.playBlowOffValve(ventPressure);
+                if (spray && spray.emitTurboVentPuff && isSurfingGround) {
+                    spray.emitTurboVentPuff(character.position, character.facing, ventPressure);
+                }
+                character.justVentedTurbo = false;
             }
 
-            if (impact > 0.1) {
-                spray.emitLandingDust(character.position, impact, character.iceFactor);
+            if (character.justBrokeSoundBarrier) {
+                hitStop.trigger(0.06); // 60ms transonic sonic boom freeze frame!
+                turboAudio.playSonicBoom();
+                if (spray && spray.emitSonicBoomVaporCone) {
+                    spray.emitSonicBoomVaporCone(character.position, character.facing, character.speed);
+                }
+                character.justBrokeSoundBarrier = false;
             }
-            // Trigger hit-stop (freeze frame) for heavy landings.
-            // Threshold is lower on ice (crisper feedback on hard surface).
-            const iceHitThreshold = character.iceFactor > 0.3 ? 0.35 : 0.6;
-            if (impact > iceHitThreshold) {
-                hitStop.trigger(0.03 + (impact - iceHitThreshold) * 0.12);
-            }
-        }
 
+            const turboIntensity = character.getTurboIntensity ? character.getTurboIntensity() : 0;
+            const turboGForce = character.getTurboGForce ? character.getTurboGForce() : 0;
+            turboAudio.update(turboIntensity, character.speed01, turboGForce, character.isBoosting, character.lean);
 
-        // Pose and simulate before the contact pass: the footprints are stamped
-        // at the boot's actual planted position, which only exists once the
-        // figure has been solved.
-        figure.update(dt, time, spells.lights);
-        if (figure.stepsThisFrame > 0) {
-            for (let i = 0; i < figure.stepsThisFrame; i++) {
-                playFootstep(character.speed, character.position.x, character.position.y, character.position.z, character.iceFactor);
-                
-                // Snow kicks: kick up a small powder spray on running strides
-                if (character.speed > 3.0 && character.surf <= 0.1) {
-                    spray.emitLandingDust(character.position, 0.15 * (1.0 - character.iceFactor));
+            // Continuous high-velocity jet exhaust propellant particles & steam sublimation
+            if (turboIntensity > 0.05 && spray && isSurfingGround) {
+                if (spray.emitTurboExhaust) {
+                    spray.emitTurboExhaust(character.position, character.facing, character.speed, turboIntensity, character.iceFactor);
+                }
+                if (spray.emitTurboSteamSublimation) {
+                    spray.emitTurboSteamSublimation(character.position, character.facing, turboIntensity, character.iceFactor > 0.25);
                 }
             }
-        }
 
+            if (character.shorelineCrossing && character.speed > 1.2) {
+                surfAudio.playShorelineTransition(character.speed, character.justEnteredIce);
+            }
 
-        contact.update(dt);
-        const tChar = performance.now();
+            // Update 3D Audio Listener to match the camera
+            const listener = audioCtx.listener;
+            if (listener.positionX) {
+                listener.positionX.value = rig.camera.position.x;
+                listener.positionY.value = rig.camera.position.y;
+                listener.positionZ.value = rig.camera.position.z;
+                listener.forwardX.value = rig.forward.x;
+                listener.forwardY.value = rig.forward.y;
+                listener.forwardZ.value = rig.forward.z;
+                listener.upX.value = rig.up.x;
+                listener.upY.value = rig.up.y;
+                listener.upZ.value = rig.up.z;
+            }
 
-        _vel.copyFrom(character.velocity);
-        const decelGForce = character.getDecelGForce ? character.getDecelGForce() : 0;
-        rig.update(dt, character.position, _vel, character.lean, character.speed01, turboIntensity, turboGForce, decelGForce);
+            // Landing camera shake: feed the impact back into the camera rig.
+            if (character.landingImpact > 0) {
+                const impact = character.landingImpact;
+                character.landingImpact = 0; // Clear immediately to prevent re-triggering freeze loop
 
-        // Drive the dynamic bloom knee: at full turbo the plasma plume lowers the
-        // bloom threshold from 3.0 → 1.6 so it genuinely overflows the tonemapper
-        // shoulder. Must be set before post.update() which reads it in onApply.
-        post.turboHeat = turboIntensity;
+                rig.addTrauma(impact * 0.7);
+                
+                playLanding(impact, character.iceFactor);
 
-        // Jitters the projection and republishes everything the screen-space
-        // passes derive from the camera. Must be after the rig has moved and
-        // before anything reads `scene.getTransformMatrix()` — which the depth
-        // prepass and the beauty pass both do.
-        post.update(dt, character.streak01, rig.distance);
-        sky.update();
-        sky.render(rig, time);
-        if (!isPaused || _needForcedRender) {
+                if (character.iceFactor > 0.25 && contact && contact.stampIceFracture && impact > 0.35) {
+                    contact.stampIceFracture(character.position.x, character.position.z, impact * character.iceFactor);
+                }
+
+                if (character.iceFactor > 0.15 && spray && spray.emitIceSparks && impact > 0.2) {
+                    spray.emitIceSparks(character.position.x, character.position.y, character.position.z, 0, 1.5, 0, Math.round(24 * character.iceFactor), 1.4);
+                }
+
+                if (impact > 0.1) {
+                    spray.emitLandingDust(character.position, impact, character.iceFactor);
+                }
+                // Trigger hit-stop (freeze frame) for heavy landings.
+                const iceHitThreshold = character.iceFactor > 0.3 ? 0.35 : 0.6;
+                if (impact > iceHitThreshold) {
+                    hitStop.trigger(0.03 + (impact - iceHitThreshold) * 0.12);
+                }
+            }
+
+            // Pose and simulate before the contact pass
+            figure.update(dt, time, spells.lights);
+            if (figure.stepsThisFrame > 0) {
+                for (let i = 0; i < figure.stepsThisFrame; i++) {
+                    playFootstep(character.speed, character.position.x, character.position.y, character.position.z, character.iceFactor);
+                    
+                    if (character.speed > 3.0 && character.surf <= 0.1) {
+                        spray.emitLandingDust(character.position, 0.15 * (1.0 - character.iceFactor));
+                    }
+                }
+            }
+
+            contact.update(dt);
+            tChar = performance.now();
+
+            _vel.copyFrom(character.velocity);
+            const decelGForce = character.getDecelGForce ? character.getDecelGForce() : 0;
+            rig.update(dt, character.position, _vel, character.lean, character.speed01, turboIntensity, turboGForce, decelGForce);
+
+            post.turboHeat = turboIntensity;
+            post.update(dt, character.streak01, rig.distance);
+            sky.update();
+            sky.render(rig, time);
             shadows.update(rig.camera, sky.sunDir);
-        }
-        // After the shadow refit, so the water and the ice carry this frame's
-        // cascade matrices; before the terrain, so the brushes every spell
-        // writes are in the staging array when the simulation pass runs.
-        spells.update(dt, rig.camera.position);
-        hudSpellBar.tick(dt);
-        hudStaminaArc.tick(dt, character, scene, engine);
 
-        if (spells.ribbon.justSplashed) {
-            hitStop.trigger(0.05); // 50 ms freeze on ribbon water impact
-            spells.ribbon.justSplashed = false;
-        }
-        if (spells.glacialShards.justHit) {
-            hitStop.trigger(0.03); // 30 ms freeze on shard strike
-            spells.glacialShards.justHit = false;
-        }
-        if (spells.iceSpikes.justHit) {
-            hitStop.trigger(0.04); // 40 ms freeze on spike burst
-            spells.iceSpikes.justHit = false;
-        }
+            spells.update(dt, rig.camera.position);
+            hudSpellBar.tick(dt);
+            hudStaminaArc.tick(dt, character, scene, engine);
 
-        // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js
-        tickSpellAudio(time, spells, character, spellAudio, spray);
+            if (spells.ribbon.justSplashed) {
+                hitStop.trigger(0.05); // 50 ms freeze on ribbon water impact
+                spells.ribbon.justSplashed = false;
+            }
+            if (spells.glacialShards.justHit) {
+                hitStop.trigger(0.03); // 30 ms freeze on shard strike
+                spells.glacialShards.justHit = false;
+            }
+            if (spells.iceSpikes.justHit) {
+                hitStop.trigger(0.04); // 40 ms freeze on spike burst
+                spells.iceSpikes.justHit = false;
+            }
 
-        // Jet booster queues terrain deformation brushes, particles, and dynamic flame light
-        jetBooster.update(dt, character, rig, terrain.deform, spray);
-        spells.flushLights();
+            // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js
+            tickSpellAudio(time, spells, character, spellAudio, spray);
 
-        const tSpells = performance.now();
-        terrain.update(rig.camera.position, character.position, dt, time);
-        const tTerrain = performance.now();
-        // After the shadow refit, so the figure's uniforms carry this frame's
-        // cascade matrices rather than last frame's.
-        figure.sync(rig.camera.position);
-        // Before the spray: the wake decides where its own lip is, and the
-        // grains it sheds have to be in the pool before the pool is uploaded.
-        wake.update(dt, rig.camera.position);
-        auroraSilk.update(dt, character, time, rig);
-        sublimation.update(dt, character.position);
-        spray.update(dt, rig.camera.position);
-        const tVfx = performance.now();
+            // Jet booster queues terrain deformation brushes, particles, and dynamic flame light
+            jetBooster.update(dt, character, rig, terrain.deform, spray);
+            spells.flushLights();
+
+            tSpells = performance.now();
+            terrain.update(rig.camera.position, character.position, dt, time);
+            tTerrain = performance.now();
+
+            figure.sync(rig.camera.position);
+            wake.update(dt, rig.camera.position);
+            auroraSilk.update(dt, character, time, rig);
+            sublimation.update(dt, character.position);
+            spray.update(dt, rig.camera.position);
+            tVfx = performance.now();
+        } else {
+            // ── STATIC PAUSED FRAME (CPU BYPASS) ─────────────────────────
+            // When paused, skip all physics, IK, snow stamping, particle emitter, and compute passes.
+            // Only update screen-space matrix uniforms and render static state.
+            post.turboHeat = 0;
+            post.update(0, 0, rig.distance);
+            if (_needForcedRender) {
+                sky.update();
+                sky.render(rig, time);
+                shadows.update(rig.camera, sky.sunDir);
+                figure.sync(rig.camera.position);
+            }
+            tChar = tFrame;
+            tSpells = tFrame;
+            tTerrain = tFrame;
+            tVfx = tFrame;
+        }
 
         scene.render();
         post.endFrame();
