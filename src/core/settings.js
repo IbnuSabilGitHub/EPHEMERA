@@ -314,6 +314,8 @@ export function set(k, v) {
     S[k] = v;
     const set_ = listeners.get(k);
     if (set_) for (const fn of set_) fn(v, k);
+    const any_ = listeners.get("*");
+    if (any_) for (const fn of any_) fn(v, k);
 }
 
 /** @param {keyof typeof PRESETS} name */

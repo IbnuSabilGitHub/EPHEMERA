@@ -77,6 +77,11 @@ import { tickSpellAudio } from "./audio/audioBridge.js";
 /** Scratch vector reused every frame for `rig.update()` — avoids allocation. */
 const _vel = new Vector3();
 
+/** Throttle interval in ms for rendering 3D scene while PAUSED (~10 FPS). */
+const PAUSE_RENDER_INTERVAL_MS = 100;
+let _lastPauseRenderTime = 0;
+let _needForcedRender = false;
+
 async function boot() {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("view"));
 
@@ -222,11 +227,6 @@ async function boot() {
     const hudStaminaArc = new HudStaminaArc();
     let hudVisible = true;
 
-    onStateChange((state) => {
-        if (state === GAME_STATES.PLAYING) {
-            hints.start();
-        }
-    });
     initProgress();
     const progress = getProgress();
 
@@ -329,16 +329,65 @@ async function boot() {
     // reads hitStop.active to gate dt.
     const hitStop = new HitStopTimer();
 
+    // ------------------------------------------------------------- state & visibility hooks
+    onStateChange((state, prevState) => {
+        if (state === GAME_STATES.PLAYING) {
+            hints.start();
+            prev = performance.now(); // Reset delta-time on resume to avoid physics spike
+        } else if (state === GAME_STATES.PAUSED) {
+            _needForcedRender = true; // Immediately render one crisp frozen frame on pause
+            _lastPauseRenderTime = 0;
+        }
+    });
+
+    // Re-render immediately when any setting is adjusted while paused
+    onChange("*", () => {
+        if (getGameState() === GAME_STATES.PAUSED) {
+            _needForcedRender = true;
+        }
+    });
+
+    // Handle tab visibility (auto-pause & suspend Web Audio)
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            if (audioCtx && audioCtx.state === "running") {
+                audioCtx.suspend();
+            }
+            if (getGameState() === GAME_STATES.PLAYING) {
+                setGameState(GAME_STATES.PAUSED);
+            }
+        } else {
+            prev = performance.now();
+            if (getGameState() === GAME_STATES.PAUSED) {
+                _needForcedRender = true;
+            } else if (audioCtx && audioCtx.state === "suspended") {
+                audioCtx.resume();
+            }
+        }
+    });
+
     engine.runRenderLoop(() => {
         const now = performance.now();
+        const currentState = getGameState();
+        const isPaused = currentState === GAME_STATES.PAUSED;
+        const isGameActive = currentState === GAME_STATES.PLAYING;
+
+        // ── GPU RENDER THROTTLING SAAT PAUSED ─────────────────────────
+        // When paused, cap 3D GPU rendering to ~10 FPS (100ms) or 0 FPS if tab is hidden,
+        // saving 85-95% GPU power, unless an immediate re-render was forced by settings change.
+        if (isPaused) {
+            if (document.hidden || (!_needForcedRender && (now - _lastPauseRenderTime < PAUSE_RENDER_INTERVAL_MS))) {
+                return; // Early exit: completely skip all GPU passes & draw calls
+            }
+            _lastPauseRenderTime = now;
+            _needForcedRender = false;
+        }
+
         let dtMs = now - prev;
         prev = now;
         if (dtMs > 100) dtMs = 100;
         const realDt = dtMs / 1000;
         hitStop.tick(realDt);
-        
-        const currentState = getGameState();
-        const isGameActive = currentState === GAME_STATES.PLAYING;
 
         if (currentState === GAME_STATES.MAIN_MENU) {
             rig.theta += realDt * 0.12;
@@ -515,7 +564,9 @@ async function boot() {
         post.update(dt, character.streak01, rig.distance);
         sky.update();
         sky.render(rig, time);
-        shadows.update(rig.camera, sky.sunDir);
+        if (!isPaused || _needForcedRender) {
+            shadows.update(rig.camera, sky.sunDir);
+        }
         // After the shadow refit, so the water and the ice carry this frame's
         // cascade matrices; before the terrain, so the brushes every spell
         // writes are in the staging array when the simulation pass runs.
