@@ -8,7 +8,6 @@
  *  - SUPERSONIC EMBER SPARKS: High-velocity velocity-aligned plasma flecks with aerodynamic drag.
  *  - SACRED SHOCK RINGS: Expanding chromatic Fabry-Pérot interference shockwaves.
  *  - DYNAMIC LIGHT SPILL: Injects luminous multi-octave combustion flicker onto garments and snow.
- *  - ELEMENTAL PALETTE ADAPTATION: Multi-tone arcane spectra (Ice, Fire, Void, Nature, Gold).
  *
  * Zero runtime allocations per frame (pre-allocated typed arrays, scratch vectors & matrices).
  */
@@ -20,7 +19,6 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Constants } from "@babylonjs/core/Engines/constants";
-import { S } from "../core/settings.js";
 import { expDamp } from "../core/mathUtils.js";
 import { whenReady } from "../core/gpuUtil.js";
 
@@ -68,33 +66,11 @@ export const EMBER_CONFIG = {
     spreadCone: 0.16,      // Cone half-angle in radians
 };
 
-// Skin palette exhaust color mappings (Magical Arcane Spectra)
-export const JET_PALETTES = {
-    ice: {
-        core: new Color3(0.95, 0.98, 1.0),      // Soft star white
-        flame: new Color3(0.12, 0.68, 0.98),    // Electric cosmic cyan & azure fire
-        edge: new Color3(0.04, 0.18, 0.80),     // Deep cobalt blue & violet fringe
-    },
-    fire: {
-        core: new Color3(1.0, 0.98, 0.90),      // Solar incandescent white
-        flame: new Color3(1.0, 0.55, 0.10),     // Liquid gold & amber
-        edge: new Color3(0.95, 0.12, 0.08),     // Crimson solar flare prominence
-    },
-    void: {
-        core: new Color3(0.98, 0.92, 1.0),      // Singularity white-violet
-        flame: new Color3(0.72, 0.18, 0.98),    // Deep void magenta
-        edge: new Color3(0.18, 0.02, 0.48),     // Event horizon ultraviolet
-    },
-    nature: {
-        core: new Color3(0.94, 1.0, 0.92),      // Pure mint starlight
-        flame: new Color3(0.18, 0.92, 0.45),    // Emerald celestial fire
-        edge: new Color3(0.08, 0.48, 0.28),     // Deep boreal forest green
-    },
-    gold: {
-        core: new Color3(1.0, 0.99, 0.92),      // Pearlescent solar white
-        flame: new Color3(1.0, 0.82, 0.25),     // Radiant imperial gold
-        edge: new Color3(0.92, 0.48, 0.06),     // Warm amber radiance
-    },
+// Exhaust color palette (Cosmic Cyan & Azure fire)
+export const JET_PALETTE = {
+    core: new Color3(0.95, 0.98, 1.0),      // Soft star white
+    flame: new Color3(0.12, 0.68, 0.98),    // Electric cosmic cyan & azure fire
+    edge: new Color3(0.04, 0.18, 0.80),     // Deep cobalt blue & violet fringe
 };
 
 // Scratch matrices & vectors (zero per-frame runtime allocations)
@@ -233,8 +209,7 @@ export class JetBoosterSystem {
         if (!visible && !sigilVisible && this.rings.every(r => !r.active) && this._ignitionFlashTimer <= 0) return;
 
         // Orientation & Kinematics
-        const skinName = S.characterSkin || "ice";
-        const pal = JET_PALETTES[skinName] || JET_PALETTES.ice;
+        const pal = JET_PALETTE;
         const facing = character.facing;
         const pitch = (character.pitch || 0) + (character.getRecoilKick ? character.getRecoilKick() * -0.32 : 0);
         const roll = character.lean ? character.lean * 0.25 : 0;

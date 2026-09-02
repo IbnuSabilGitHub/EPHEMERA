@@ -2,7 +2,6 @@
  * @module pauseMenu — Pause menu UI component with settings, customization, and skill tabs.
  */
 import { createSettingsTab } from "./settingsTab.js";
-import { createCustomizationTab } from "./customizationTab.js";
 import { createSkillTreeTab } from "./skillTreeTab.js";
 import { setGameState, GAME_STATES, getPreviousState } from "../../core/gameState.js";
 import { el } from "../elements/index.js";
@@ -19,20 +18,15 @@ export function createPauseMenu() {
     const skillsContent = createSkillTreeTab();
     skillsContent.classList.add('w-full', 'hidden');
 
-    const customContent = createCustomizationTab();
-    customContent.classList.add('w-full', 'hidden');
-
     const panes = [
         { id: 'settings', el: settingsContent },
-        { id: 'skills', el: skillsContent },
-        { id: 'custom', el: customContent }
+        { id: 'skills', el: skillsContent }
     ];
 
     // Sidebar navigation buttons
     const btnData = [
         { id: 'settings', label: 'SETTINGS', num: '01' },
-        { id: 'skills', label: 'NEURAL_TREE', num: '02' },
-        { id: 'custom', label: 'AESTHETICS', num: '03' }
+        { id: 'skills', label: 'NEURAL_TREE', num: '02' }
     ];
 
     const buttons = {};
@@ -119,7 +113,7 @@ export function createPauseMenu() {
 
 
     const rightContent = el('div', { class: 'flex-1 h-full overflow-y-auto p-[max(2vw,20px)] md:p-[max(4vw,40px)] relative', id: 'pause-tab-content' },
-        settingsContent, skillsContent, customContent
+        settingsContent, skillsContent
     );
 
     const container = el('div', { id: 'pause-modal', class: 'fixed inset-0 pointer-events-auto bg-[#030508]/80 backdrop-blur-3xl z-[95] transition-opacity duration-500 hidden flex flex-col md:flex-row' },

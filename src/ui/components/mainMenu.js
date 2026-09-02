@@ -36,9 +36,6 @@ export function createMainMenu(canvas) {
     const neuralTreeBtn = ButtonMenu('NEURAL_TREE', () => openPauseTab("skills"));
     neuralTreeBtn.innerHTML = `<span class="text-[10px] text-white/20 mr-2 group-hover:text-white/70 group-focus:text-white/70 transition-colors">03</span><span>NEURAL_TREE</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
 
-    const aestheticBtn = ButtonMenu('AESTHETICS', () => openPauseTab("custom"));
-    aestheticBtn.innerHTML = `<span class="text-[10px] text-white/20 mr-2 group-hover:text-white/70 group-focus:text-white/70 transition-colors">04</span><span>AESTHETICS</span><div class="absolute bottom-0 left-0 w-0 h-[1px] bg-white transition-all duration-500 group-hover:w-full group-focus:w-full"></div>`;
-
     const telemetryCard = el('div', { class: 'flex flex-col gap-4 mt-6 max-w-[420px]' },
         el('div', { class: 'flex items-start gap-5 p-4 border border-white/5 bg-white/5 backdrop-blur-sm rounded-none' },
             el('span', { class: 'text-sky-400 font-mono text-[10px] pt-0.5 animate-pulse' }, '■'),
@@ -61,7 +58,7 @@ export function createMainMenu(canvas) {
                 el('div', { class: 'text-[11px] font-mono tracking-[0.4em] uppercase text-sky-200/60' }, 'A study in snow & cryo magic')
             )
         ),
-        el('div', { class: 'flex flex-col gap-2 w-fit' }, startBtn, sysConfigBtn, neuralTreeBtn, aestheticBtn),
+        el('div', { class: 'flex flex-col gap-2 w-fit' }, startBtn, sysConfigBtn, neuralTreeBtn),
         telemetryCard
     );
 
