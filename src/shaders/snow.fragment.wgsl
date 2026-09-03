@@ -328,12 +328,50 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         N = normalize(N + (T * acc.x + B * acc.y) * s);
     }
 
-    // On lake ice: flatten surface normal with subtle organic micro-ripples
+    // ── Lake Ice: Micro Surface Ripple & Organic Freeze Wavelets ────────────────
+    // Natural lake ice does not freeze into a sterile, optically flat mirror; wind
+    // currents, freezing tension, and thermal contraction create multi-scale ripples:
+    // 1. Broad wind-stretched freeze swells (macro waves, λ ~ 18-30m aligned with wind)
+    // 2. Medium thermal contraction ripples & tension ridges (λ ~ 3-6m)
+    // 3. High-frequency micro-crystalline facet glaze (λ ~ 0.4-0.8m)
     if (lakeIceMask > 0.001) {
-        let rippleUV = world.xz * 0.14;
-        let rippleDeriv = fbmd(rippleUV, 2, 2.0, 0.5).yz;
-        let rippleN = normalize(vec3f(-rippleDeriv.x * 0.035, 1.0, -rippleDeriv.y * 0.035));
-        let glassN = normalize(mix(geoN, rippleN, 0.35));
+        // Wind-aligned coordinate space: stretch waves along the wind direction
+        let cosW = cos(uniforms.windAngle);
+        let sinW = sin(uniforms.windAngle);
+        // Rotate world.xz to wind-aligned frame: (parallel, perpendicular)
+        let windAlignedXZ = vec2f(
+            world.x * cosW + world.z * sinW,
+            -world.x * sinW + world.z * cosW
+        );
+
+        // 1. Macro wind-freeze swells: elongated along wind axis (stretched 2.2x in parallel)
+        let macroUV = vec2f(windAlignedXZ.x * 0.035, windAlignedXZ.y * 0.080);
+        let macroDerivRot = fbmd(macroUV, 2, 2.15, 0.48).yz;
+        // Transform derivative back to world space
+        let macroSlope = vec2f(
+            macroDerivRot.x * cosW - macroDerivRot.y * sinW,
+            macroDerivRot.x * sinW + macroDerivRot.y * cosW
+        ) * 0.028;
+
+        // 2. Medium thermal tension ripples: isotropic undulating freeze lines
+        let medUV = world.xz * 0.22;
+        let medDeriv = fbmd(medUV, 2, 2.10, 0.52).yz * 0.016;
+
+        // 3. High-frequency crystalline surface grain: fine micro-glaze that sparkles at grazing angles
+        let microUV = world.xz * 1.65;
+        let microDeriv = fbmd(microUV, 2, 2.30, 0.40).yz * 0.008;
+
+        // Modulate ripple amplitude: near shoreline is more disturbed by snow drifts,
+        // deep center exhibits calmer, broader glassy swells
+        let shoreRoughnessMod = mix(1.25, 0.75, smoothstep(0.15, 0.75, lakeIceMask));
+        let totalSlope = (macroSlope + medDeriv + microDeriv) * shoreRoughnessMod;
+
+        // Construct perturbed ripple normal
+        let rippleN = normalize(vec3f(-totalSlope.x, 1.0, -totalSlope.y));
+
+        // Blend onto the geometric surface normal:
+        // Ice is predominantly sleek and reflective, but gently undulating
+        let glassN = normalize(mix(geoN, rippleN, 0.48));
         N = normalize(mix(N, glassN, lakeIceMask * 0.96));
     }
 
