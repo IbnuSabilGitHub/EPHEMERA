@@ -41,8 +41,17 @@ export class SurfaceState {
         const dist = Math.hypot(dx, dz);
         const angle = Math.atan2(dz, dx);
 
-        // Organic multi-harmonic shoreline wobble
-        const rWobble = Math.sin(angle * 2.0) * 11.0 + Math.cos(angle * 5.0 + 1.2) * 5.5 + Math.sin(angle * 9.0 + 3.4) * 2.5;
+        // Parameterized multi-harmonic shoreline wobble (synchronized with heightBake.fragment.wgsl)
+        const freq = S.lakeShapeFreq ?? 3.0;
+        const seed = S.lakeSeed ?? 0.0;
+        const amp  = S.lakeShapeAmp ?? 0.22;
+
+        const w = (
+            Math.sin(angle * freq + seed) +
+            0.50 * Math.sin(angle * (freq * 2.0 + 1.0) - seed * 1.3) +
+            0.25 * Math.sin(angle * (freq * 3.0 + 2.0) + seed * 2.1)
+        ) / 1.75;
+        const rWobble = S.lakeRadius * amp * w;
         const effectiveRadius = Math.max(10.0, S.lakeRadius + rWobble);
 
         const rInner = Math.max(0.0, effectiveRadius - 6.0);

@@ -215,6 +215,17 @@ export class Terrain {
     }
 
     /**
+     * Re-bakes the lake contour and heightfield (used when lake seed or shape changes).
+     */
+    async rebakeLake() {
+        await this.heightfield.bake();
+        this.shadows.setHeightBounds(
+            this.heightfield.minHeight - 4,
+            this.heightfield.maxHeight + 6
+        );
+    }
+
+    /**
      * Force every terrain pipeline to compile. Called behind the loading screen
      * so the first rendered frame never pays a compile.
      */

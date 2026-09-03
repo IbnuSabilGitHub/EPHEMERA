@@ -103,6 +103,9 @@ export class Heightfield {
         this.heightTex.setFloat("lakeRadius", S.lakeRadius);
         this.heightTex.setFloat("lakeShoreWidth", S.lakeShoreWidth);
         this.heightTex.setFloat("lakeElevation", S.lakeElevation);
+        this.heightTex.setFloat("lakeShapeAmp", S.lakeShapeAmp ?? 0.22);
+        this.heightTex.setFloat("lakeShapeFreq", S.lakeShapeFreq ?? 3.0);
+        this.heightTex.setFloat("lakeSeed", S.lakeSeed ?? 0.0);
         this.heightTex.setFloat("enableLake", S.enableLake ? 1.0 : 0.0);
         await bakeOnce(this.heightTex, "heightBake");
 

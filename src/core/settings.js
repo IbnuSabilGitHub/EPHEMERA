@@ -71,6 +71,12 @@ export const S = {
     lakeRadius: 65.0,
     lakeShoreWidth: 15.0,
     lakeElevation: 0.5,
+    /** Shoreline irregularity amplitude (0 = circular, 0.40 = deep coves). */
+    lakeShapeAmp: 0.22,
+    /** Number of primary lobes / bays around perimeter. */
+    lakeShapeFreq: 3.0,
+    /** Random seed / angular rotation offset for shoreline contour. */
+    lakeSeed: 0.0,
 
     // ----------------------------------------------------------- deformation
     deformDepth: 1.0,

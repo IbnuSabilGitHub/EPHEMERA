@@ -57,7 +57,7 @@ import * as loading from "./core/loading.js";
 import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { setSFXVolumeCallback } from "./ui/components/index.js";
+import { setSFXVolumeCallback, setRebakeLakeCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
@@ -238,6 +238,11 @@ async function boot() {
         if (turboAudio) turboAudio.setVolume(val);
         progress.settings.volumeSFX = val;
         saveAudioSettings(val);
+    });
+
+    setRebakeLakeCallback(async () => {
+        await terrain.rebakeLake();
+        notif.show("LAKE CONTOUR REBAKED ✦");
     });
 
     initMilestones({
