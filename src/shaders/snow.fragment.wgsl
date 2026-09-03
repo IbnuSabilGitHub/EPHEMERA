@@ -328,9 +328,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         N = normalize(N + (T * acc.x + B * acc.y) * s);
     }
 
-    // On lake ice: flatten surface normal completely to create a sleek 100% flat glass-like mirror
+    // On lake ice: flatten surface normal with subtle organic micro-ripples
     if (lakeIceMask > 0.001) {
-        N = normalize(mix(N, geoN, lakeIceMask * 0.98));
+        let rippleUV = world.xz * 0.14;
+        let rippleDeriv = fbmd(rippleUV, 2, 2.0, 0.5).yz;
+        let rippleN = normalize(vec3f(-rippleDeriv.x * 0.035, 1.0, -rippleDeriv.y * 0.035));
+        let glassN = normalize(mix(geoN, rippleN, 0.35));
+        N = normalize(mix(N, glassN, lakeIceMask * 0.96));
     }
 
     let cavity = textureSampleGrad(
@@ -355,37 +359,65 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Refrozen ice / Lake ice: clear, deep cyan-blue crystalline ice dominating the lake.
     let totalIceMask = clamp(max(iceAmount, lakeIceMask), 0.0, 1.0);
     if (totalIceMask > 0.001) {
-        // --- [4] Micro crystal veins (small scale, existing)
+        // ── Interior Parallax Refraction ─────────────────────────────────────────────
+        // Light entering ice (n ≈ 1.309) bends according to Snell's law.
+        // As view angles change, subterranean features (sunken rocky bed, deep tectonic
+        // fault lines, suspended bubbles) shift along the refracted sightline at differing
+        // depth layers, producing genuine 3D interior motion parallax!
+        let etaIce: f32 = 0.7639; // 1.0 / 1.309 (refractive index of glacial ice)
+        var refrRay = refract(-V, N, etaIce);
+        if (length(refrRay) < 0.01) {
+            refrRay = -vec3f(V.x * 0.5, 0.866, V.z * 0.5);
+        }
+        let refrStep = refrRay.xz / max(abs(refrRay.y), 0.18);
+
+        // --- [Depth Layer 1] Sunken Rocky Lakebed & Water Absorption (Depth ~1.8m)
+        let bedDepth = 1.80 * lakeIceMask;
+        let bedUV = world.xz + refrStep * bedDepth;
+        let bedRocks = rockField(bedUV, uniforms.windAngle);
+        let bedPebbles = noise2(bedUV * 2.2) * 0.5 + 0.5;
+        let bedRockCol = mix(vec3f(0.08, 0.13, 0.20), vec3f(0.15, 0.22, 0.29), bedPebbles);
+        let bedSiltCol = vec3f(0.04, 0.08, 0.14);
+        let bedAlbedo = mix(bedSiltCol, bedRockCol, bedRocks.y * 0.85);
+
+        // Beer-Lambert absorption through water & ice column
+        let opticalPath = bedDepth / max(abs(refrRay.y), 0.18);
+        let waterAbsorption = exp(-opticalPath * vec3f(1.65, 0.65, 0.28));
+        let visibleBed = bedAlbedo * waterAbsorption;
+
+        // --- [Depth Layer 2] Deep Tectonic Freeze Cracks (Internal Faults, Depth ~0.70m)
+        let crackDepth = 0.70 * lakeIceMask;
+        let freezeUV = (world.xz + refrStep * crackDepth) * 0.018;
+        let freezeCrackRaw = abs(fbmd(freezeUV, 2, 2.8, 0.45).x);
+        var freezeCrack = 1.0 - smoothstep(0.0, 0.055, freezeCrackRaw);
+        freezeCrack *= smoothstep(0.48, 0.85, lakeIceMask);
+
+        // --- [Depth Layer 3] Suspended 3D Air Bubbles (Stratified Depths ~0.18m & ~0.55m)
+        let bubblePos1 = world.xz + refrStep * (0.18 * lakeIceMask);
+        let bubblePos2 = world.xz + refrStep * (0.55 * lakeIceMask);
+        let bubbleNoise1 = noise2(bubblePos1 * 6.2) * 0.5 + 0.5;
+        let bubbleHash2  = hash21(floor(bubblePos2 * 5.2));
+        let bubbleShallow = smoothstep(0.72, 0.82, bubbleNoise1) * 0.55;
+        let bubbleDeep    = step(0.91, bubbleHash2) * 0.45;
+        var bubbles = (bubbleShallow + bubbleDeep * 0.75) * smoothstep(0.45, 0.90, lakeIceMask);
+
+        // --- [Surface Layer] Micro crystal veins directly on the surface glaze
         let crackUV = world.xz * 0.32;
         let crackNoise = abs(fbmd(crackUV, 3, 2.15, 0.52).x);
         let cracks = smoothstep(0.012, 0.05, crackNoise);
 
-        // --- [4] Large-scale tectonic freeze cracks (low frequency, cross entire lake)
-        // These simulate the long pressure cracks that form as water freezes and expands.
-        let freezeUV = world.xz * 0.018;
-        let freezeCrackRaw = abs(fbmd(freezeUV, 2, 2.8, 0.45).x);
-        // Thin, sharp lines â€” only the very low values become bright crack lines
-        var freezeCrack = 1.0 - smoothstep(0.0, 0.055, freezeCrackRaw);
-        // Only visible on solid lake ice, fades at shoreline
-        freezeCrack *= smoothstep(0.55, 0.85, lakeIceMask);
-
-        // --- [4] Air bubble inclusions (oval blobs trapped under ice surface)
-        // Use a noise pattern at medium scale to simulate rounded bubble shapes
-        let bubbleUV = world.xz * 5.8;
-        let bubbleNoise = noise2(bubbleUV) * 0.5 + 0.5;
-        var bubble = smoothstep(0.72, 0.82, bubbleNoise);
-        bubble *= smoothstep(0.6, 0.9, lakeIceMask); // only on solid lake interior
-
-        // Deep cyan-blue ice bed with crystal veins
+        // Base cyan-blue ice bed with crystal veins
         let deepIceColor   = vec3f(0.10, 0.24, 0.40);
         let crackIceColor  = vec3f(0.68, 0.84, 0.93);
         var iceBaseColor   = mix(deepIceColor, crackIceColor, (1.0 - cracks) * 0.75);
 
-        // --- [6] Sub-surface depth: thick ice looks like it has water depth below
-        // Blend in a deep water blue beneath â€” more pronounced at center of lake.
-        // (NdotV grazing enhancement omitted here â€” NdotV is defined later in lighting section)
+        // Subterranean bed visibility: in clear shallow-to-mid zones, the sunken bed is visible through the ice!
+        let bedVisibility = smoothstep(0.05, 0.60, lakeIceMask) * (1.0 - smoothstep(0.65, 0.95, lakeIceMask) * 0.70);
+        iceBaseColor = mix(iceBaseColor, visibleBed, bedVisibility * 0.65);
+
+        // Sub-surface depth: deep water absorption at center
         let deepWaterColor = vec3f(0.04, 0.14, 0.26);
-        let depthMask = lakeIceMask * 0.45; // flat blend, center stronger due to iceMask
+        let depthMask = lakeIceMask * 0.50;
         iceBaseColor = mix(iceBaseColor, deepWaterColor, depthMask);
 
         // High Ice Dominance: lake is predominantly clear ice, snow stays near shoreline
@@ -395,16 +427,16 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         f0 = mix(f0, vec3f(0.072, 0.082, 0.092), totalIceMask);
         thickness = mix(thickness, 0.04, totalIceMask);
 
-        // --- [4] Apply large freeze cracks: bright white-blue glowing seams
+        // Apply internal tectonic freeze cracks: luminous white-blue refracted seams
         let freezeCrackColor = vec3f(0.78, 0.91, 1.00);
         albedo  = mix(albedo, freezeCrackColor, freezeCrack * 0.70);
         roughness = mix(roughness, 0.55, freezeCrack * 0.65); // rough inside crack
         f0 = mix(f0, vec3f(0.028), freezeCrack * 0.5);
 
-        // --- [4] Apply air bubbles: slightly milky-white oval blobs
-        let bubbleColor = vec3f(0.75, 0.87, 0.95);
-        albedo    = mix(albedo, bubbleColor, bubble * 0.55);
-        roughness = mix(roughness, 0.35, bubble * 0.50);
+        // Apply stratified air bubbles: milky-white oval inclusions
+        let bubbleColor = vec3f(0.76, 0.88, 0.96);
+        albedo    = mix(albedo, bubbleColor, bubbles * 0.60);
+        roughness = mix(roughness, 0.35, bubbles * 0.50);
 
         // Faint micro-frost lines on central ice, stronger snow drift dusting near shore edges
         let frost      = noise2(world.xz * 18.0) * 0.5 + 0.5;

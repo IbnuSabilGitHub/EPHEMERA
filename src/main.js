@@ -384,9 +384,10 @@ async function boot() {
         }
     });
 
-    // Handle tab visibility (auto-pause & suspend Web Audio)
+    // Handle tab visibility (auto-pause, suspend Web Audio, stop WebGPU render loop)
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
+            engine.stopRenderLoop(renderLoopFn);
             if (audioCtx && audioCtx.state === "running") {
                 audioCtx.suspend().catch(() => {});
             }
@@ -402,15 +403,12 @@ async function boot() {
             if (audioCtx && audioCtx.state === "suspended") {
                 audioCtx.resume().catch(() => {});
             }
+            engine.resize();
+            engine.runRenderLoop(renderLoopFn);
         }
     });
 
-    engine.runRenderLoop(() => {
-        // ── 0% GPU & CPU EXECUTION WHEN TAB IS HIDDEN / MINIMIZED ──────
-        if (document.hidden) {
-            return;
-        }
-
+    const renderLoopFn = () => {
         const now = performance.now();
         const currentState = getGameState();
         const isPaused = currentState === GAME_STATES.PAUSED;
@@ -676,7 +674,9 @@ async function boot() {
         overlay.update(dtMs, engine);
 
         endFrame();
-    });
+    };
+
+    engine.runRenderLoop(renderLoopFn);
 
     await loading.done();
     setTimeout(() => overlay.resetSpikes(), 800);
