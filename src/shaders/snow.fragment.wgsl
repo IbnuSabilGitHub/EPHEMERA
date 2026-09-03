@@ -409,19 +409,59 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         }
         let refrStep = refrRay.xz / max(abs(refrRay.y), 0.18);
 
-        // --- [Depth Layer 1] Sunken Rocky Lakebed & Water Absorption (Depth ~1.8m)
-        let bedDepth = 1.80 * lakeIceMask;
+        // ── [Depth Layer 1] Sunken Rocky Lakebed & Shallow Shoreline Translucency ──
+        // Real frozen lakes show crisp, detailed bedrock, river pebbles, and gravel
+        // clearly through the shallow shoreline ice. As the water deepens towards the
+        // center, red wavelengths are extinguished via Beer-Lambert absorption, and
+        // the lakebed fades into deep cerulean and cyan abyss.
+        let bedDepth = mix(0.10, 2.30, smoothstep(0.02, 0.70, lakeIceMask));
         let bedUV = world.xz + refrStep * bedDepth;
-        let bedRocks = rockField(bedUV, uniforms.windAngle);
-        let bedPebbles = noise2(bedUV * 2.2) * 0.5 + 0.5;
-        let bedRockCol = mix(vec3f(0.08, 0.13, 0.20), vec3f(0.15, 0.22, 0.29), bedPebbles);
-        let bedSiltCol = vec3f(0.04, 0.08, 0.14);
-        let bedAlbedo = mix(bedSiltCol, bedRockCol, bedRocks.y * 0.85);
 
-        // Beer-Lambert absorption through water & ice column
-        let opticalPath = bedDepth / max(abs(refrRay.y), 0.18);
-        let waterAbsorption = exp(-opticalPath * vec3f(1.65, 0.65, 0.28));
-        let visibleBed = bedAlbedo * waterAbsorption;
+        // 1. Mountain bedrock mass extending into the lake
+        let bedHeightUV = (bedUV - uniforms.worldOrigin) / uniforms.worldSize;
+        let bedAux = textureSampleLevel(auxTex, auxTexSampler, bedHeightUV, 0.0);
+        let mountainBedrock = bedAux.z;
+
+        // 2. Procedural boulder clusters and rock formations
+        let bedRocks = rockField(bedUV, uniforms.windAngle);
+
+        // 3. Crisp rounded river pebbles and cobblestones scattered on the bed
+        let pebbleScale = 3.6;
+        let pebbleCell = floor(bedUV * pebbleScale);
+        let pebbleFract = fract(bedUV * pebbleScale) - 0.5;
+        let pebbleDist = length(pebbleFract);
+        let pebbleH = hash21(pebbleCell);
+        let pebbleMask = smoothstep(0.46, 0.15, pebbleDist);
+
+        // Wet stone color palette (granite, basalt, slate, quartzite)
+        let stoneDarkSlate = vec3f(0.065, 0.095, 0.135);
+        let stoneGranite   = vec3f(0.145, 0.190, 0.245);
+        let stoneQuartz    = vec3f(0.240, 0.310, 0.380);
+        var stoneCol = mix(stoneDarkSlate, stoneGranite, pebbleH);
+        stoneCol = mix(stoneCol, stoneQuartz, smoothstep(0.82, 0.98, pebbleH));
+
+        // 4. Fine sub-surface sand & glacial silt rills
+        let siltNoise = noise2(bedUV * 2.4) * 0.5 + 0.5;
+        let siltCol = mix(vec3f(0.042, 0.075, 0.115), vec3f(0.082, 0.125, 0.175), siltNoise);
+
+        // 5. Composite lakebed albedo (wet bedrock + boulders + pebbles + sand)
+        let rockDominance = clamp(mountainBedrock * 1.2 + bedRocks.y * 0.9, 0.0, 1.0);
+        var bedAlbedo = mix(siltCol, stoneCol, pebbleMask * 0.85);
+        let slabColor = mix(vec3f(0.11, 0.16, 0.22), vec3f(0.19, 0.25, 0.32), noise2(bedUV * 1.2) * 0.5 + 0.5);
+        bedAlbedo = mix(bedAlbedo, slabColor, rockDominance);
+
+        // 6. Shallow water caustics (dancing sunlight refracted onto stones)
+        let causticUV = bedUV * 0.9 + uniforms.u_time * 0.035 * uniforms.u_windDir;
+        let c1 = noise2(causticUV * 4.2);
+        let c2 = noise2(causticUV * 5.1 + vec2f(2.4, -1.9));
+        let causticSparkle = pow(clamp(c1 * c2 * 0.5 + 0.5, 0.0, 1.0), 3.5) * 2.2;
+        let shallowCaustic = causticSparkle * smoothstep(0.55, 0.08, lakeIceMask) * max(dot(geoN, L), 0.0);
+        bedAlbedo += vec3f(0.14, 0.24, 0.32) * shallowCaustic;
+
+        // 7. Beer-Lambert two-way optical path absorption through ice/water
+        let opticalPath = bedDepth * (1.0 + 1.0 / max(abs(refrRay.y), 0.18));
+        let waterTransmission = exp(-opticalPath * vec3f(1.65, 0.55, 0.22));
+        let visibleBed = bedAlbedo * waterTransmission;
 
         // --- [Depth Layer 2] Deep Tectonic Freeze Cracks (Internal Faults, Depth ~0.70m)
         let crackDepth = 0.70 * lakeIceMask;
@@ -445,22 +485,24 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         let cracks = smoothstep(0.012, 0.05, crackNoise);
 
         // Base cyan-blue ice bed with crystal veins
-        let deepIceColor   = vec3f(0.10, 0.24, 0.40);
+        let deepIceColor   = vec3f(0.08, 0.22, 0.38);
         let crackIceColor  = vec3f(0.68, 0.84, 0.93);
         var iceBaseColor   = mix(deepIceColor, crackIceColor, (1.0 - cracks) * 0.75);
 
-        // Subterranean bed visibility: in clear shallow-to-mid zones, the sunken bed is visible through the ice!
-        let bedVisibility = smoothstep(0.05, 0.60, lakeIceMask) * (1.0 - smoothstep(0.65, 0.95, lakeIceMask) * 0.70);
-        iceBaseColor = mix(iceBaseColor, visibleBed, bedVisibility * 0.65);
+        // Shallow Shoreline Bed Translucency:
+        // In the shallow margins (lakeIceMask 0.02 to 0.45), clear ice allows the
+        // submerged bedrock, gravel, and cobblestones to shine through crisply!
+        let shallowShoreMask = smoothstep(0.02, 0.18, lakeIceMask) * (1.0 - smoothstep(0.38, 0.75, lakeIceMask));
+        iceBaseColor = mix(iceBaseColor, visibleBed, shallowShoreMask * 0.92);
 
         // Sub-surface depth: deep water absorption at center
-        let deepWaterColor = vec3f(0.04, 0.14, 0.26);
-        let depthMask = lakeIceMask * 0.50;
-        iceBaseColor = mix(iceBaseColor, deepWaterColor, depthMask);
+        let deepWaterColor = vec3f(0.035, 0.125, 0.240);
+        let deepWaterMask = smoothstep(0.28, 0.80, lakeIceMask);
+        iceBaseColor = mix(iceBaseColor, deepWaterColor, deepWaterMask * 0.75);
 
         // High Ice Dominance: lake is predominantly clear ice, snow stays near shoreline
-        let iceBlend = smoothstep(0.02, 0.35, totalIceMask);
-        albedo = mix(albedo, iceBaseColor, iceBlend * 0.94);
+        let iceBlend = smoothstep(0.015, 0.18, totalIceMask);
+        albedo = mix(albedo, iceBaseColor, iceBlend * 0.96);
         roughness = mix(roughness, 0.022, totalIceMask);
         f0 = mix(f0, vec3f(0.072, 0.082, 0.092), totalIceMask);
         thickness = mix(thickness, 0.04, totalIceMask);
