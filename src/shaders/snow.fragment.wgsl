@@ -101,6 +101,30 @@ fn curlNoise(p: vec2f) -> vec2f {
     return vec2f(n.y, -n.x) / (2.0 * eps);
 }
 
+// Discrete cell bubble sampler: calculates crisp circular gas inclusions with glowing total-internal-reflection rims
+// Returns vec2f(coreIntensity, rimGlint)
+fn sampleBubbleCell(p: vec2f, scale: f32, threshold: f32, radiusBase: f32) -> vec2f {
+    let gridPos = p * scale;
+    let cell = floor(gridPos);
+    let fractPos = fract(gridPos);
+    let h2 = hash22(cell);
+    if (h2.x < threshold) {
+        return vec2f(0.0, 0.0);
+    }
+    // Sub-cell center offset with slight jitter
+    let center = vec2f(0.2, 0.2) + h2 * 0.6;
+    let dist = length(fractPos - center);
+    let r = radiusBase * (0.55 + 0.80 * hash11(cell.x * 17.3 + cell.y * 31.7));
+    if (dist > r) {
+        return vec2f(0.0, 0.0);
+    }
+    let normDist = dist / r;
+    // Total internal reflection creates a bright silvery border rim around the gas pocket
+    let rim = smoothstep(0.40, 0.95, normDist);
+    let core = 1.0 - smoothstep(0.0, 0.85, normDist);
+    return vec2f(core * 0.55 + rim * 0.90, rim);
+}
+
 // Spell lights. See `lib/spellLights.wgsl`; zero-count on almost every frame.
 uniform spellLightPos: array<vec4f, 4>;
 uniform spellLightCol: array<vec4f, 4>;
@@ -470,14 +494,29 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         var freezeCrack = 1.0 - smoothstep(0.0, 0.055, freezeCrackRaw);
         freezeCrack *= smoothstep(0.48, 0.85, lakeIceMask);
 
-        // --- [Depth Layer 3] Suspended 3D Air Bubbles (Stratified Depths ~0.18m & ~0.55m)
-        let bubblePos1 = world.xz + refrStep * (0.18 * lakeIceMask);
-        let bubblePos2 = world.xz + refrStep * (0.55 * lakeIceMask);
-        let bubbleNoise1 = noise2(bubblePos1 * 6.2) * 0.5 + 0.5;
-        let bubbleHash2  = hash21(floor(bubblePos2 * 5.2));
-        let bubbleShallow = smoothstep(0.72, 0.82, bubbleNoise1) * 0.55;
-        let bubbleDeep    = step(0.91, bubbleHash2) * 0.45;
-        var bubbles = (bubbleShallow + bubbleDeep * 0.75) * smoothstep(0.45, 0.90, lakeIceMask);
+        // ── [Depth Layer 3] Discrete Cell Air Bubbles & Methane Chimney Stacks ───
+        // In real glacial lakes (e.g. Abraham Lake, Lake Baikal), gas bubbles rise from
+        // the lakebed and freeze in stratified columnar clusters at multiple depths:
+        // - Shallow micro-bubbles (~0.12m depth): small, crisp, high-density air motes
+        // - Mid-stratum bubbles (~0.36m depth): distinct circular spherical bubbles
+        // - Deep methane pancake disks (~0.78m depth): broad gas pockets with silvery rims
+        let ventClusters = smoothstep(0.35, 0.72, noise2(world.xz * 0.042) * 0.5 + 0.5);
+
+        // 1. Shallow micro-bubble crust
+        let bPos1 = world.xz + refrStep * (0.12 * lakeIceMask);
+        let bubble1 = sampleBubbleCell(bPos1, 14.5, 0.72, 0.24);
+
+        // 2. Mid-stratum spherical bubbles
+        let bPos2 = world.xz + refrStep * (0.36 * lakeIceMask);
+        let bubble2 = sampleBubbleCell(bPos2, 7.5, 0.76, 0.28);
+
+        // 3. Deep methane pancake reservoirs (concentrated around organic vents)
+        let bPos3 = world.xz + refrStep * (0.78 * lakeIceMask);
+        let bubble3 = sampleBubbleCell(bPos3, 3.4, 0.82 - ventClusters * 0.15, 0.34);
+
+        // Combine stratified bubble intensities and silvery reflection rims
+        let bubbleInterior = (bubble1.x * 0.45 + bubble2.x * 0.70 + bubble3.x * 0.85 * (0.4 + 0.6 * ventClusters)) * smoothstep(0.30, 0.85, lakeIceMask);
+        let bubbleRimGlint  = (bubble1.y * 0.35 + bubble2.y * 0.65 + bubble3.y * 0.90) * smoothstep(0.35, 0.85, lakeIceMask);
 
         // --- [Surface Layer] Micro crystal veins directly on the surface glaze
         let crackUV = world.xz * 0.32;
@@ -513,10 +552,12 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         roughness = mix(roughness, 0.55, freezeCrack * 0.65); // rough inside crack
         f0 = mix(f0, vec3f(0.028), freezeCrack * 0.5);
 
-        // Apply stratified air bubbles: milky-white oval inclusions
-        let bubbleColor = vec3f(0.76, 0.88, 0.96);
-        albedo    = mix(albedo, bubbleColor, bubbles * 0.60);
-        roughness = mix(roughness, 0.35, bubbles * 0.50);
+        // Apply stratified discrete air bubbles: silvery-white inclusions with glowing rims
+        let bubbleCoreColor = vec3f(0.82, 0.92, 0.98);
+        let bubbleRimColor  = vec3f(0.96, 0.98, 1.00);
+        let compositeBubbleCol = mix(bubbleCoreColor, bubbleRimColor, bubbleRimGlint);
+        albedo    = mix(albedo, compositeBubbleCol, clamp(bubbleInterior * 0.82, 0.0, 1.0));
+        roughness = mix(roughness, 0.28, clamp(bubbleInterior * 0.65, 0.0, 1.0));
 
         // Faint micro-frost lines on central ice, stronger snow drift dusting near shore edges
         let frost      = noise2(world.xz * 18.0) * 0.5 + 0.5;
