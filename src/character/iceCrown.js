@@ -26,10 +26,10 @@ import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 
 // ------------------------------------------------------------- Geometry Config
 const CROWN_COLUMNS = 24; // 12 primary tall spires + 12 interlocking teeth
-const CROWN_RAD_X = 0.112; // Snugly fits around upper brow/hood
-const CROWN_RAD_Z = 0.118;
-const CROWN_Y = 1.758; // User adjusted height on head
-const CROWN_Z_OFF = 0.055; // User adjusted forward position
+const CROWN_RAD_X = 0.126; // Slightly enlarged radius for prominent fit around brow/hood
+const CROWN_RAD_Z = 0.133;
+const CROWN_Y = 1.830; // Adjusted height on head
+const CROWN_Z_OFF = 0.057; // Forward position around forehead
 
 const MAX_MOTES = 72; // Rich particle stardust sparkle pool
 const CHAR_CASCADES = 2;
@@ -106,298 +106,272 @@ export class IceCrown {
 
         function addQuad(a, b, c, d) {
             idx.push(a, b, c, a, c, d);
-        }
-
-        this.spireTipPositions = [];
+        }        this.spireTipPositions = [];
         this.gemPositions = [];
 
-        // ══════════════════════════════════════════════════════════════════════
-        // 1. RAW CRYSTAL COLUMNS (Interlocking Chevron Base + Jagged Spires)
-        // ══════════════════════════════════════════════════════════════════════
-        const N = CROWN_COLUMNS;
-        const HEX_SIDES = 6;
+        function normalize3(vx, vy, vz) {
+            const l = Math.hypot(vx, vy, vz) || 1;
+            return [vx / l, vy / l, vz / l];
+        }
 
-        for (let i = 0; i < N; i++) {
-            const theta = (i / N) * Math.PI * 2;
+        function cross3(ax, ay, az, bx, by, bz) {
+            return [
+                ay * bz - az * by,
+                az * bx - ax * bz,
+                ax * by - ay * bx
+            ];
+        }
+
+        function dot3(ax, ay, az, bx, by, bz) {
+            return ax * bx + ay * by + az * bz;
+        }
+
+        // ══════════════════════════════════════════════════════════════════════
+        // ══════════════════════════════════════════════════════════════════════
+        // 1. DUAL INTERTWINED THORN VINES (Alpha & Beta Spine Loops)
+        // ══════════════════════════════════════════════════════════════════════
+        // Modeled faithfully after 3D viewport reference (Image 1) and Anime Elf (Image 2):
+        // - Two intertwining brier vines that wrap the head ellipse in a double-helix weave.
+        // - Front forehead: Vine 0 drops down forming an elegant V-drop tiara notch,
+        //   while Vine 1 crosses over it slightly higher.
+        // - Temples and Rear: The two vines weave around each other (4 full weave cycles),
+        //   providing organic interlocking brier rope aesthetics.
+        function getVineSpinePoint(vineId, u) {
+            const theta = u * Math.PI * 2;
             const cosT = Math.cos(theta); // +1 at front (+Z), -1 at back (-Z)
             const sinT = Math.sin(theta); // +1 at right (+X), -1 at left (-X)
 
-            // Symmetrical distance from front (0 at theta=0, 1 at theta=PI)
-            let dAngle = theta;
-            if (dAngle > Math.PI) dAngle = Math.PI * 2 - dAngle;
-            const distFromFront = dAngle / Math.PI; // 0.0 at front center, 1.0 at rear center
+            let dFront = Math.abs(theta);
+            if (dFront > Math.PI) dFront = Math.PI * 2 - dFront;
+            const frontBell = Math.exp(-Math.pow(dFront, 2) / 0.18);
+            const weaveWave = Math.sin(theta * 4.0);
+            const rWave = Math.cos(theta * 4.0);
 
-            // Column base origin on the head ring
-            const cx = sinT * CROWN_RAD_X;
-            const cz = CROWN_Z_OFF + cosT * CROWN_RAD_Z;
-            const cy = CROWN_Y - cosT * 0.014; // Slightly lower at front forehead, higher at rear
+            let x, y, z;
+            if (vineId === 0) {
+                // Vine 0 (Alpha): Front V-drop tiara notch (-Y in front)
+                const rMod = 1.0 + rWave * 0.036 + frontBell * 0.042 + Math.sin(theta * 8.0) * 0.008;
+                x = sinT * CROWN_RAD_X * rMod;
+                z = CROWN_Z_OFF + cosT * CROWN_RAD_Z * rMod;
+                y = CROWN_Y - cosT * 0.008 - frontBell * 0.024 + weaveWave * 0.013 + Math.cos(theta * 6.0) * 0.002;
+            } else {
+                // Vine 1 (Beta): Front crossover arch (+Y in front)
+                const rMod = 1.0 - rWave * 0.036 - frontBell * 0.024 - Math.sin(theta * 8.0) * 0.008;
+                x = sinT * CROWN_RAD_X * rMod;
+                z = CROWN_Z_OFF + cosT * CROWN_RAD_Z * rMod;
+                y = CROWN_Y - cosT * 0.006 + frontBell * 0.016 - weaveWave * 0.013 - Math.cos(theta * 6.0) * 0.002;
+            }
+            return [x, y, z];
+        }
 
-            // Unit outward direction (normal to ellipse)
-            const outX = sinT * CROWN_RAD_Z;
-            const outZ = cosT * CROWN_RAD_X;
-            const outY = 0.08 * cosT;
-            const outLen = Math.hypot(outX, outY, outZ) || 1;
-            const unOutX = outX / outLen, unOutY = outY / outLen, unOutZ = outZ / outLen;
+        const STEPS = 64;
+        const TUBE_SIDES = 6;
 
-            // Unit tangent direction (along ring circumference)
-            const tanX = cosT * CROWN_RAD_X;
-            const tanZ = -sinT * CROWN_RAD_Z;
-            const tanLen = Math.hypot(tanX, tanZ) || 1;
-            const unTanX = tanX / tanLen, unTanZ = tanZ / tanLen;
+        for (let vId = 0; vId < 2; vId++) {
+            const spine = [];
+            for (let k = 0; k < STEPS; k++) {
+                spine.push(getVineSpinePoint(vId, k / STEPS));
+            }
 
-            const isPrimary = (i % 2 === 0);
-            const colSeed = i * 17.3 + (isPrimary ? 1.0 : 50.0);
+            const tangents = [];
+            for (let k = 0; k < STEPS; k++) {
+                const prev = spine[(k - 1 + STEPS) % STEPS];
+                const next = spine[(k + 1) % STEPS];
+                tangents.push(normalize3(next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]));
+            }
 
-            if (isPrimary) {
-                // ── PRIMARY TALL SPIRE ─────────────────────────────────────────
-                // Front center is ~0.175m tall, smoothly graduating to ~0.075m at back
-                const spireHeight = 0.175 * Math.pow(1.0 - distFromFront * 0.58, 1.2) + 0.012;
-                const baseWidth = (0.024 * (1.0 - distFromFront * 0.22)) + 0.003;
-                const outwardTilt = 0.07 + 0.04 * (1.0 - distFromFront);
+            // Bishop rotation-minimizing frame (prevents tube twisting)
+            const normals = [];
+            const binormals = [];
 
-                // Spire levels:
-                // 0: Base anchor
-                // 1: Diamond lower chevron
-                // 2: Diamond mid waist (interlocking with neighboring teeth)
-                // 3: Diamond upper shoulder / neck
-                // 4: Mid shaft
-                // 5: Upper needle taper
-                const levelData = [
-                    { y: 0.000, rW: baseWidth * 0.35, rD: baseWidth * 0.35, h01: 0.00 },
-                    { y: 0.014, rW: baseWidth * 0.85, rD: baseWidth * 0.70, h01: 0.08 },
-                    { y: 0.030, rW: baseWidth * 1.22, rD: baseWidth * 0.95, h01: 0.18 }, // Diamond interlocking waist
-                    { y: 0.048, rW: baseWidth * 0.76, rD: baseWidth * 0.72, h01: 0.28 }, // Shoulder
-                    { y: 0.048 + (spireHeight - 0.048) * 0.45, rW: baseWidth * 0.48, rD: baseWidth * 0.48, h01: 0.60 },
-                    { y: 0.048 + (spireHeight - 0.048) * 0.85, rW: baseWidth * 0.22, rD: baseWidth * 0.22, h01: 0.90 },
-                ];
+            let n0 = normalize3(spine[0][0], 0, spine[0][2] - CROWN_Z_OFF);
+            const d0 = dot3(n0[0], n0[1], n0[2], tangents[0][0], tangents[0][1], tangents[0][2]);
+            n0 = normalize3(n0[0] - tangents[0][0] * d0, n0[1] - tangents[0][1] * d0, n0[2] - tangents[0][2] * d0);
 
-                const spireRows = [];
-                for (let lv = 0; lv < levelData.length; lv++) {
-                    const ld = levelData[lv];
+            let curN = n0;
+            normals.push(curN);
+            binormals.push(normalize3(...cross3(tangents[0][0], tangents[0][1], tangents[0][2], curN[0], curN[1], curN[2])));
+
+            for (let k = 1; k < STEPS; k++) {
+                const T = tangents[k];
+                const dt = dot3(curN[0], curN[1], curN[2], T[0], T[1], T[2]);
+                curN = normalize3(curN[0] - T[0] * dt, curN[1] - T[1] * dt, curN[2] - T[2] * dt);
+                const curB = normalize3(...cross3(T[0], T[1], T[2], curN[0], curN[1], curN[2]));
+                normals.push(curN);
+                binormals.push(curB);
+            }
+
+            // Loop twist closure
+            const dtEnd = dot3(curN[0], curN[1], curN[2], tangents[0][0], tangents[0][1], tangents[0][2]);
+            const endProj = normalize3(curN[0] - tangents[0][0] * dtEnd, curN[1] - tangents[0][1] * dtEnd, curN[2] - tangents[0][2] * dtEnd);
+            const cosTwist = Math.max(-1, Math.min(1, dot3(n0[0], n0[1], n0[2], endProj[0], endProj[1], endProj[2])));
+            const crossTwist = cross3(n0[0], n0[1], n0[2], endProj[0], endProj[1], endProj[2]);
+            const signTwist = dot3(crossTwist[0], crossTwist[1], crossTwist[2], tangents[0][0], tangents[0][1], tangents[0][2]) >= 0 ? 1 : -1;
+            const totalTwist = Math.acos(cosTwist) * signTwist;
+
+            for (let k = 0; k < STEPS; k++) {
+                const frac = k / STEPS;
+                const corrAngle = -totalTwist * frac;
+                const cosC = Math.cos(corrAngle);
+                const sinC = Math.sin(corrAngle);
+                const N = normals[k];
+                const B = binormals[k];
+                normals[k] = [N[0] * cosC + B[0] * sinC, N[1] * cosC + B[1] * sinC, N[2] * cosC + B[2] * sinC];
+                binormals[k] = normalize3(...cross3(tangents[k][0], tangents[k][1], tangents[k][2], normals[k][0], normals[k][1], normals[k][2]));
+            }
+
+            const vineRings = [];
+            for (let k = 0; k < STEPS; k++) {
+                const p = spine[k];
+                const n = normals[k];
+                const b = binormals[k];
+                const rad = 0.0050 * (1.0 + 0.18 * Math.sin(k * 0.65 + vId * 3.1));
+
+                const ring = [];
+                for (let h = 0; h < TUBE_SIDES; h++) {
+                    const phi = (h / TUBE_SIDES) * Math.PI * 2;
+                    const cosP = Math.cos(phi);
+                    const sinP = Math.sin(phi);
+                    const nx = n[0] * cosP + b[0] * sinP;
+                    const ny = n[1] * cosP + b[1] * sinP;
+                    const nz = n[2] * cosP + b[2] * sinP;
+                    const px = p[0] + nx * rad;
+                    const py = p[1] + ny * rad;
+                    const pz = p[2] + nz * rad;
+                    const vi = addVert(
+                        px, py, pz,
+                        nx, ny, nz,
+                        h / TUBE_SIDES, k / STEPS,
+                        0.0, 0.0, k * 2.3 + vId * 100.0, vId
+                    );
+                    ring.push(vi);
+                }
+                vineRings.push(ring);
+            }
+
+            for (let k = 0; k < STEPS; k++) {
+                const nextK = (k + 1) % STEPS;
+                const r0 = vineRings[k];
+                const r1 = vineRings[nextK];
+                for (let h = 0; h < TUBE_SIDES; h++) {
+                    const nextH = (h + 1) % TUBE_SIDES;
+                    addQuad(r0[h], r1[h], r1[nextH], r0[nextH]);
+                }
+            }
+        }
+
+        // ══════════════════════════════════════════════════════════════════════
+        // 2. PROCEDURAL SHARP THORNS & BRANCHING HORNS
+        // ══════════════════════════════════════════════════════════════════════
+        // Generates sharp tapered thorn horns radiating from the vines:
+        // - Swept-back upper horns at temples and rear (antler-like crystal brier tines).
+        // - Delicate sharp brow thorns pointing forward/downward over forehead.
+        // - Secondary sharp twigs scattered along the vines.
+        const THORN_RINGS = 4;
+        const THORN_SIDES = 5;
+
+        const buildThorn = (origin, outDir, curveDir, length, rootRadius, seed, vineId) => {
+            const prevRings = [];
+            const dir = normalize3(outDir[0], outDir[1], outDir[2]);
+            let tNorm = [0, 1, 0];
+            if (Math.abs(dot3(dir[0], dir[1], dir[2], 0, 1, 0)) > 0.88) {
+                tNorm = [1, 0, 0];
+            }
+            const tSide = normalize3(...cross3(dir[0], dir[1], dir[2], tNorm[0], tNorm[1], tNorm[2]));
+            const tUp = normalize3(...cross3(tSide[0], tSide[1], tSide[2], dir[0], dir[1], dir[2]));
+
+            for (let s = 0; s <= THORN_RINGS; s++) {
+                const s01 = s / THORN_RINGS;
+                const segDist = length * s01;
+                const curveAmt = s01 * s01;
+                const cx = origin[0] + dir[0] * segDist + curveDir[0] * curveAmt;
+                const cy = origin[1] + dir[1] * segDist + curveDir[1] * curveAmt;
+                const cz = origin[2] + dir[2] * segDist + curveDir[2] * curveAmt;
+
+                const rad = rootRadius * Math.pow(1.0 - s01, 1.15);
+
+                if (s === THORN_RINGS) {
+                    // Needle-sharp crystal apex tip (where particle motes spawn)
+                    const tipVert = addVert(
+                        cx, cy, cz,
+                        dir[0], dir[1], dir[2],
+                        0.5, 1.0,
+                        1.0, 1.0, seed, vineId
+                    );
+                    this.spireTipPositions.push(new Vector3(cx, cy, cz));
+
+                    const lastRing = prevRings[THORN_RINGS - 1];
+                    for (let h = 0; h < THORN_SIDES; h++) {
+                        const nextH = (h + 1) % THORN_SIDES;
+                        addTri(tipVert, lastRing[h], lastRing[nextH]);
+                    }
+                } else {
                     const ring = [];
-                    // Center of this level offset outward by tilt
-                    const ly = cy + ld.y;
-                    const lx = cx + unOutX * ld.y * outwardTilt;
-                    const lz = cz + unOutZ * ld.y * outwardTilt;
-
-                    for (let h = 0; h < HEX_SIDES; h++) {
-                        const phi = (h / HEX_SIDES) * Math.PI * 2 + (lv * 0.05);
+                    for (let h = 0; h < THORN_SIDES; h++) {
+                        const phi = (h / THORN_SIDES) * Math.PI * 2;
                         const cosP = Math.cos(phi);
                         const sinP = Math.sin(phi);
-
-                        // Organic crystal facet perturbation
-                        const perturb = (Math.sin(i * 7.3 + lv * 4.1 + h * 2.3) * 0.0015);
-                        const radW = (ld.rW + perturb);
-                        const radD = (ld.rD + perturb);
-
-                        // Offset in column local frame (tangent = width, outward = depth)
-                        const px = lx + (unTanX * sinP * radW) + (unOutX * cosP * radD);
-                        const py = ly + (unOutY * cosP * radD);
-                        const pz = lz + (unTanZ * sinP * radW) + (unOutZ * cosP * radD);
-
-                        const nx = unTanX * sinP + unOutX * cosP;
-                        const nz = unTanZ * sinP + unOutZ * cosP;
-                        const ny = 0.25 * (1.0 - ld.h01);
-
+                        const nx = tSide[0] * cosP + tUp[0] * sinP;
+                        const ny = tSide[1] * cosP + tUp[1] * sinP;
+                        const nz = tSide[2] * cosP + tUp[2] * sinP;
+                        const px = cx + nx * rad;
+                        const py = cy + ny * rad;
+                        const pz = cz + nz * rad;
                         const vi = addVert(
                             px, py, pz,
                             nx, ny, nz,
-                            h / HEX_SIDES, ld.h01,
-                            1.0, ld.h01, colSeed, i
+                            h / THORN_SIDES, s01,
+                            1.0, s01, seed, vineId
                         );
                         ring.push(vi);
                     }
-                    spireRows.push(ring);
-                }
+                    prevRings.push(ring);
 
-                // Stitch vertical polygonal faces
-                for (let lv = 0; lv < levelData.length - 1; lv++) {
-                    const r0 = spireRows[lv];
-                    const r1 = spireRows[lv + 1];
-                    for (let h = 0; h < HEX_SIDES; h++) {
-                        const nextH = (h + 1) % HEX_SIDES;
-                        addQuad(r0[h], r1[h], r1[nextH], r0[nextH]);
+                    if (s > 0) {
+                        const r0 = prevRings[s - 1];
+                        const r1 = prevRings[s];
+                        for (let h = 0; h < THORN_SIDES; h++) {
+                            const nextH = (h + 1) % THORN_SIDES;
+                            addQuad(r0[h], r1[h], r1[nextH], r0[nextH]);
+                        }
                     }
-                }
-
-                // Pointed crystal apex tip
-                const tipY = cy + spireHeight + 0.008;
-                const tipX = cx + unOutX * spireHeight * outwardTilt;
-                const tipZ = cz + unOutZ * spireHeight * outwardTilt;
-
-                this.spireTipPositions.push(new Vector3(tipX, tipY, tipZ));
-
-                const apexVert = addVert(
-                    tipX, tipY, tipZ,
-                    unOutX * 0.5, 0.85, unOutZ * 0.5,
-                    0.5, 1.0,
-                    1.0, 1.0, colSeed, i
-                );
-
-                const topRow = spireRows[levelData.length - 1];
-                for (let h = 0; h < HEX_SIDES; h++) {
-                    const nextH = (h + 1) % HEX_SIDES;
-                    addTri(apexVert, topRow[h], topRow[nextH]);
-                }
-
-                // ── EMBEDDED DIAMOND ICE GEM CABOCHON (Front rim detail) ─────────
-                if (distFromFront <= 0.52) {
-                    const gemY = cy + 0.030;
-                    const gemX = cx + unOutX * (0.030 * outwardTilt + 0.010);
-                    const gemZ = cz + unOutZ * (0.030 * outwardTilt + 0.010);
-                    const gemSize = 0.008 * (1.0 - distFromFront * 0.40);
-
-                    this.gemPositions.push(new Vector3(gemX, gemY, gemZ));
-
-                    // 6-sided faceted octahedral cabochon
-                    const gemApexFront = addVert(
-                        gemX + unOutX * gemSize * 1.5,
-                        gemY,
-                        gemZ + unOutZ * gemSize * 1.5,
-                        unOutX, 0.2, unOutZ,
-                        0.5, 0.5,
-                        3.0, 0.25, colSeed + 100.0, i
-                    );
-                    const gemApexBack = addVert(
-                        gemX - unOutX * gemSize * 0.4,
-                        gemY,
-                        gemZ - unOutZ * gemSize * 0.4,
-                        -unOutX, 0.0, -unOutZ,
-                        0.5, 0.5,
-                        3.0, 0.25, colSeed + 100.0, i
-                    );
-
-                    const gemRing = [];
-                    for (let gh = 0; gh < 6; gh++) {
-                        const gphi = (gh / 6) * Math.PI * 2;
-                        const gcos = Math.cos(gphi);
-                        const gsin = Math.sin(gphi);
-                        const gpx = gemX + unTanX * gsin * gemSize;
-                        const gpy = gemY + gcos * gemSize;
-                        const gpz = gemZ + unTanZ * gsin * gemSize;
-                        const gvi = addVert(
-                            gpx, gpy, gpz,
-                            unOutX * 0.6 + unTanX * gsin * 0.4, gcos * 0.4, unOutZ * 0.6 + unTanZ * gsin * 0.4,
-                            gh / 6, 0.25,
-                            3.0, 0.25, colSeed + 100.0, i
-                        );
-                        gemRing.push(gvi);
-                    }
-
-                    for (let gh = 0; gh < 6; gh++) {
-                        const nextGH = (gh + 1) % 6;
-                        addTri(gemApexFront, gemRing[gh], gemRing[nextGH]);
-                        addTri(gemApexBack, gemRing[nextGH], gemRing[gh]);
-                    }
-                }
-
-            } else {
-                // ── INTERLOCKING SECONDARY TOOTH (Diamond Chevron Peak) ────────
-                // Shorter triangular diamond crystal between the tall spires
-                const toothHeight = (0.046 * (1.0 - distFromFront * 0.35)) + 0.008;
-                const toothWidth = (0.020 * (1.0 - distFromFront * 0.22)) + 0.002;
-                const outwardTilt = 0.06;
-
-                const toothLevels = [
-                    { y: 0.000, rW: toothWidth * 0.35, rD: toothWidth * 0.35, h01: 0.00 },
-                    { y: 0.016, rW: toothWidth * 1.10, rD: toothWidth * 0.85, h01: 0.35 }, // Diamond waist
-                    { y: toothHeight * 0.75, rW: toothWidth * 0.45, rD: toothWidth * 0.40, h01: 0.75 },
-                ];
-
-                const toothRows = [];
-                for (let lv = 0; lv < toothLevels.length; lv++) {
-                    const ld = toothLevels[lv];
-                    const ring = [];
-                    const ly = cy + ld.y;
-                    const lx = cx + unOutX * ld.y * outwardTilt;
-                    const lz = cz + unOutZ * ld.y * outwardTilt;
-
-                    for (let h = 0; h < HEX_SIDES; h++) {
-                        const phi = (h / HEX_SIDES) * Math.PI * 2;
-                        const cosP = Math.cos(phi);
-                        const sinP = Math.sin(phi);
-
-                        const px = lx + (unTanX * sinP * ld.rW) + (unOutX * cosP * ld.rD);
-                        const py = ly + (unOutY * cosP * ld.rD);
-                        const pz = lz + (unTanZ * sinP * ld.rW) + (unOutZ * cosP * ld.rD);
-
-                        const vi = addVert(
-                            px, py, pz,
-                            unTanX * sinP + unOutX * cosP, 0.2, unTanZ * sinP + unOutZ * cosP,
-                            h / HEX_SIDES, ld.h01,
-                            2.0, ld.h01, colSeed, i
-                        );
-                        ring.push(vi);
-                    }
-                    toothRows.push(ring);
-                }
-
-                for (let lv = 0; lv < toothLevels.length - 1; lv++) {
-                    const r0 = toothRows[lv];
-                    const r1 = toothRows[lv + 1];
-                    for (let h = 0; h < HEX_SIDES; h++) {
-                        const nextH = (h + 1) % HEX_SIDES;
-                        addQuad(r0[h], r1[h], r1[nextH], r0[nextH]);
-                    }
-                }
-
-                // Tooth apex
-                const apexVert = addVert(
-                    cx + unOutX * toothHeight * outwardTilt,
-                    cy + toothHeight + 0.004,
-                    cz + unOutZ * toothHeight * outwardTilt,
-                    unOutX * 0.4, 0.9, unOutZ * 0.4,
-                    0.5, 1.0,
-                    2.0, 1.0, colSeed, i
-                );
-                const topRow = toothRows[toothLevels.length - 1];
-                for (let h = 0; h < HEX_SIDES; h++) {
-                    const nextH = (h + 1) % HEX_SIDES;
-                    addTri(apexVert, topRow[h], topRow[nextH]);
                 }
             }
-        }
+        };
 
-        // ══════════════════════════════════════════════════════════════════════
-        // 2. INNER SOLID CRYSTALLINE BACKING BAND (Continuous Foundation)
-        // ══════════════════════════════════════════════════════════════════════
-        const INNER_SEGS = 24;
-        const innerRows = [];
-        const INNER_HEIGHT = 0.034;
-        const INNER_RAD_X = CROWN_RAD_X - 0.005;
-        const INNER_RAD_Z = CROWN_RAD_Z - 0.005;
+        // Thorn configurations matching 3D viewport (Image 1) & Anime Elf (Image 2)
+        const thornDefs = [
+            // ── Prominent Swept-Back Temple & Rear Horns (Right Side) ────────
+            { vine: 1, u: 0.15, dir: [0.65, 0.40, -0.45], curve: [0.018, 0.030, -0.024], len: 0.065, rad: 0.0042 },
+            { vine: 0, u: 0.22, dir: [0.80, 0.52, -0.55], curve: [0.024, 0.042, -0.034], len: 0.094, rad: 0.0048 }, // Main tall horn
+            { vine: 1, u: 0.29, dir: [0.65, 0.58, -0.70], curve: [0.017, 0.034, -0.036], len: 0.074, rad: 0.0043 },
+            { vine: 0, u: 0.36, dir: [0.40, 0.48, -0.80], curve: [0.012, 0.026, -0.034], len: 0.058, rad: 0.0038 },
 
-        for (let j = 0; j <= 2; j++) {
-            const v01 = j / 2;
-            const ring = [];
-            for (let i = 0; i < INNER_SEGS; i++) {
-                const theta = (i / INNER_SEGS) * Math.PI * 2;
-                const cosT = Math.cos(theta);
-                const sinT = Math.sin(theta);
+            // ── Prominent Swept-Back Temple & Rear Horns (Left Side) ─────────
+            { vine: 0, u: 0.85, dir: [-0.65, 0.40, -0.45], curve: [-0.018, 0.030, -0.024], len: 0.065, rad: 0.0042 },
+            { vine: 1, u: 0.78, dir: [-0.80, 0.52, -0.55], curve: [-0.024, 0.042, -0.034], len: 0.094, rad: 0.0048 }, // Main tall horn
+            { vine: 0, u: 0.71, dir: [-0.65, 0.58, -0.70], curve: [-0.017, 0.034, -0.036], len: 0.074, rad: 0.0043 },
+            { vine: 1, u: 0.64, dir: [-0.40, 0.48, -0.80], curve: [-0.012, 0.026, -0.034], len: 0.058, rad: 0.0038 },
 
-                const px = sinT * INNER_RAD_X;
-                const pz = CROWN_Z_OFF + cosT * INNER_RAD_Z;
-                const py = (CROWN_Y - cosT * 0.014) + v01 * INNER_HEIGHT;
+            // ── Delicate Front Brow Thorns (Over Forehead - as in Image 2) ───
+            { vine: 0, u: 0.00, dir: [0.00, -0.60, 0.80], curve: [0.000, -0.012, 0.008], len: 0.032, rad: 0.0036 }, // Center V drop
+            { vine: 0, u: 0.038, dir: [0.32, -0.32, 0.88], curve: [0.008, -0.012, 0.010], len: 0.034, rad: 0.0034 },
+            { vine: 1, u: 0.962, dir: [-0.32, -0.32, 0.88], curve: [-0.008, -0.012, 0.010], len: 0.034, rad: 0.0034 },
+            { vine: 1, u: 0.078, dir: [0.52, -0.15, 0.82], curve: [0.010, -0.010, 0.012], len: 0.038, rad: 0.0036 },
+            { vine: 0, u: 0.922, dir: [-0.52, -0.15, 0.82], curve: [-0.010, -0.010, 0.012], len: 0.038, rad: 0.0036 },
 
-                const vi = addVert(
-                    px, py, pz,
-                    -sinT, 0.1, -cosT, // Facing inward
-                    i / INNER_SEGS, v01 * 0.25,
-                    0.0, v01 * 0.25, i * 2.1, i
-                );
-                ring.push(vi);
-            }
-            innerRows.push(ring);
-        }
+            // ── Intermediate Brier Branch Spikes (Upper & Outward Accents) ───
+            { vine: 1, u: 0.11, dir: [0.55, 0.40, 0.35], curve: [0.012, 0.017, 0.006], len: 0.042, rad: 0.0034 },
+            { vine: 0, u: 0.89, dir: [-0.55, 0.40, 0.35], curve: [-0.012, 0.017, 0.006], len: 0.042, rad: 0.0034 },
+            { vine: 0, u: 0.44, dir: [0.22, 0.50, -0.82], curve: [0.006, 0.022, -0.026], len: 0.048, rad: 0.0036 },
+            { vine: 1, u: 0.56, dir: [-0.22, 0.50, -0.82], curve: [-0.006, 0.022, -0.026], len: 0.048, rad: 0.0036 },
+            { vine: 1, u: 0.50, dir: [0.00, 0.60, -0.80], curve: [0.000, 0.024, -0.030], len: 0.056, rad: 0.0038 }, // Rear crossover crown spike
+        ];
 
-        for (let j = 0; j < 2; j++) {
-            const r0 = innerRows[j];
-            const r1 = innerRows[j + 1];
-            for (let i = 0; i < INNER_SEGS; i++) {
-                const nextI = (i + 1) % INNER_SEGS;
-                // Reverse winding for inward facing normals
-                addQuad(r0[nextI], r1[nextI], r1[i], r0[i]);
-            }
+        for (let tIdx = 0; tIdx < thornDefs.length; tIdx++) {
+            const def = thornDefs[tIdx];
+            const origin = getVineSpinePoint(def.vine, def.u);
+            buildThorn(origin, def.dir, def.curve, def.len, def.rad, tIdx * 13.7, def.vine);
         }
 
         // ══════════════════════════════════════════════════════════════════════
@@ -686,7 +660,7 @@ export class IceCrown {
                 const cg = isStar ? 0.92 : 0.80;
                 const cb = isStar ? 1.45 : 1.30;
                 const alpha = fadeInOut * twinkle;
-                const sz = (isStar ? 0.026 : 0.016) * fadeInOut * (0.85 + 0.3 * Math.sin(this._moteSeed[i]));
+                const sz = (isStar ? 0.030 : 0.019) * fadeInOut * (0.85 + 0.3 * Math.sin(this._moteSeed[i]));
 
                 for (let k = 0; k < 4; k++) {
                     const vi = baseV + k;

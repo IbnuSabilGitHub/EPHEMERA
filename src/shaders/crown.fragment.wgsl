@@ -1,14 +1,14 @@
 // -----------------------------------------------------------------------------
 // Glacial Ice Crown — Fragment Shader (WebGPU / WGSL)
 //
-// AAA raw quartz icicle tiara crystal rendering matching reference photo:
-//   - Frosted crystal chevron base transitioning to vibrant sapphire/cyan spires
-//   - Procedural vertical growth striations and micro-facet fracture planes
-//   - Flat-facet geometric normal reconstruction for diamond-like crisp specular glints
+// AAA Anime Elf Frost Crystal Crown matching reference illustrations:
+//   - Intertwined brier vines: lustrous pearl-white / crystalline silver body
+//   - Vine crevices & occlusions: rich translucent deep sapphire / cobalt indigo
+//   - Sharp thorns & swept-back horns: smooth gradient to radiant electric sapphire / cyan
+//   - Thorn tips: luminous breathing anime mana/frost glow
+//   - Flat geometric facets with micro-striations for crisp diamond specular glints
 //   - Internal dispersion & sky refraction lookup
-//   - Subsurface backscatter & sun transmission
-//   - Tasteful, elegant luminescence (soft breathing core + Fresnel rim halo)
-//   - Cascaded shadow reception & Nishita atmospheric fog
+//   - Subsurface backscatter, cascaded shadows, and Nishita atmospheric fog
 // -----------------------------------------------------------------------------
 
 #include<snowNoise>
@@ -19,7 +19,7 @@
 varying vWorld: vec3f;
 varying vNormal: vec3f;
 varying vUV: vec2f;
-varying vAux: vec4f; // (x: type [0=base, 1=spire, 2=tooth, 3=gem], y: height01, z: seed, w: colIdx)
+varying vAux: vec4f; // (x: 0=vine / 1=thorn, y: height01/tip01, z: seed, w: vineId)
 varying vViewDist: f32;
 
 var skyLUT: texture_2d<f32>;
@@ -59,29 +59,35 @@ uniform spellLightCount: f32;
 #include<snowShadowLookup>
 
 // Absorption per metre — high red/green absorption gives saturated glacial ice blue
-const ICE_ABSORB: vec3f = vec3f(3.0, 0.60, 0.10);
+const ICE_ABSORB: vec3f = vec3f(3.2, 0.55, 0.08);
 const INV_PI: f32 = 0.31830988618;
+
+// Reference Color Palette (Anime Elf Frost Crown):
+const PEARL_FROST: vec3f = vec3f(0.92, 0.96, 1.00);      // Lustrous pearl-white frost vine body
+const CREVICE_SAPPHIRE: vec3f = vec3f(0.06, 0.20, 0.55); // Deep cobalt in intertwining crevices
+const MID_SAPPHIRE: vec3f = vec3f(0.12, 0.50, 0.98);     // Vibrant azure along thorn body
+const TIP_CYAN: vec3f = vec3f(0.22, 0.78, 1.45);         // Radiant electric sapphire / cyan needle tips
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let world = input.vWorld;
     let V = normalize(uniforms.cameraPos - world);
     let L = uniforms.sunDir;
-    let typeId = input.vAux.x;
-    let height01 = input.vAux.y;
+    let isThorn = (input.vAux.x > 0.5);
+    let tip01 = clamp(input.vAux.y, 0.0, 1.0);
     let seed = input.vAux.z;
 
-    // ── 1. Facet Normal & Procedural Quartz Striations ────────────────────────
+    // ── 1. Facet Normal & Procedural Crystal Striations ───────────────────────
     let dx = dpdx(world);
     let dy = dpdy(world);
     var flatN = normalize(cross(dx, dy));
     if (dot(flatN, V) < 0.0) { flatN = -flatN; }
 
-    // Procedural quartz vertical growth striations and micro-cleavage planes
-    let striation = sin(world.y * 380.0 + noise2(world.xz * 60.0) * 5.0) * 0.06;
-    let microBump = (noise2(world.xz * 95.0 + world.y * 50.0) - 0.5) * 0.10;
+    // Subtle micro-cleavage planes and striations along crystal growth
+    let striation = sin(world.y * 360.0 + noise2(world.xz * 65.0) * 4.0) * 0.04;
+    let microBump = (noise2(world.xz * 110.0 + world.y * 55.0) - 0.5) * 0.07;
 
-    var N = normalize(flatN + vec3f(microBump, striation * 0.4, microBump));
+    var N = normalize(mix(input.vNormal, flatN, 0.72) + vec3f(microBump, striation * 0.4, microBump));
     if (dot(N, V) < 0.0) { N = -N; }
     let geoN = flatN;
 
@@ -91,18 +97,27 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let shadow = sunShadow(world, geoN, input.vViewDist, noiseRot);
     let sun = uniforms.sunRadiance;
 
-    // ── 2. Frosted Base Inclusions vs Clear Blue Crystal Body ─────────────────
-    // In reference photo: dense white/frosted inclusions in lower chevron base
-    let frostGrad = clamp(1.0 - height01 * 3.4, 0.0, 1.0);
-    let frostGrain = noise2(world.xz * 45.0 + seed * 3.1) * 0.5 + 0.5;
-    let isGem = (typeId > 2.5); // Embedded diamond gems are ultra-clear
-    let frost = select(frostGrad * (0.65 + 0.35 * frostGrain), 0.0, isGem);
+    // ── 2. Palette Blending (Pearl Frost Vine Body vs Sapphire Thorns) ─────────
+    // Inward occlusion / crevice detection between the intertwining brier vines
+    let headCenter = vec3f(0.0, world.y, 0.055);
+    let radialOut = normalize(world - headCenter);
+    let inward = clamp(-dot(flatN, radialOut), 0.0, 1.0);
+    let geomCrevice = clamp(1.0 - abs(flatN.y), 0.0, 1.0) * inward;
+    let creviceAmount = clamp(inward * 0.70 + geomCrevice * 0.40, 0.0, 1.0);
 
-    // Optical path through the crystal prism
-    let path = clamp((0.24 + 0.48 * (1.0 - height01)) * (0.85 + 1.8 * (1.0 - NdotV)), 0.04, 1.3);
-    let transmit = exp(-ICE_ABSORB * path);
+    // Vine body: pearl frost with deep sapphire crevices
+    let vineColor = mix(PEARL_FROST, CREVICE_SAPPHIRE, creviceAmount * 0.85);
+
+    // Thorns: smooth gradient from pearl root -> mid sapphire -> glowing cyan tip
+    let thornBase = mix(PEARL_FROST, MID_SAPPHIRE, smoothstep(0.06, 0.55, tip01));
+    let thornColor = mix(thornBase, TIP_CYAN, smoothstep(0.50, 1.0, tip01));
+
+    let baseColor = select(vineColor, thornColor, isThorn);
 
     // ── 3. Refraction with Chromatic Dispersion from Sky LUT ───────────────────
+    let path = clamp((0.20 + 0.35 * (1.0 - tip01)) * (0.85 + 1.2 * (1.0 - NdotV)), 0.03, 0.85);
+    let transmit = exp(-ICE_ABSORB * path);
+
     let mirror = reflect(-V, N);
     let rr = refract(-V, N, 1.0 / 1.3050);
     let rg = refract(-V, N, 1.0 / 1.3090);
@@ -117,73 +132,56 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(db), 0.8).b
     );
 
-    // ── 4. Dominant Ice Blue Pigment & Frost Mixing ────────────────────────────
-    // Rich royal azure base transitioning to crystalline electric cyan at spire tips
-    let deepAzure = vec3f(0.06, 0.38, 0.95);
-    let electricCyan = vec3f(0.18, 0.84, 1.0);
-    let frostWhite = vec3f(0.88, 0.93, 0.98);
-    let gemCyan = vec3f(0.05, 0.45, 1.35);
+    var color = mix(behind * transmit * 1.30, baseColor, select(0.74, 0.82, isThorn));
 
-    var crystalBlue = mix(deepAzure, electricCyan, height01 * 0.85 + 0.1);
-    if (isGem) {
-        crystalBlue = mix(gemCyan, electricCyan, 0.35);
-    }
-    let baseColor = mix(crystalBlue, frostWhite, frost * 0.80);
-
-    var color = mix(behind * transmit * 1.25, baseColor, 0.70);
-
-    // ── 5. Internal Backscattering (Backlit Sun Glow) ─────────────────────────
+    // ── 4. Internal Backscattering & Sun Transmission ────────────────────────
     let through = backScatter(N, L, V, 0.45, 2.4, 1.0);
-    color += sun * INV_PI * baseColor * through * uniforms.sssStrength * 2.0 * mix(0.35, 1.0, shadow);
+    color += sun * INV_PI * baseColor * through * uniforms.sssStrength * 2.2 * mix(0.35, 1.0, shadow);
 
     // Ambient sky irradiance through the crystal volume
-    color += shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity * INV_PI * baseColor * 1.3;
+    color += shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity * INV_PI * baseColor * 1.35;
 
-    // ── 6. Frosted Skin Diffuse Layer ─────────────────────────────────────────
-    if (frost > 0.02) {
-        var fc = frostWhite * INV_PI * sun * wrapDiffuse(NdotL, 0.60) * shadow;
-        fc += frostWhite * INV_PI * shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity;
-        fc += snowSubsurface(N, L, V, sun, 0.4, uniforms.sssStrength, 1.3) * frostWhite * mix(0.4, 1.0, shadow);
-        color = mix(color, fc, frost * 0.75);
-    }
-
-    // ── 7. Sharp Diamond Specular & Fresnel Glaze ─────────────────────────────
-    let rough = mix(select(0.045, 0.025, isGem), 0.38, frost);
-    let F = fresnelSchlick(NdotV, vec3f(0.048));
-    let skyRefl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(mirror), rough * 5.0).rgb;
-    color = mix(color, skyRefl * vec3f(0.88, 0.95, 1.0), F * 0.94);
+    // ── 5. Diamond Facet Specular & Fresnel Reflection Glaze ──────────────────
+    // Satin sheen on pearl vines (roughness ~0.18), diamond-sharp on sapphire tips (roughness ~0.035)
+    let rough = select(0.18, mix(0.14, 0.035, smoothstep(0.25, 1.0, tip01)), isThorn);
+    let F = fresnelSchlick(NdotV, vec3f(0.055));
+    let skyRefl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(mirror), rough * 4.0).rgb;
+    color = mix(color, skyRefl * vec3f(0.92, 0.97, 1.02), F * 0.95);
 
     if (NdotL > 0.0) {
         let H = normalize(V + L);
         let D = distributionGGX(clamp(dot(N, H), 0.0, 1.0), rough);
         let Vis = visSmithGGXCorrelated(NdotV, NdotL, rough);
-        let Fs = fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), vec3f(0.048));
-        color += sun * D * Vis * Fs * NdotL * shadow * 1.6;
+        let Fs = fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), vec3f(0.055));
+        color += sun * D * Vis * Fs * NdotL * shadow * 1.8;
     }
 
-    // ── 8. Tasteful Luminescent Glow (Soft Breathing Core + Rim Halo) ──────────
-    // Subtle, elegant AAA luminescence (not blinding or overblown)
+    // ── 6. Anime Elf Luminescent Mana Glow (Thorn Tips & Vine Crevices) ────────
     let t = uniforms.time;
-    let pulse = 0.90 + 0.15 * sin(t * 2.2 + seed * 2.0);
-    let spireTipGlow = pow(height01, 2.2) * 0.85;
-    let gemGlow = select(0.0, 0.45, isGem);
-    let coreGlow = (0.16 + spireTipGlow + gemGlow) * pulse * uniforms.crownGlow;
-    let emissiveColor = mix(vec3f(0.08, 0.50, 1.30), vec3f(0.24, 0.85, 1.60), height01);
-    color += emissiveColor * coreGlow * 0.55;
+    let pulse = 0.92 + 0.14 * sin(t * 2.4 + seed * 2.0);
 
-    // Subtle edge rim Fresnel halo (adds ethereal icy presence without blowout)
-    let rimHalo = pow(1.0 - NdotV, 3.2) * 0.35 * uniforms.crownGlow;
-    color += vec3f(0.18, 0.72, 1.35) * rimHalo;
+    // Radiant luminescence concentrated at sharp thorn tips
+    let tipGlow = select(0.0, pow(tip01, 2.6) * 1.85, isThorn);
+    // Subtle inner vein glow in vine crevices
+    let vineGlow = select(creviceAmount * 0.16, 0.0, isThorn);
 
-    // ── 9. Dynamic Point Lights (SpellLights Interaction) ──────────────────────
+    let emissiveColor = mix(vec3f(0.08, 0.48, 1.25), vec3f(0.25, 0.85, 1.65), tip01);
+    let totalLuminescence = (tipGlow + vineGlow) * pulse * uniforms.crownGlow;
+    color += emissiveColor * totalLuminescence * 0.65;
+
+    // Edge rim Fresnel halo for ethereal magical anime presence
+    let rimHalo = pow(1.0 - NdotV, 3.4) * 0.32 * uniforms.crownGlow;
+    color += vec3f(0.18, 0.72, 1.38) * rimHalo;
+
+    // ── 7. Dynamic Point Lights (SpellLights Interaction) ──────────────────────
     if (uniforms.spellLightCount > 0.5) {
         color += spellLightingSurface(
-            world, N, V, baseColor, vec3f(0.048), rough, 0.4,
+            world, N, V, baseColor, vec3f(0.055), rough, 0.4,
             uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
         );
     }
 
-    // ── 10. Atmospheric Aerial Perspective & Fog ──────────────────────────────
+    // ── 8. Atmospheric Aerial Perspective & Fog ───────────────────────────────
     color = applyAerial(
         color, uniforms.cameraPos, world, -V, L,
         skyLUT, skyLUTSampler, sun,
@@ -191,7 +189,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         uniforms.aerialStrength
     );
 
-    // ── 11. Solid Opacity Floor (Ensures High Contrast Visual Presence) ───────
-    let alpha = clamp(0.88 + 0.10 * (1.0 - NdotV) + frost * 0.10, 0.85, 0.99);
+    // ── 9. Solid Opacity Floor ────────────────────────────────────────────────
+    let alpha = clamp(0.90 + 0.09 * (1.0 - NdotV), 0.88, 0.99);
     fragmentOutputs.color = vec4f(color, alpha);
 }
