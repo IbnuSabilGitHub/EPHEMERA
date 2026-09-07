@@ -36,6 +36,8 @@ export const SURFACE_SNOW = 0;
 export const SURFACE_ICE = 1;
 export const SURFACE_ROCK = 2;
 
+const _scratchLakeCenter = new Vector2();
+
 export class Heightfield {
     /** @param {import("@babylonjs/core/scene").Scene} scene */
     constructor(scene) {
@@ -99,7 +101,8 @@ export class Heightfield {
         this.heightTex.setFloat("worldSize", this.size);
         this.heightTex.setFloat("windAngle", windAngle);
         this.heightTex.setFloat("heightAmp", S.macroHeightScale);
-        this.heightTex.setVector2("lakeCenter", new Vector2(S.lakeCenterX, S.lakeCenterZ));
+        _scratchLakeCenter.set(S.lakeCenterX, S.lakeCenterZ);
+        this.heightTex.setVector2("lakeCenter", _scratchLakeCenter);
         this.heightTex.setFloat("lakeRadius", S.lakeRadius);
         this.heightTex.setFloat("lakeShoreWidth", S.lakeShoreWidth);
         this.heightTex.setFloat("lakeElevation", S.lakeElevation);
@@ -246,20 +249,23 @@ export class Heightfield {
 
     /**
      * Returns 0.0 .. 1.0 representing ice surface factor at (x, z).
+     * Zero memory allocation per call.
      * @param {number} x @param {number} z
      * @returns {number}
      */
     isIceAt(x, z) {
-        return SurfaceState.evaluate(x, z).smoothIce;
+        return SurfaceState.getIceFactor(x, z);
     }
 
     /**
      * Returns surface type identifier (SURFACE_SNOW = 0, SURFACE_ICE = 1, SURFACE_ROCK = 2).
+     * Zero memory allocation per call.
      * @param {number} x @param {number} z
      * @returns {number}
      */
     getSurfaceTypeAt(x, z) {
-        return SurfaceState.evaluate(x, z).surfaceType;
+        const ice = SurfaceState.getIceFactor(x, z);
+        return ice > 0.5 ? SURFACE_ICE : SURFACE_SNOW;
     }
 
     dispose() {

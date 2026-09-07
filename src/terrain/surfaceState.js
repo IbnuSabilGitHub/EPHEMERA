@@ -13,38 +13,38 @@ export const SURFACE_ICE = 1;
 export const SURFACE_ROCK = 2;
 
 export class SurfaceState {
+    static _stateResult = {
+        iceFactor: 0.0,
+        snowFactor: 1.0,
+        smoothIce: 0.0,
+        surfaceType: SURFACE_SNOW,
+        isIce: false
+    };
+
     /**
-     * Evaluates continuous surface parameters at world position (x, z).
+     * Returns 0.0 .. 1.0 representing ice factor at (x, z) with ZERO memory allocation
+     * and fast bounding box early-exit.
      * @param {number} x
      * @param {number} z
-     * @returns {{
-     *   iceFactor: number,
-     *   snowFactor: number,
-     *   smoothIce: number,
-     *   surfaceType: number,
-     *   isIce: boolean
-     * }}
+     * @returns {number}
      */
-    static evaluate(x, z) {
-        if (!S.enableLake) {
-            return {
-                iceFactor: 0.0,
-                snowFactor: 1.0,
-                smoothIce: 0.0,
-                surfaceType: SURFACE_SNOW,
-                isIce: false
-            };
-        }
+    static getIceFactor(x, z) {
+        if (!S.enableLake) return 0.0;
 
         const dx = x - S.lakeCenterX;
         const dz = z - S.lakeCenterZ;
-        const dist = Math.hypot(dx, dz);
-        const angle = Math.atan2(dz, dx);
 
-        // Parameterized multi-harmonic shoreline wobble (synchronized with heightBake.fragment.wgsl)
+        // Fast bounding-box pre-cull (avoids hypot & trig for 95% of terrain)
+        const amp = S.lakeShapeAmp ?? 0.22;
+        const maxR = S.lakeRadius * (1.0 + amp) + 5.0;
+        if (Math.abs(dx) > maxR || Math.abs(dz) > maxR) return 0.0;
+
+        const dist = Math.hypot(dx, dz);
+        if (dist >= maxR) return 0.0;
+
         const freq = S.lakeShapeFreq ?? 3.0;
         const seed = S.lakeSeed ?? 0.0;
-        const amp  = S.lakeShapeAmp ?? 0.22;
+        const angle = Math.atan2(dz, dx);
 
         const w = (
             Math.sin(angle * freq + seed) +
@@ -54,32 +54,46 @@ export class SurfaceState {
         const rWobble = S.lakeRadius * amp * w;
         const effectiveRadius = Math.max(10.0, S.lakeRadius + rWobble);
 
-        const rInner = Math.max(0.0, effectiveRadius - 6.0);
-        const rOuter = effectiveRadius + 4.0;
+        const rInner = Math.max(0.0, effectiveRadius - 4.5);
+        if (dist <= rInner) return 1.0;
 
-        let rawIce = 0.0;
-        if (dist <= rInner) {
-            rawIce = 1.0;
-        } else if (dist < rOuter) {
-            const t = (dist - rInner) / (rOuter - rInner);
-            rawIce = 1.0 - t;
+        const rOuter = effectiveRadius + 2.5;
+        if (dist >= rOuter) return 0.0;
+
+        const rawIce = 1.0 - (dist - rInner) / (rOuter - rInner);
+        return rawIce * rawIce * (3.0 - 2.0 * rawIce);
+    }
+
+    /**
+     * Evaluates continuous surface parameters at world position (x, z).
+     * Reuses static scratch object to prevent GC thrashing in per-frame loops.
+     * @param {number} x
+     * @param {number} z
+     * @param {Object} [out] Optional result target
+     * @returns {{
+     *   iceFactor: number,
+     *   snowFactor: number,
+     *   smoothIce: number,
+     *   surfaceType: number,
+     *   isIce: boolean
+     * }}
+     */
+    static evaluate(x, z, out = SurfaceState._stateResult) {
+        if (!S.enableLake) {
+            out.iceFactor = 0.0;
+            out.snowFactor = 1.0;
+            out.smoothIce = 0.0;
+            out.surfaceType = SURFACE_SNOW;
+            out.isIce = false;
+            return out;
         }
 
-        // Hermite smooth S-curve interpolation for ultra-seamless blending
-        const smoothIce = rawIce * rawIce * (3.0 - 2.0 * rawIce);
-        const snowFactor = 1.0 - smoothIce;
-
-        let surfaceType = SURFACE_SNOW;
-        if (smoothIce > 0.5) {
-            surfaceType = SURFACE_ICE;
-        }
-
-        return {
-            iceFactor: rawIce,
-            snowFactor,
-            smoothIce,
-            surfaceType,
-            isIce: smoothIce > 0.5
-        };
+        const smoothIce = SurfaceState.getIceFactor(x, z);
+        out.smoothIce = smoothIce;
+        out.snowFactor = 1.0 - smoothIce;
+        out.iceFactor = smoothIce;
+        out.surfaceType = smoothIce > 0.5 ? SURFACE_ICE : SURFACE_SNOW;
+        out.isIce = smoothIce > 0.5;
+        return out;
     }
 }

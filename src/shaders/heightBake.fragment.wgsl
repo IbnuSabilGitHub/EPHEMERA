@@ -55,17 +55,22 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
                             sin(angle * (uniforms.lakeShapeFreq * 2.0 + 1.0) + uniforms.lakeSeed) * 4.0;
         let totalPadding = max(15.0, uniforms.lakeShoreWidth + 28.0 + paddingWobble);
 
-        // Shore blend: ultra-smooth S-curve flattening dunes down into flat padding basin
+        // Shore blend: ultra-smooth S-curve flattening dunes down into lake basin
         let blendEnd = effectiveRadius + totalPadding;
         shoreBlend = 1.0 - smoothstep(effectiveRadius, blendEnd, dist);
 
-        // Ice mask: ice covers the flat lake bed up to effectiveRadius with an organic edge
-        let rInner = max(0.0, effectiveRadius - 6.0);
-        let rOuter = effectiveRadius + 4.0;
-        iceMask = 1.0 - smoothstep(rInner, rOuter, dist);
+        // Natural Shoreline Bank & Basin Lip:
+        // Surrounding dunes slope down to an aesthetic shoreline bank (+0.35m above lake level).
+        // At the shore margin, a gentle, natural drop descends onto the mirror-smooth ice plane.
+        let bankHeight = uniforms.lakeElevation + 0.35;
+        let basinH = mix(h, bankHeight, shoreBlend);
+        let iceStep = smoothstep(effectiveRadius - 1.5, effectiveRadius + 2.5, dist);
+        h = mix(uniforms.lakeElevation, basinH, iceStep);
 
-        // Flatten terrain height down to lake elevation across the flat padding & lake basin
-        h = mix(h, uniforms.lakeElevation, shoreBlend);
+        // Ice mask: ice covers the flat lake bed up to effectiveRadius with an organic edge
+        let rInner = max(0.0, effectiveRadius - 4.5);
+        let rOuter = effectiveRadius + 2.5;
+        iceMask = 1.0 - smoothstep(rInner, rOuter, dist);
     }
 
     // Suppress rock displacement inside lake basin and flat padding zone

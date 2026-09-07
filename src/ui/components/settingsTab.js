@@ -186,37 +186,48 @@ export function createSettingsTab() {
     container.appendChild(auroraSection);
 
     // --- Frozen Lake Topography ---
+    let _lakeRebakeTimer = null;
+    const debouncedRebakeLake = () => {
+        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
+        _lakeRebakeTimer = setTimeout(async () => {
+            _lakeRebakeTimer = null;
+            if (_onRebakeLake) await _onRebakeLake();
+        }, 160);
+    };
+
     const lakeToggle = Toggle('LAKE_ENABLED', S, 'enableLake', async (val) => {
         set('enableLake', val);
+        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
         if (_onRebakeLake) await _onRebakeLake();
     });
 
     const lakeRadiusSlider = Slider('LAKE_RADIUS', S, 'lakeRadius', {
         min: 25.0, max: 120.0, step: 2.5,
         formatVal: v => `[${Math.round(v)}m]`
-    }, async (val) => {
+    }, (val) => {
         set('lakeRadius', val);
-        if (_onRebakeLake) await _onRebakeLake();
+        debouncedRebakeLake();
     });
 
     const lobesSlider = Slider('LOBES_COUNT', S, 'lakeShapeFreq', {
         min: 1.0, max: 8.0, step: 1.0,
         formatVal: v => `[${Math.round(v)}]`
-    }, async (val) => {
+    }, (val) => {
         set('lakeShapeFreq', val);
-        if (_onRebakeLake) await _onRebakeLake();
+        debouncedRebakeLake();
     });
 
     const irregularitySlider = Slider('IRREGULARITY', S, 'lakeShapeAmp', {
         min: 0.0, max: 0.45, step: 0.01,
         formatVal: v => `[${(v * 100).toFixed(0)}%]`
-    }, async (val) => {
+    }, (val) => {
         set('lakeShapeAmp', val);
-        if (_onRebakeLake) await _onRebakeLake();
+        debouncedRebakeLake();
     });
 
     const btnRandomizeLake = ButtonMenu('🎲 RANDOMIZE LAKE SHAPE', async () => {
         set('lakeSeed', Math.random() * 20.0);
+        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
         if (_onRebakeLake) await _onRebakeLake();
     }, 'w-full text-xs py-2 mt-2 bg-sky-500/20 border border-sky-400/30 hover:bg-sky-500/40 text-sky-200');
 
