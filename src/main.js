@@ -57,7 +57,7 @@ import * as loading from "./core/loading.js";
 import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { setSFXVolumeCallback } from "./ui/components/index.js";
+import { setSFXVolumeCallback, setRebakeLakeCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
@@ -240,6 +240,11 @@ async function boot() {
         saveAudioSettings(val);
     });
 
+    setRebakeLakeCallback(async () => {
+        await terrain.rebakeLake();
+        notif.show("LAKE CONTOUR REBAKED ✦");
+    });
+
     initMilestones({
         onComplete: (label, id) => {
             console.log(`[milestone] ${id}: ${label} ✦`);
@@ -384,9 +389,10 @@ async function boot() {
         }
     });
 
-    // Handle tab visibility (auto-pause & suspend Web Audio)
+    // Handle tab visibility (auto-pause, suspend Web Audio, stop WebGPU render loop)
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
+            engine.stopRenderLoop(renderLoopFn);
             if (audioCtx && audioCtx.state === "running") {
                 audioCtx.suspend().catch(() => {});
             }
@@ -402,15 +408,12 @@ async function boot() {
             if (audioCtx && audioCtx.state === "suspended") {
                 audioCtx.resume().catch(() => {});
             }
+            engine.resize();
+            engine.runRenderLoop(renderLoopFn);
         }
     });
 
-    engine.runRenderLoop(() => {
-        // ── 0% GPU & CPU EXECUTION WHEN TAB IS HIDDEN / MINIMIZED ──────
-        if (document.hidden) {
-            return;
-        }
-
+    const renderLoopFn = () => {
         const now = performance.now();
         const currentState = getGameState();
         const isPaused = currentState === GAME_STATES.PAUSED;
@@ -676,7 +679,9 @@ async function boot() {
         overlay.update(dtMs, engine);
 
         endFrame();
-    });
+    };
+
+    engine.runRenderLoop(renderLoopFn);
 
     await loading.done();
     setTimeout(() => overlay.resetSpikes(), 800);

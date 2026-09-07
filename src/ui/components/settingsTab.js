@@ -2,12 +2,17 @@
  * @module settingsTab — Settings tab: quality presets, audio volume, and graphics controls.
  */
 import { S, set, applyPreset, onChange } from "../../core/settings.js";
-import { el, Slider, Toggle, ButtonPreset } from "../elements/index.js";
+import { el, Slider, Toggle, ButtonPreset, ButtonMenu } from "../elements/index.js";
 
 let _onSFXVolumeChange = null;
+let _onRebakeLake = null;
 
 export function setSFXVolumeCallback(cb) {
     _onSFXVolumeChange = cb;
+}
+
+export function setRebakeLakeCallback(cb) {
+    _onRebakeLake = cb;
 }
 
 /**
@@ -180,6 +185,62 @@ export function createSettingsTab() {
     );
     container.appendChild(auroraSection);
 
+    // --- Frozen Lake Topography ---
+    let _lakeRebakeTimer = null;
+    const debouncedRebakeLake = () => {
+        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
+        _lakeRebakeTimer = setTimeout(async () => {
+            _lakeRebakeTimer = null;
+            if (_onRebakeLake) await _onRebakeLake();
+        }, 160);
+    };
+
+    const lakeToggle = Toggle('LAKE_ENABLED', S, 'enableLake', async (val) => {
+        set('enableLake', val);
+        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
+        if (_onRebakeLake) await _onRebakeLake();
+    });
+
+    const lakeRadiusSlider = Slider('LAKE_RADIUS', S, 'lakeRadius', {
+        min: 25.0, max: 120.0, step: 2.5,
+        formatVal: v => `[${Math.round(v)}m]`
+    }, (val) => {
+        set('lakeRadius', val);
+        debouncedRebakeLake();
+    });
+
+    const lobesSlider = Slider('LOBES_COUNT', S, 'lakeShapeFreq', {
+        min: 1.0, max: 8.0, step: 1.0,
+        formatVal: v => `[${Math.round(v)}]`
+    }, (val) => {
+        set('lakeShapeFreq', val);
+        debouncedRebakeLake();
+    });
+
+    const irregularitySlider = Slider('IRREGULARITY', S, 'lakeShapeAmp', {
+        min: 0.0, max: 0.45, step: 0.01,
+        formatVal: v => `[${(v * 100).toFixed(0)}%]`
+    }, (val) => {
+        set('lakeShapeAmp', val);
+        debouncedRebakeLake();
+    });
+
+    const btnRandomizeLake = ButtonMenu('🎲 RANDOMIZE LAKE SHAPE', async () => {
+        set('lakeSeed', Math.random() * 20.0);
+        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
+        if (_onRebakeLake) await _onRebakeLake();
+    }, 'w-full text-xs py-2 mt-2 bg-sky-500/20 border border-sky-400/30 hover:bg-sky-500/40 text-sky-200');
+
+    const lakeSection = el('div', { class: 'flex flex-col gap-3' },
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '05. Frozen Lake Topography'),
+        lakeToggle,
+        el('div', { class: 'py-1' }, lakeRadiusSlider),
+        el('div', { class: 'py-1' }, lobesSlider),
+        el('div', { class: 'py-1' }, irregularitySlider),
+        btnRandomizeLake
+    );
+    container.appendChild(lakeSection);
+
     // --- Controls ---
     const controlsList = [
         { key: 'W A S D', desc: 'Bergerak (Shift = Lari Cepat)' },
@@ -201,7 +262,7 @@ export function createSettingsTab() {
     );
 
     const controlsSection = el('div', { class: 'flex flex-col gap-4' },
-        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '05. Game Controls'),
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '06. Game Controls'),
         el('div', { class: 'flex flex-col gap-1 py-2' }, ...controlRows)
     );
     container.appendChild(controlsSection);
