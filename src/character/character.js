@@ -24,6 +24,7 @@ import { Figure, BONE_COUNT } from "./figure.js";
 import { makePanels, ClothSolver } from "./cloth.js";
 import { buildBody, buildFur, buildClothMesh } from "./build.js";
 import { IceCrown } from "./iceCrown.js";
+import { FloatingSwords } from "./floatingSwords.js";
 import { S } from "../core/settings.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
@@ -183,11 +184,15 @@ export class Character {
         // ---- accessory: glacial ice crown --------------------------------
         this.crown = new IceCrown(scene, sky, shadows, this.charTex, this.figure);
 
+        // ---- accessory: floating golden swords ---------------------------
+        this.swords = new FloatingSwords(scene, sky, shadows, this.charTex, this.figure);
+
         this.triangles =
             this.bodyMesh.metadata.triangles +
             this.clothMesh.metadata.triangles +
             this.furMesh.metadata.triangles +
-            this.crown.triangles;
+            this.crown.triangles +
+            this.swords.triangles;
 
         this._cameraPos = new Vector3();
         this._splits = new Vector4(0, 0, 0, 0);
@@ -330,6 +335,9 @@ export class Character {
         if (this.crown) {
             this.crown.registerPrepass(depth);
         }
+        if (this.swords) {
+            this.swords.registerPrepass(depth);
+        }
     }
 
     setVisible(v) {
@@ -339,6 +347,9 @@ export class Character {
         this.furMesh.isVisible = this._visible;
         if (this.crown) {
             this.crown.setVisible(this._visible && S.showCrown !== false);
+        }
+        if (this.swords) {
+            this.swords.setVisible(this._visible && S.showSwords !== false);
         }
     }
 
@@ -367,6 +378,9 @@ export class Character {
         if (this.crown) {
             this.crown.update(dt, time || 0, ch, spellLights);
         }
+        if (this.swords) {
+            this.swords.update(dt, time || 0, ch, spellLights);
+        }
     }
 
     /**
@@ -385,6 +399,9 @@ export class Character {
         this._pushUniforms();
         if (this.crown) {
             this.crown.sync(cameraPos);
+        }
+        if (this.swords) {
+            this.swords.sync(cameraPos);
         }
     }
 
@@ -532,9 +549,13 @@ export class Character {
         if (this.crown) {
             await this.crown.warmUp();
         }
+        if (this.swords) {
+            await this.swords.warmUp();
+        }
     }
 
     dispose() {
+        if (this.swords) this.swords.dispose();
         if (this.crown) this.crown.dispose();
         this.bodyMesh.dispose();
         this.clothMesh.dispose();

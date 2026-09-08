@@ -31,7 +31,6 @@ const DETAIL_RES = 1024;
 const _splits = new Vector4(0, 0, 0, 0);
 const _lod = new Vector2();
 const _screen = new Vector2();
-const _windDir = new Vector2();
 
 const DEBUG_MODES = {
     beauty: 0, deform: 1, normals: 2, depth: 3, cascades: 4,
@@ -111,7 +110,6 @@ export class Terrain {
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "deformCenter", "deformSize", "deformTexel", "deformDepthScale",
                     "ambientIntensity", "debugMode", "screenSize",
-                    "u_time", "u_windDir", "u_windIntensity",
                     ...SPELL_LIGHT_UNIFORMS,
                 ],
                 samplers: [
@@ -279,7 +277,6 @@ export class Terrain {
         const m = this.material;
         const hf = this.heightfield;
         const windAngle = (S.windDirection * Math.PI) / 180;
-        _windDir.set(Math.sin(windAngle), Math.cos(windAngle));
 
         // Simulate first, then bind: the material must sample the target that
         // was written this frame, not the one from last frame, or every mark
@@ -304,9 +301,6 @@ export class Terrain {
         m.setFloat("worldSize", hf.size);
         m.setFloat("heightRes", 4096);
         m.setFloat("windAngle", windAngle);
-        m.setVector2("u_windDir", _windDir);
-        m.setFloat("u_time", time);
-        m.setFloat("u_windIntensity", 0.0);
         m.setFloat("macroAmp", S.macroHeightScale);
         m.setFloat("sastrugiAmp", S.sastrugiStrength);
 

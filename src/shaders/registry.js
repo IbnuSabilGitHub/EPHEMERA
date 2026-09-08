@@ -88,6 +88,12 @@ import crownDepthVert from "./crownDepth.vertex.wgsl?raw";
 import crownMoteVert from "./crownMote.vertex.wgsl?raw";
 import crownMoteFrag from "./crownMote.fragment.wgsl?raw";
 
+import swordsVert from "./swords.vertex.wgsl?raw";
+import swordsFrag from "./swords.fragment.wgsl?raw";
+import swordsDepthVert from "./swordsDepth.vertex.wgsl?raw";
+import swordsMoteVert from "./swordsMote.vertex.wgsl?raw";
+import swordsMoteFrag from "./swordsMote.fragment.wgsl?raw";
+
 
 const INCLUDES = {
     snowNoise: noiseLib,
@@ -163,6 +169,12 @@ const SHADERS = {
     crownDepthVertexShader: crownDepthVert,
     crownMoteVertexShader: crownMoteVert,
     crownMotePixelShader: crownMoteFrag,
+
+    swordsVertexShader: swordsVert,
+    swordsPixelShader: swordsFrag,
+    swordsDepthVertexShader: swordsDepthVert,
+    swordsMoteVertexShader: swordsMoteVert,
+    swordsMotePixelShader: swordsMoteFrag,
 
     // The camera-space depth prepass. One fragment stage shared by everything
     // that has nothing to discard; the wake carries its own because it does.

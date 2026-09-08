@@ -87,19 +87,6 @@ uniform deformDepthScale: f32;
 uniform ambientIntensity: f32;
 uniform debugMode: f32;
 uniform screenSize: vec2f;
-uniform u_time: f32;
-uniform u_windDir: vec2f;
-uniform u_windIntensity: f32;
-
-// T20: Curl Noise untuk arah aliran (Wind Veins)
-fn curlNoise(p: vec2f) -> vec2f { 
-    let eps = 0.001;
-    let n = vec2f(
-        fbmd(p + vec2f(0.0, eps), 2, 2.13, 0.52).x - fbmd(p - vec2f(0.0, eps), 2, 2.13, 0.52).x,
-        fbmd(p + vec2f(eps, 0.0), 2, 2.13, 0.52).x - fbmd(p - vec2f(eps, 0.0), 2, 2.13, 0.52).x
-    );
-    return vec2f(n.y, -n.x) / (2.0 * eps);
-}
 
 // Discrete cell bubble sampler: calculates crisp circular gas inclusions with glowing total-internal-reflection rims
 // Returns vec2f(coreIntensity, rimGlint)
@@ -752,18 +739,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
         direct += sunRadiance * D_s * Vis_s * F_s * NdotL * shadow * lakeIceMask * 1.4;
     }
 
-    // --- cloud shadows (Caustic Snow Shader) --------------------------------
-    // speed up time multiplier from 0.003 to 0.05 so motion is obvious
-    let cloudUV = world.xz / 400.0 + uniforms.u_time * 0.05 * uniforms.u_windDir;
-    // Normalize fbmd output (-1..1) to (0..1)
-    let cloud1 = fbmd(cloudUV, 3, 2.0, 0.5).x * 0.5 + 0.5;
-    let cloud2 = fbmd(cloudUV * 2.1 + vec2f(7.3, 7.3), 2, 2.0, 0.5).x * 0.5 + 0.5;
-    // Map the combined noise to a shadow mask (0 = shadow, 1 = sun)
-    let cloudMask = smoothstep(0.15, 0.5, cloud1 * cloud2);
-    // Darken direct light drastically in shadowed areas (down to 20%)
-    let cloudShadow = mix(0.2, 1.0, cloudMask);
-    direct *= cloudShadow;
-
     // --- ambient -----------------------------------------------------------
     // Sky irradiance from SH. Strongly blue by construction, which is the other
     // half of the warm-light / cool-shadow split that sells snow.
@@ -774,9 +749,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let bounceUp = clamp(-N.y * 0.5 + 0.5, 0.0, 1.0);
     irradiance += shIrradiance(vec3f(0.0, 1.0, 0.0), uniforms.shR)
                 * uniforms.ambientIntensity * 0.28 * bounceUp * albedo;
-    
-    // Also dim ambient light slightly under clouds so shadowed snow doesn't glow too blue
-    irradiance *= mix(0.6, 1.0, cloudMask);
 
     var ambient = albedo * INV_PI * irradiance;
 
@@ -785,19 +757,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let mip = sqrt(roughness) * 6.0;
     let skyRefl = textureSampleLevel(skyLUT, skyLUTSampler, dirToLatLong(R), mip).rgb;
     let Fr = fresnelSchlickRough(NdotV, f0, roughness);
-    // Boost sky reflection on ice even more â€” glassy mirror picks up more sky
+    // Boost sky reflection on ice even more — glassy mirror picks up more sky
     ambient += skyRefl * Fr * uniforms.ambientIntensity * mix(1.0, 3.8, totalIceMask);
 
     var color = direct + ambient;
-
-    // --- T20 Wind Veins ----------------------------------------------------
-    if (uniforms.u_windIntensity > 0.001) {
-        let flowUV = world.xz * 0.05 + uniforms.u_time * 0.02;
-        let flow = curlNoise(flowUV);
-        let windLine = abs(sin(dot(flow, world.xz * 0.1) * 6.28));
-        let veinMask = smoothstep(0.95, 1.0, windLine) * 0.06;
-        color += vec3f(0.9, 0.95, 1.0) * veinMask * uniforms.u_windIntensity;
-    }
 
     // --- spell light -------------------------------------------------------
     // Same wrapped diffuse and the same transmission lobe the sun drives, so a
@@ -831,23 +794,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // a glint is a specular highlight from a crystal facet that the shading
     // normal does not represent.
     if (uniforms.glintIntensity > 0.001 && rockExposed < 0.5) {
-        // T17: Prismatic Sparkle Field
-        // 3 offset sampling for chromatic aberration on ice crystals
-        let glintUV = world.xz;
-        let glintUV_r = glintUV + vec2f(0.002, 0.0);
-        let glintUV_b = glintUV - vec2f(0.002, 0.0);
-        
-        let glintR = snowGlints(glintUV_r, N, V, L, footprint, uniforms.glintIntensity, uniforms.glintGrazing);
-        let glintG = snowGlints(glintUV,   N, V, L, footprint, uniforms.glintIntensity, uniforms.glintGrazing);
-        let glintB = snowGlints(glintUV_b, N, V, L, footprint, uniforms.glintIntensity, uniforms.glintGrazing);
-
-        let prismaticGlint = vec3f(glintR, glintG, glintB);
-        // Gate: hanya aktif saat sunElevation rendah (sunDir.y kecil)
-        let prismaticFactor = smoothstep(0.3, 0.1, uniforms.sunDir.y);
-        
-        let finalGlint = mix(vec3f(glintG), prismaticGlint, prismaticFactor);
-        
-        color += sunRadiance * finalGlint * shadow * (1.0 - iceAmount * 0.6) * 0.55;
+        let g = snowGlints(
+            world.xz, N, V, L, footprint,
+            uniforms.glintIntensity, uniforms.glintGrazing
+        );
+        color += sunRadiance * g * shadow * (1.0 - iceAmount * 0.6) * 0.55;
     }
 
     // ---- occlusion, applied last and to everything -------------------------
