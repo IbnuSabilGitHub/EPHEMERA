@@ -57,7 +57,7 @@ import * as loading from "./core/loading.js";
 import { initProgress, getProgress, saveAudioSettings, getActiveWorld } from "./core/progress.js";
 import { RealmTransition } from "./ui/realmTransition.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
-import { initAmbient, updateAmbient, silenceAmbient, restoreAmbient } from "./audio/ambient.js";
+import { initAmbient, updateAmbient, silenceAmbient } from "./audio/ambient.js";
 import { setSFXVolumeCallback, setRebakeLakeCallback, setRebakeWorldCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
@@ -70,7 +70,8 @@ import { HudStaminaArc } from "./ui/hudStaminaArc.js";
 import { MenuSystem } from "./ui/menuSystem.js";
 import { setGameState, getGameState, GAME_STATES, isPlaying, onStateChange } from "./core/gameState.js";
 import { HitStopTimer } from "./core/hitStop.js";
-import { tickSpellAudio } from "./audio/audioBridge.js";
+import { tickSpellAudio, applyGameStateAudio } from "./audio/audioBridge.js";
+import { WorldSpawner } from "./core/worldSpawner.js";
 
 
 // ═══════════════ MODULE-SCOPE SCRATCH ═══════════════
@@ -226,6 +227,12 @@ async function boot() {
     const overlay = new Overlay({ rig, character });
     const realmTransition = new RealmTransition();
 
+    const worldSpawner = new WorldSpawner({
+        character, figure, rig, terrain, contact,
+        wake, spray, sublimation, auroraSilk, jetBooster,
+        spells, scene,
+    });
+
     async function enterWorld(world) {
         if (!world) return;
         await realmTransition.show(world.name, world.seed);
@@ -235,27 +242,7 @@ async function boot() {
             await terrain.regenerateWorld(world.seed);
         }
 
-        const groundH = terrain.heightAt(0, 0);
-        character.position.set(0, groundH, 0);
-        character.groundY = groundH;
-        character.velocity.set(0, 0, 0);
-        character.facing = 0;
-        character.resetLocomotion();
-
-        figure.reset();
-        rig.teleport(character.position, character.facing);
-
-        contact.reset();
-        wake.reset();
-        spray.reset();
-        sublimation.reset();
-        auroraSilk.reset();
-        jetBooster.reset();
-        spells.cancelAll();
-
-        // Warm and synchronize scene with camera at spawn position behind the transition
-        figure.sync(rig.camera.position);
-        scene.render();
+        worldSpawner.spawnAt(0, 0, 0);
 
         setGameState(GAME_STATES.PLAYING);
         try {
@@ -409,17 +396,17 @@ async function boot() {
 
     // ------------------------------------------------------------- state & visibility hooks
     onStateChange((state, prevState) => {
-        const audioNow = audioCtx ? audioCtx.currentTime : 0;
+        applyGameStateAudio(state, prevState, audioCtx, {
+            pauseFilter,
+            pauseGain,
+            surfAudio,
+            turboAudio,
+            spellAudio,
+        });
+
         if (state === GAME_STATES.PLAYING) {
             hints.start();
             prev = performance.now(); // Reset delta-time on resume to avoid physics spike
-            if (audioCtx) {
-                // Restore full clear audio spectrum and volume
-                pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
-                pauseGain.gain.cancelScheduledValues(audioNow);
-                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.15);
-                restoreAmbient();
-            }
             if (hudVisible) {
                 hudSpellBar.setVisible(true);
                 hudStaminaArc.setVisible(true);
@@ -427,23 +414,6 @@ async function boot() {
         } else if (state === GAME_STATES.PAUSED) {
             _needForcedRender = true; // Immediately render one crisp frozen frame on pause
             _lastPauseRenderTime = 0;
-            if (audioCtx) {
-                if (prevState === GAME_STATES.MAIN_MENU) {
-                    // Remained muted if opened from Main Menu
-                    pauseGain.gain.cancelScheduledValues(audioNow);
-                    pauseGain.gain.setTargetAtTime(0.0, audioNow, 0.05);
-                } else {
-                    // In-game pause: warm muffled lowpass filter (450Hz) and duck volume to 35%
-                    pauseFilter.frequency.setTargetAtTime(450, audioNow, 0.08);
-                    pauseGain.gain.cancelScheduledValues(audioNow);
-                    pauseGain.gain.setTargetAtTime(0.35, audioNow, 0.08);
-                }
-
-                // Sound freeze: instantly silence continuous SFX
-                if (surfAudio) surfAudio.silence();
-                if (turboAudio) turboAudio.silence();
-                if (spellAudio) spellAudio.silence();
-            }
         } else if (state === GAME_STATES.MAIN_MENU) {
             if (document.exitPointerLock) {
                 document.exitPointerLock();
@@ -453,32 +423,8 @@ async function boot() {
             hudSpellBar.setVisible(false);
             hudStaminaArc.setVisible(false);
 
-            if (audioCtx) {
-                pauseGain.gain.cancelScheduledValues(audioNow);
-                pauseGain.gain.setTargetAtTime(0.0, audioNow, 0.05);
-                silenceAmbient();
-                if (surfAudio) surfAudio.silence();
-                if (turboAudio) turboAudio.silence();
-                if (spellAudio) spellAudio.silence();
-            }
-
             // Snap character and camera back to world spawn for a serene menu backdrop
-            const groundH = terrain.heightAt(0, 0);
-            character.position.set(0, groundH, 0);
-            character.groundY = groundH;
-            character.velocity.set(0, 0, 0);
-            character.facing = 0;
-            character.resetLocomotion();
-
-            figure.reset();
-            rig.teleport(character.position, character.facing);
-
-            contact.reset();
-            wake.reset();
-            spray.reset();
-            sublimation.reset();
-            auroraSilk.reset();
-            jetBooster.reset();
+            worldSpawner.spawnAt(0, 0, 0);
         }
     });
 

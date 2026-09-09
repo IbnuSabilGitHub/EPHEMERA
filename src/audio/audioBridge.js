@@ -25,6 +25,9 @@
  * Allocation per frame: none.
  */
 
+import { silenceAmbient, restoreAmbient } from "./ambient.js";
+import { GAME_STATES } from "../core/gameState.js";
+
 // ═══════════════ INTER-FRAME STATE ═══════════════
 
 /** Whether each spell was active last frame. Used for start/stop detection. */
@@ -182,3 +185,63 @@ function _emitRibbonSurfSpray(spray, character) {
         );
     }
 }
+
+/**
+ * Applies master audio routing, filtering, and volume ducking based on game state changes.
+ * Centralizes all audio mute, pause low-pass filtering, and ambient restoration.
+ *
+ * @param {string} state Current GAME_STATES
+ * @param {string} prevState Previous GAME_STATES
+ * @param {AudioContext} audioCtx
+ * @param {Object} nodes
+ * @param {BiquadFilterNode} [nodes.pauseFilter]
+ * @param {GainNode} [nodes.pauseGain]
+ * @param {import("./surf.js").SurfAudio} [nodes.surfAudio]
+ * @param {import("./turboAudio.js").TurboAudio} [nodes.turboAudio]
+ * @param {import("./spells.js").SpellAudio} [nodes.spellAudio]
+ */
+export function applyGameStateAudio(state, prevState, audioCtx, { pauseFilter, pauseGain, surfAudio, turboAudio, spellAudio }) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+
+    if (state === GAME_STATES.PLAYING) {
+        // Full clear audio spectrum and volume
+        if (pauseFilter) pauseFilter.frequency.setTargetAtTime(22050, now, 0.12);
+        if (pauseGain) {
+            pauseGain.gain.cancelScheduledValues(now);
+            pauseGain.gain.setTargetAtTime(1.0, now, 0.15);
+        }
+        restoreAmbient();
+    } else if (state === GAME_STATES.PAUSED) {
+        if (prevState === GAME_STATES.MAIN_MENU) {
+            // Remained muted if settings opened from Main Menu
+            if (pauseGain) {
+                pauseGain.gain.cancelScheduledValues(now);
+                pauseGain.gain.setTargetAtTime(0.0, now, 0.05);
+            }
+        } else {
+            // In-game pause: warm muffled lowpass filter (450Hz) and duck volume to 35%
+            if (pauseFilter) pauseFilter.frequency.setTargetAtTime(450, now, 0.08);
+            if (pauseGain) {
+                pauseGain.gain.cancelScheduledValues(now);
+                pauseGain.gain.setTargetAtTime(0.35, now, 0.08);
+            }
+        }
+
+        // Freeze all continuous movement/channel SFX
+        if (surfAudio) surfAudio.silence();
+        if (turboAudio) turboAudio.silence();
+        if (spellAudio) spellAudio.silence();
+    } else if (state === GAME_STATES.MAIN_MENU) {
+        // Instant silence for Main Menu
+        if (pauseGain) {
+            pauseGain.gain.cancelScheduledValues(now);
+            pauseGain.gain.setTargetAtTime(0.0, now, 0.05);
+        }
+        silenceAmbient();
+        if (surfAudio) surfAudio.silence();
+        if (turboAudio) turboAudio.silence();
+        if (spellAudio) spellAudio.silence();
+    }
+}
+

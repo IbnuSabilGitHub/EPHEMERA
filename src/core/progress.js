@@ -413,6 +413,8 @@ export function onProfileChange(callback) {
     };
 }
 
+// ═══════════════ EXPEDITION REALM SLOTS API ═══════════════
+
 /**
  * Get all saved world slots.
  * @returns {Array<{ id: string, name: string, seed: number, createdAt: number, lastPlayed: number }>}
