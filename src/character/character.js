@@ -429,6 +429,18 @@ export class Character {
         }
     }
 
+    /**
+     * Complete reset of skeleton, cloth garments, and accessories.
+     * Snaps everything to current controller position without velocity spikes or animation artifacts.
+     */
+    reset() {
+        this.figure.reset(this.controller);
+        this.solver.reset(this.figure);
+        if (this.swords) this.swords.reset();
+        this._uploadTransforms();
+        this._needSettle = false;
+    }
+
     _uploadTransforms() {
         const d = this._texData;
         const skin = this.figure.skin;

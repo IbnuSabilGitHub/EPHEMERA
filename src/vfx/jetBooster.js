@@ -1138,6 +1138,38 @@ export class JetBoosterSystem {
         await whenReady(this.emberMat, "jetEmberMat", [this.emberMesh, false]);
     }
 
+    reset() {
+        this.intensity = 0;
+        this.sigilAlpha = 0;
+        this._prevTurboK = 0;
+        this._ignitionFlashTimer = 0;
+        this._lastScorchX = undefined;
+        this._lastScorchZ = undefined;
+        if (this.trailMesh) this.trailMesh.isVisible = false;
+        if (this.sigilMesh) this.sigilMesh.isVisible = false;
+        if (this.emberMesh) this.emberMesh.isVisible = false;
+        if (this.ringMeshes) {
+            for (let i = 0; i < this.ringMeshes.length; i++) {
+                this.ringMeshes[i].isVisible = false;
+            }
+        }
+        if (this.rings) {
+            for (let i = 0; i < this.rings.length; i++) {
+                this.rings[i].active = false;
+            }
+        }
+        if (this.embers) {
+            for (let i = 0; i < this.embers.length; i++) {
+                this.embers[i].active = false;
+            }
+        }
+        if (this.knots) {
+            for (let i = 0; i < this.knots.length; i++) {
+                this.knots[i].age = 999;
+            }
+        }
+    }
+
     dispose() {
         this.trailMesh?.dispose();
         this.exhaustMat?.dispose();

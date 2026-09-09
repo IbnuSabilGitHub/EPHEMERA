@@ -302,6 +302,7 @@ export class CharacterController {
         this.landingImpact = 0;
         this.ribbonHeld = false;
         this.cast = 0;
+        this.gaitPhase = 0;
     }
 
     /**

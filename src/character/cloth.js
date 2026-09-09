@@ -387,6 +387,53 @@ export class ClothSolver {
         }
     }
 
+    /**
+     * Snap cloth particles directly to their skinned bone targets at the current position,
+     * and run relaxation iterations to drape naturally with zero initial velocity.
+     * Prevents cloth explosion / tearing on spawn or teleport.
+     * @param {import("./figure.js").Figure} fig
+     */
+    reset(fig) {
+        this._wind[0] = 0;
+        this._wind[1] = 0;
+        this._wind[2] = 0;
+        this._t = 0;
+        const skin = fig.skin;
+        for (let pi = 0; pi < this.panels.length; pi++) {
+            const p = this.panels[pi];
+            for (let k = 0; k < p.count; k++) {
+                const b = p.bone[k] * 16;
+                const o = k * 3;
+                const x = p.bindPos[o], y = p.bindPos[o + 1], z = p.bindPos[o + 2];
+                const tx = skin[b] * x + skin[b + 4] * y + skin[b + 8] * z + skin[b + 12];
+                const ty = skin[b + 1] * x + skin[b + 5] * y + skin[b + 9] * z + skin[b + 13];
+                const tz = skin[b + 2] * x + skin[b + 6] * y + skin[b + 10] * z + skin[b + 14];
+                p.pos[o] = tx;
+                p.pos[o + 1] = ty;
+                p.pos[o + 2] = tz;
+                p.prev[o] = tx;
+                p.prev[o + 1] = ty;
+                p.prev[o + 2] = tz;
+                p.target[o] = tx;
+                p.target[o + 1] = ty;
+                p.target[o + 2] = tz;
+            }
+        }
+
+        // Run relaxation iterations so constraints and collisions settle cleanly with zero velocity
+        for (let s = 0; s < 6; s++) {
+            for (let i = 0; i < this.panels.length; i++) {
+                const p = this.panels[i];
+                for (let it = 0; it < ITERATIONS; it++) {
+                    this._anchors(p, 0.016);
+                    this._distance(p, it);
+                }
+                this._collide(p, fig);
+                p.prev.set(p.pos); // Crucial: zero velocity after relaxation
+            }
+        }
+    }
+
     _step(p, h, fig) {
         const n = p.count;
         const pos = p.pos;

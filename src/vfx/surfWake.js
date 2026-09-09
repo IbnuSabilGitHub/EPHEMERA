@@ -258,6 +258,12 @@ export class SurfWake {
         if (!this._enabled) this.mesh.isVisible = false;
     }
 
+    reset() {
+        this._count = 0;
+        this._active = false;
+        if (this.mesh) this.mesh.isVisible = false;
+    }
+
     /**
      * Advance the spine, resolve the wave, upload.
      *

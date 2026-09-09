@@ -65,6 +65,12 @@ export class SnowContact {
         this._prevZ = character.position.z;
     }
 
+    reset() {
+        this._prevX = this.character.position.x;
+        this._prevZ = this.character.position.z;
+        this._sinceSplat = 0;
+    }
+
     /** @param {number} dt seconds */
     update(dt) {
         const ch = this.character;

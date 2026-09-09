@@ -239,6 +239,23 @@ async function boot() {
         character.position.set(0, groundH, 0);
         character.groundY = groundH;
         character.velocity.set(0, 0, 0);
+        character.facing = 0;
+        character.resetLocomotion();
+
+        figure.reset();
+        rig.teleport(character.position, character.facing);
+
+        contact.reset();
+        wake.reset();
+        spray.reset();
+        sublimation.reset();
+        auroraSilk.reset();
+        jetBooster.reset();
+        spells.cancelAll();
+
+        // Warm and synchronize scene with camera at spawn position behind the transition
+        figure.sync(rig.camera.position);
+        scene.render();
 
         setGameState(GAME_STATES.PLAYING);
         try {
@@ -444,6 +461,24 @@ async function boot() {
                 if (turboAudio) turboAudio.silence();
                 if (spellAudio) spellAudio.silence();
             }
+
+            // Snap character and camera back to world spawn for a serene menu backdrop
+            const groundH = terrain.heightAt(0, 0);
+            character.position.set(0, groundH, 0);
+            character.groundY = groundH;
+            character.velocity.set(0, 0, 0);
+            character.facing = 0;
+            character.resetLocomotion();
+
+            figure.reset();
+            rig.teleport(character.position, character.facing);
+
+            contact.reset();
+            wake.reset();
+            spray.reset();
+            sublimation.reset();
+            auroraSilk.reset();
+            jetBooster.reset();
         }
     });
 

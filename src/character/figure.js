@@ -366,6 +366,49 @@ export class Figure {
         }
     }
 
+    /**
+     * Snap foot planting and pose state directly to the character's position.
+     * Prevents IK legs and bones from stretching across the world on spawn / teleport.
+     * @param {import("./controller.js").CharacterController} ch
+     */
+    reset(ch) {
+        const fwdX = Math.sin(ch.facing), fwdZ = Math.cos(ch.facing);
+        const rgtX = Math.cos(ch.facing), rgtZ = -Math.sin(ch.facing);
+
+        for (let f = 0; f < 2; f++) {
+            const side = f === 0 ? -0.105 : 0.105;
+            const sx = ch.position.x + rgtX * side + fwdX * 0.02;
+            const sz = ch.position.z + rgtZ * side + fwdZ * 0.02;
+            const sy = this.terrain.heightAt(sx, sz) - this.sink * 0.7;
+
+            this.plant[f * 3] = sx;
+            this.plant[f * 3 + 1] = sy;
+            this.plant[f * 3 + 2] = sz;
+
+            this.footPos[f * 3] = sx;
+            this.footPos[f * 3 + 1] = sy;
+            this.footPos[f * 3 + 2] = sz;
+
+            this.footWeight[f] = 1.0;
+            this._wasStance[f] = true;
+            this.touchdown[f] = false;
+        }
+
+        this.hipY = HIP_HEIGHT;
+        this.pitch = 0;
+        this.roll = 0;
+        this.bob = 0;
+        this.headYaw = 0;
+        this.headPitch = 0;
+        this.hoodYaw = ch.facing;
+        this.hoodPitch = 0;
+        this.armPhase = 0;
+        this._prevGait = ch.gaitPhase;
+
+        // Immediately compute skeleton and skin matrices at the new position
+        this.update(0.016, ch);
+    }
+
     _setBone(b, px, py, pz, yx, yy, yz, zx, zy, zz) {
         // X = Y x Z, completing the frame from the bone axis and its front
         // reference. Both are already orthonormal at every call site.
