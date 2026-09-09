@@ -43,10 +43,11 @@ fn ridgeCeiling(amp: f32) -> f32 {
 /// a slow massif field decides *where there is a range at all*, so the horizon
 /// gets massifs and gaps and long low saddles instead of an unbroken row of
 /// triangles.
-fn ridgeField(p: vec2f, amp: f32) -> vec3f {
+fn ridgeField(p: vec2f, amp: f32, seed: f32) -> vec3f {
     // Kilometres. The whole range is authored at this scale.
     let q = p * 0.001;
     let kq = 0.001;
+    let sOffset = hash22(vec2f(seed * 0.071 + 3.1, seed * 0.143 + 17.9)) * 30.0;
 
     // ---- the bowl ----------------------------------------------------------
     // The range is excluded from a seven-kilometre disc centred on the world
@@ -69,7 +70,7 @@ fn ridgeField(p: vec2f, amp: f32) -> vec3f {
     );
 
     // ---- where there is a range at all ------------------------------------
-    let massif = fbmd(q * 0.10 + vec2f(11.3, 4.7), 2, 2.13, 0.52);
+    let massif = fbmd(q * 0.10 + vec2f(11.3, 4.7) + sOffset * 0.1, 2, 2.13, 0.52);
     let mk = 0.10 * kq;
     let t = clamp((massif.x + 0.34) / 0.70, 0.0, 1.0);
     let env = t * t * (3.0 - 2.0 * t);
@@ -93,8 +94,8 @@ fn ridgeField(p: vec2f, amp: f32) -> vec3f {
     // rotated slightly against the true surface. On a matte 10-45 km away that is
     // not resolvable, and carrying the chain rule through two extra fields would
     // cost more than the shading error is worth.
-    let w1 = noised(q * 0.26 + vec2f(2.7, 8.1));
-    let w2 = noised(q * 0.26 + vec2f(19.4, 3.6));
+    let w1 = noised(q * 0.26 + vec2f(2.7, 8.1) + sOffset * 0.2);
+    let w2 = noised(q * 0.26 + vec2f(19.4, 3.6) + sOffset * 0.2);
     let qw = q + vec2f(w1.x, w2.x) * 1.35;
 
     // ---- the peaks ---------------------------------------------------------
@@ -105,7 +106,7 @@ fn ridgeField(p: vec2f, amp: f32) -> vec3f {
     let rk = 0.30 * kq;
     // A second, finer set at a different phase. One ridged stack alone gives
     // every peak the same profile; two at incommensurate scales does not.
-    let s = ridgedd(qw * 1.05 + vec2f(31.0, 17.0), 3, 2.11, 0.50);
+    let s = ridgedd(qw * 1.05 + vec2f(31.0, 17.0) + sOffset * 0.3, 3, 2.11, 0.50);
     let sk = 1.05 * kq;
 
     let raw = r.x * 0.78 + s.x * 0.22;
@@ -154,7 +155,7 @@ struct RidgeHit {
 /// Steps grow geometrically, which is the right distribution for a field whose
 /// features subtend a roughly constant angle: a fixed step wastes most of its
 /// samples in the far half where a kilometre is a pixel.
-fn ridgeMarch(camPos: vec3f, dir: vec3f, amp: f32) -> RidgeHit {
+fn ridgeMarch(camPos: vec3f, dir: vec3f, amp: f32, seed: f32) -> RidgeHit {
     var out: RidgeHit;
     out.hit = false;
     out.dist = 0.0;
@@ -169,38 +170,24 @@ fn ridgeMarch(camPos: vec3f, dir: vec3f, amp: f32) -> RidgeHit {
     let slope = dir.y / hl;          // metres of rise per metre of ground
 
     // Where the range starts.
-    //
-    // Set by how large a massif should read, not by taste: a 1.8 km peak at
-    // 9 km subtends 11 degrees, which is about what a real range does across a
-    // frame. At 3.8 km the same peak subtends 26 and fills the sky.
     const D_NEAR: f32 = 5500.0;
     const D_FAR: f32 = 45000.0;
     const STEPS: i32 = 18;
 
-    // A ray already above the tallest possible peak and still climbing can never
-    // hit. This is the branch the sky above the range takes, and it is why the
-    // whole effect costs a few per cent of the frame.
     let ceiling = ridgeCeiling(amp);
     if (camPos.y + slope * D_NEAR > ceiling && slope >= 0.0) { return out; }
 
     let growth = pow(D_FAR / D_NEAR, 1.0 / f32(STEPS));
 
-    // Prime the crossing state from a real sample rather than a constant.
-    //
-    // A ray at the horizon meets the near face of a massif on the *first* step,
-    // and with `prevGap` initialised to a made-up 1.0 the interpolation below
-    // returned a distance somewhere between the near plane and nothing in
-    // particular. It showed up as vertical striping down the whole range, which
-    // looks like a shading bug and is arithmetic.
     var prevD = D_NEAR;
     var prevGap = camPos.y + slope * D_NEAR
-                - (ridgeField(camPos.xz + step * D_NEAR, amp).x - ridgeDrop(D_NEAR));
+                - (ridgeField(camPos.xz + step * D_NEAR, amp, seed).x - ridgeDrop(D_NEAR));
 
     if (prevGap < 0.0) {
         // Started inside the near face. That is a legitimate hit, at D_NEAR.
         out.dist = D_NEAR;
         out.pos = camPos.xz + step * D_NEAR;
-        let f = ridgeField(out.pos, amp);
+        let f = ridgeField(out.pos, amp, seed);
         out.height = f.x - ridgeDrop(D_NEAR);
         out.normal = normalize(vec3f(-f.y, 1.0, -f.z));
         out.hit = true;
@@ -211,29 +198,23 @@ fn ridgeMarch(camPos: vec3f, dir: vec3f, amp: f32) -> RidgeHit {
 
     for (var i = 1; i < STEPS; i++) {
         let p = camPos.xz + step * d;
-        let h = ridgeField(p, amp).x - ridgeDrop(d);
+        let h = ridgeField(p, amp, seed).x - ridgeDrop(d);
         let rayY = camPos.y + slope * d;
         let gap = rayY - h;
 
         if (gap < 0.0) {
-            // Interpolate the crossing rather than accepting the step. At 12%
-            // growth a step is hundreds of metres wide out here, and taking its
-            // far end would quantise every silhouette into visible terraces.
             var t = 0.5;
             if (prevGap - gap > 1e-5) { t = prevGap / (prevGap - gap); }
             out.dist = mix(prevD, d, clamp(t, 0.0, 1.0));
             out.pos = camPos.xz + step * out.dist;
 
-            let f = ridgeField(out.pos, amp);
+            let f = ridgeField(out.pos, amp, seed);
             out.height = f.x - ridgeDrop(out.dist);
             out.normal = normalize(vec3f(-f.y, 1.0, -f.z));
             out.hit = true;
             return out;
         }
 
-        // Climbed clear of the tallest possible peak: nothing ahead can be hit.
-        // This is what stops rays that pass over the range from paying for the
-        // whole march.
         if (rayY > ceiling && slope > 0.0) { return out; }
 
         prevGap = gap;
@@ -246,12 +227,7 @@ fn ridgeMarch(camPos: vec3f, dir: vec3f, amp: f32) -> RidgeHit {
 
 /// Fraction of the sun reaching a point on the range, 0 or 1, marched along the
 /// sun direction.
-///
-/// Four steps and a hard result. A soft edge would cost four times the samples to
-/// describe a penumbra that, at twenty kilometres, is a fraction of a pixel — and
-/// what this term is actually for is the large-scale read of which flank of a
-/// massif is in the shade of the one in front of it.
-fn ridgeShadow(pos: vec2f, height: f32, sunDir: vec3f, amp: f32) -> f32 {
+fn ridgeShadow(pos: vec2f, height: f32, sunDir: vec3f, amp: f32, seed: f32) -> f32 {
     let hl = length(sunDir.xz);
     if (hl < 1e-3 || sunDir.y <= 0.0) { return 1.0; }
 
@@ -260,7 +236,7 @@ fn ridgeShadow(pos: vec2f, height: f32, sunDir: vec3f, amp: f32) -> f32 {
 
     var d = 420.0;
     for (var i = 0; i < 4; i++) {
-        let h = ridgeField(pos + step * d, amp).x;
+        let h = ridgeField(pos + step * d, amp, seed).x;
         if (h > height + slope * d) { return 0.0; }
         d *= 2.6;
     }

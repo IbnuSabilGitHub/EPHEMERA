@@ -54,10 +54,11 @@ import { DepthPass } from "./render/depthPass.js";
 import { PostChain } from "./post/postChain.js";
 import { whenReady } from "./core/gpuUtil.js";
 import * as loading from "./core/loading.js";
-import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js";
+import { initProgress, getProgress, saveAudioSettings, getActiveWorld } from "./core/progress.js";
+import { RealmTransition } from "./ui/realmTransition.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
-import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { setSFXVolumeCallback, setRebakeLakeCallback } from "./ui/components/index.js";
+import { initAmbient, updateAmbient, silenceAmbient } from "./audio/ambient.js";
+import { setSFXVolumeCallback, setRebakeLakeCallback, setRebakeWorldCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
@@ -69,7 +70,8 @@ import { HudStaminaArc } from "./ui/hudStaminaArc.js";
 import { MenuSystem } from "./ui/menuSystem.js";
 import { setGameState, getGameState, GAME_STATES, isPlaying, onStateChange } from "./core/gameState.js";
 import { HitStopTimer } from "./core/hitStop.js";
-import { tickSpellAudio } from "./audio/audioBridge.js";
+import { tickSpellAudio, applyGameStateAudio } from "./audio/audioBridge.js";
+import { WorldSpawner } from "./core/worldSpawner.js";
 
 
 // ═══════════════ MODULE-SCOPE SCRATCH ═══════════════
@@ -160,6 +162,12 @@ async function boot() {
 
     // -------------------------------------------------------------- terrain
     await loading.phase("baking heightfield", 0.34);
+    initProgress();
+    const progress = getProgress();
+    const initialWorld = getActiveWorld();
+    if (initialWorld && initialWorld.seed) {
+        S.worldSeed = initialWorld.seed;
+    }
     const terrain = new Terrain(scene, sky, shadows);
     terrain.mesh.renderingGroupId = 1;
     await terrain.build();
@@ -217,7 +225,45 @@ async function boot() {
     const post = new PostChain(scene, rig.camera, depthPass, sky);
 
     const overlay = new Overlay({ rig, character });
-    const menuSystem = new MenuSystem(canvas);
+    const realmTransition = new RealmTransition();
+
+    const worldSpawner = new WorldSpawner({
+        character, figure, rig, terrain, contact,
+        wake, spray, sublimation, auroraSilk, jetBooster,
+        spells, scene,
+    });
+
+    let _isEnteringWorld = false;
+    async function enterWorld(world) {
+        if (!world || _isEnteringWorld) return;
+        _isEnteringWorld = true;
+        try {
+            await realmTransition.show(world.name, world.seed);
+
+            if (S.worldSeed !== world.seed) {
+                S.worldSeed = world.seed;
+                await terrain.regenerateWorld(world.seed);
+            }
+
+            worldSpawner.spawnAt(0, 0, 0);
+
+            setGameState(GAME_STATES.PLAYING);
+            try {
+                if (canvas && document.pointerLockElement !== canvas) {
+                    const req = canvas.requestPointerLock();
+                    if (req && req.catch) req.catch(() => {});
+                }
+            } catch {}
+
+            await realmTransition.hide();
+        } finally {
+            _isEnteringWorld = false;
+        }
+    }
+
+    const menuSystem = new MenuSystem(canvas, {
+        onEnterWorld: enterWorld
+    });
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ---------------------------------------------------------- progress/milestones
@@ -226,9 +272,6 @@ async function boot() {
     const hudSpellBar = new HudSpellBar(spells);
     const hudStaminaArc = new HudStaminaArc();
     let hudVisible = true;
-
-    initProgress();
-    const progress = getProgress();
 
     // ----------------------------------------------------------------- hook audio
     setSFXVolumeCallback((val) => {
@@ -242,7 +285,16 @@ async function boot() {
 
     setRebakeLakeCallback(async () => {
         await terrain.rebakeLake();
-        notif.show("LAKE CONTOUR REBAKED ✦");
+        notif.show("LAKE CONTOUR REBAKED");
+    });
+
+    setRebakeWorldCallback(async (newSeed, randomizeLake) => {
+        await terrain.regenerateWorld(newSeed, randomizeLake);
+        const groundH = terrain.heightAt(character.position.x, character.position.z);
+        character.position.y = groundH;
+        character.groundY = groundH;
+        character.velocity.set(0, 0, 0);
+        notif.show(`WORLD GENERATED (SEED: #${newSeed})`);
     });
 
     initMilestones({
@@ -266,9 +318,9 @@ async function boot() {
     pauseFilter.frequency.value = 22050;
     pauseFilter.Q.value = 0.7;
 
-    // Master Pause Gain (ducks volume down to 35% on Pause, 100% on Playing)
+    // Master Pause Gain (ducks volume down to 35% on Pause, 100% on Playing, 0% on Main Menu)
     const pauseGain = audioCtx.createGain();
-    pauseGain.gain.value = 1.0;
+    pauseGain.gain.value = 0.0; // Completely muted by default for Main Menu
 
     masterGain.connect(pauseFilter);
     pauseFilter.connect(pauseGain);
@@ -282,6 +334,7 @@ async function boot() {
     });
 
     initAmbient(audioCtx, masterGain);
+    silenceAmbient();
     initFootstep(audioCtx, masterGain);
     const spellAudio = new SpellAudio(audioCtx, masterGain);
     spells.audio = spellAudio;
@@ -349,36 +402,35 @@ async function boot() {
 
     // ------------------------------------------------------------- state & visibility hooks
     onStateChange((state, prevState) => {
-        const audioNow = audioCtx ? audioCtx.currentTime : 0;
+        applyGameStateAudio(state, prevState, audioCtx, {
+            pauseFilter,
+            pauseGain,
+            surfAudio,
+            turboAudio,
+            spellAudio,
+        });
+
         if (state === GAME_STATES.PLAYING) {
             hints.start();
             prev = performance.now(); // Reset delta-time on resume to avoid physics spike
-            if (audioCtx) {
-                // Restore full clear audio spectrum and volume
-                pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
-                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
+            if (hudVisible) {
+                hudSpellBar.setVisible(true);
+                hudStaminaArc.setVisible(true);
             }
         } else if (state === GAME_STATES.PAUSED) {
             _needForcedRender = true; // Immediately render one crisp frozen frame on pause
             _lastPauseRenderTime = 0;
-            if (audioCtx) {
-                // Engage warm muffled lowpass filter (450Hz) and duck volume to 35%
-                pauseFilter.frequency.setTargetAtTime(450, audioNow, 0.08);
-                pauseGain.gain.setTargetAtTime(0.35, audioNow, 0.08);
-
-                // Sound freeze: instantly silence continuous SFX
-                if (surfAudio) surfAudio.silence();
-                if (turboAudio) turboAudio.silence();
-                if (spellAudio) spellAudio.silence();
-            }
         } else if (state === GAME_STATES.MAIN_MENU) {
-            if (audioCtx) {
-                pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
-                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
-                if (surfAudio) surfAudio.silence();
-                if (turboAudio) turboAudio.silence();
-                if (spellAudio) spellAudio.silence();
+            if (document.exitPointerLock) {
+                document.exitPointerLock();
             }
+            character.resetLocomotion();
+            spells.cancelAll();
+            hudSpellBar.setVisible(false);
+            hudStaminaArc.setVisible(false);
+
+            // Snap character and camera back to world spawn for a serene menu backdrop
+            worldSpawner.spawnAt(0, 0, 0);
         }
     });
 
@@ -436,10 +488,6 @@ async function boot() {
         const realDt = dtMs / 1000;
         hitStop.tick(realDt);
 
-        if (currentState === GAME_STATES.MAIN_MENU) {
-            rig.theta += realDt * 0.12;
-        }
-
         const dt = (!isGameActive || S.freezeTime || hitStop.active) ? 0 : realDt;
         time += dt;
 
@@ -476,7 +524,7 @@ async function boot() {
         let tTerrain = tFrame;
         let tVfx = tFrame;
 
-        if (!isPaused) {
+        if (isGameActive) {
             character.update(dt, rig);
             terrain.heightfield.clampToPlayArea(character.position);
 
@@ -636,6 +684,29 @@ async function boot() {
             sublimation.update(dt, character.position);
             spray.update(dt, rig.camera.position);
             tVfx = performance.now();
+        } else if (currentState === GAME_STATES.MAIN_MENU) {
+            // ── MAIN MENU BACKGROUND MODE: Serene, peaceful landscape rendering ──
+            // Character stands still in idle stance, camera gently rotates.
+            // All audio remains silent until an expedition is launched.
+            _vel.set(0, 0, 0);
+            rig.theta += realDt * 0.12;
+            rig.update(realDt, character.position, _vel, 0, 0, 0, 0, 0);
+
+            figure.update(realDt, time, spells.lights);
+            figure.sync(rig.camera.position);
+
+            post.turboHeat = 0;
+            post.update(realDt, 0, rig.distance);
+            sky.update();
+            sky.render(rig, time);
+            shadows.update(rig.camera, sky.sunDir);
+
+            terrain.update(rig.camera.position, character.position, 0, time);
+
+            tChar = tFrame;
+            tSpells = tFrame;
+            tTerrain = tFrame;
+            tVfx = tFrame;
         } else {
             // ── STATIC PAUSED FRAME (CPU BYPASS) ─────────────────────────
             // When paused, skip all physics, IK, snow stamping, particle emitter, and compute passes.

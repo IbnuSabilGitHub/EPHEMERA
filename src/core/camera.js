@@ -257,6 +257,59 @@ export class CameraRig {
         out.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
         return out;
     }
+
+    /**
+     * Instantly snap the camera rig to a target position (e.g. on spawn or world enter).
+     * Eliminates supersonic flying/glitching from previous positions.
+     * @param {Vector3} targetPos
+     * @param {number} [targetYaw]
+     */
+    teleport(targetPos, targetYaw = null) {
+        if (targetYaw !== null) {
+            this.yaw = targetYaw;
+        }
+        this.pitch = 0.17;
+        this.roll = 0;
+        this.rollTarget = 0;
+        this.trauma = 0;
+        this.groundLift = 0;
+        this.distance = this.distanceTarget;
+
+        _pivot.copyFrom(targetPos);
+        _pivot.y += this.pivotHeight;
+        this.pivot.copyFrom(_pivot);
+        this.pivotVel.set(0, 0, 0);
+
+        const cp = Math.cos(this.pitch);
+        _fwd.set(
+            Math.sin(this.yaw) * cp,
+            -Math.sin(this.pitch),
+            Math.cos(this.yaw) * cp
+        );
+        _right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+        Vector3.CrossToRef(_right, _fwd, _up);
+        _up.normalize();
+
+        this.forward.copyFrom(_fwd);
+        this.right.copyFrom(_right);
+        this.up.copyFrom(_up);
+
+        _desired.copyFrom(this.pivot);
+        _desired.addInPlace(_tmp.copyFrom(_fwd).scaleInPlace(-this.distance));
+        _desired.addInPlace(_tmp.copyFrom(_right).scaleInPlace(this.shoulder));
+        _desired.addInPlace(_tmp.copyFrom(_up).scaleInPlace(0.22));
+
+        if (this.groundAt) {
+            const gh = this.groundAt(_desired.x, _desired.z) + this.groundClearance;
+            if (gh > _desired.y) {
+                _desired.y = gh;
+            }
+        }
+
+        this.camera.position.copyFrom(_desired);
+        this.camera.rotation.set(this.pitch, this.yaw, this.roll);
+        this._first = false;
+    }
 }
 
 // ═══════════════ MATH HELPERS ═══════════════

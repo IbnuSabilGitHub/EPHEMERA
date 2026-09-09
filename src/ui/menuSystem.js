@@ -8,9 +8,12 @@ import { getGameState, onStateChange, GAME_STATES, getPreviousState } from "../c
 export class MenuSystem {
     /**
      * @param {HTMLCanvasElement} canvas
+     * @param {Object} [options]
+     * @param {(world: { id: string, name: string, seed: number }) => Promise<void>} [options.onEnterWorld]
      */
-    constructor(canvas) {
+    constructor(canvas, options = {}) {
         this.canvas = canvas;
+        this.options = options;
         this.container = document.createElement("div");
         this.container.id = "ui-menu-root";
         document.body.appendChild(this.container);
@@ -23,8 +26,8 @@ export class MenuSystem {
 
     render() {
         this.container.innerHTML = "";
-        this.container.appendChild(createMainMenu(this.canvas));
-        this.container.appendChild(createPauseMenu());
+        this.container.appendChild(createMainMenu(this.canvas, this.options));
+        this.container.appendChild(createPauseMenu(this.options));
     }
 
     /**
@@ -39,6 +42,10 @@ export class MenuSystem {
             if (state === GAME_STATES.MAIN_MENU) {
                 mainMenuEl.classList.remove("hidden");
                 mainMenuEl.classList.add("flex");
+                const continueBtn = mainMenuEl.querySelector('#btn-menu-continue');
+                if (continueBtn) {
+                    setTimeout(() => continueBtn.focus(), 50);
+                }
             } else {
                 mainMenuEl.classList.add("hidden");
                 mainMenuEl.classList.remove("flex");

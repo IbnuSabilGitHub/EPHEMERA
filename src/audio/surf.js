@@ -370,4 +370,38 @@ export class SurfAudio {
         this._wasSurfing = isSurfing;
         this._prevHockeyStopping = hockeyStopping;
     }
+
+    /**
+     * Instantly silence and cancel all surf audio oscillators and gains.
+     */
+    silence() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (this.rumbleGain) {
+            this.rumbleGain.gain.cancelScheduledValues(now);
+            this.rumbleGain.gain.setValueAtTime(0, now);
+        }
+        if (this.hissGain) {
+            this.hissGain.gain.cancelScheduledValues(now);
+            this.hissGain.gain.setValueAtTime(0, now);
+        }
+        if (this.scrapeGain) {
+            this.scrapeGain.gain.cancelScheduledValues(now);
+            this.scrapeGain.gain.setValueAtTime(0, now);
+        }
+        if (this.iceAmbientGain) {
+            this.iceAmbientGain.gain.cancelScheduledValues(now);
+            this.iceAmbientGain.gain.setValueAtTime(0, now);
+        }
+        if (this.edgeScreechGain) {
+            this.edgeScreechGain.gain.cancelScheduledValues(now);
+            this.edgeScreechGain.gain.setValueAtTime(0, now);
+        }
+        if (this.chatterLfoGain) {
+            this.chatterLfoGain.gain.cancelScheduledValues(now);
+            this.chatterLfoGain.gain.setValueAtTime(0, now);
+        }
+        this._wasSurfing = false;
+        this._prevHockeyStopping = false;
+    }
 }

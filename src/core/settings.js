@@ -63,6 +63,8 @@ export const S = {
     detailNormalStrength: 1.0,
     macroHeightScale: 1.0,
     sastrugiStrength: 1.0,
+    /** Procedural seed for world terrain, dunes, rocks, and distant mountains. */
+    worldSeed: 1337,
 
     // ------------------------------------------------------------- lake & ice
     enableLake: true,
@@ -197,6 +199,7 @@ export const SCHEMA = [
             { k: "detailNormalStrength", l: "Detail normals", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "macroHeightScale", l: "Dune height", t: "f", min: 0, max: 2, step: 0.01 },
             { k: "sastrugiStrength", l: "Sastrugi", t: "f", min: 0, max: 2, step: 0.01 },
+            { k: "worldSeed", l: "World seed", t: "f", min: 1, max: 999999, step: 1 },
         ],
     },
     {

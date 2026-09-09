@@ -635,6 +635,37 @@ export class FloatingSwords {
     }
 
     /**
+     * Reset inertial lag, aerodynamics, and particles on spawn or teleport.
+     */
+    reset() {
+        this._lagX = 0;
+        this._lagY = 0;
+        this._lagZ = 0;
+        this._pitch = 0;
+        this._roll = 0;
+        this._yaw = 0;
+        this._spanScale = 1.0;
+        this._sweepBack = 0.0;
+        this._elevation = 0.0;
+        this._flutter = 0.0;
+        this._landingShock = 0.0;
+        this._spawnTimer = 0;
+        if (this._moteLife) {
+            this._moteLife.fill(0);
+        }
+        if (this._iSize) {
+            this._iSize.fill(0);
+        }
+        if (this._iColor) {
+            this._iColor.fill(0);
+        }
+        if (this.moteMesh) {
+            this.moteMesh.updateVerticesData("iSize", this._iSize);
+            this.moteMesh.updateVerticesData("iColor", this._iColor);
+        }
+    }
+
+    /**
      * Push uniforms once per frame after camera & shadows are updated.
      * @param {Vector3} cameraPos
      */

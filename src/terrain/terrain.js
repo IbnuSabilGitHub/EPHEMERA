@@ -25,6 +25,7 @@ import { S } from "../core/settings.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
 import { bakeOnce, whenReady, bindMatrixArray } from "../core/gpuUtil.js";
+import { mulberry32 } from "../core/mathUtils.js";
 
 const DETAIL_RES = 1024;
 
@@ -195,6 +196,9 @@ export class Terrain {
     }
 
     async build() {
+        if (S.enableLake) {
+            deriveSeedTopography(S.worldSeed ?? 1337);
+        }
         this.detailTex.setFloat("resolution", DETAIL_RES);
         // Tilts a grain dome's flank to roughly 30 degrees. Higher reads as
         // gravel, lower stops registering at all.
@@ -221,6 +225,26 @@ export class Terrain {
             this.heightfield.minHeight - 4,
             this.heightfield.maxHeight + 6
         );
+    }
+
+    /**
+     * Re-generates the entire procedural world based on a new seed.
+     * Computes deterministic lake position, bakes height & aux textures,
+     * updates shadow volume bounds, and clears old deformation marks.
+     * @param {number} newSeed
+     * @param {boolean} [randomizeLake=true]
+     */
+    async regenerateWorld(newSeed, randomizeLake = true) {
+        S.worldSeed = newSeed;
+        if (randomizeLake && S.enableLake) {
+            deriveSeedTopography(newSeed);
+        }
+        await this.heightfield.bake();
+        this.shadows.setHeightBounds(
+            this.heightfield.minHeight - 4,
+            this.heightfield.maxHeight + 6
+        );
+        this.deform.reset();
     }
 
     /**
@@ -420,4 +444,36 @@ export class Terrain {
         this.deform.dispose();
         this.heightfield.dispose();
     }
+}
+
+/**
+ * Deterministically derives frozen lake position, radius, and shape from a seed.
+ * @param {number} seed
+ */
+export function deriveSeedTopography(seed) {
+    const rng = mulberry32(Math.floor(seed));
+    const r1 = rng();
+    const r2 = rng();
+    const r3 = rng();
+    const r4 = rng();
+    const r5 = rng();
+    const r6 = rng();
+
+    // Lake center: place within comfortable play distance around spawn
+    const angle = r1 * Math.PI * 2;
+    const dist = 50.0 + r2 * 80.0; // 50m to 130m from origin
+    S.lakeCenterX = Math.round((Math.cos(angle) * dist) * 10) / 10;
+    S.lakeCenterZ = Math.round((Math.sin(angle) * dist) * 10) / 10;
+
+    // Lake radius: 45m to 85m
+    S.lakeRadius = Math.round((45.0 + r3 * 40.0) * 10) / 10;
+
+    // Lobes: 2 to 5
+    S.lakeShapeFreq = Math.floor(2.0 + r4 * 4.0);
+
+    // Irregularity: 0.15 to 0.32
+    S.lakeShapeAmp = Math.round((0.15 + r5 * 0.17) * 100) / 100;
+
+    // Lake shoreline seed
+    S.lakeSeed = Math.round((r6 * 60.0) * 10) / 10;
 }

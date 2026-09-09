@@ -694,4 +694,12 @@ export class AuroraSilkSystem {
         }
         this.segments = [];
     }
+
+    reset() {
+        this.dispose();
+        this._activePath = [];
+        this._wasBoosting = false;
+        this._boostEnv = 0;
+        this._firstFollow = true;
+    }
 }

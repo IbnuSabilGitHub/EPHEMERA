@@ -33,26 +33,34 @@ fn windMat(angle: f32, sx: f32, sy: f32, scale: f32) -> mat2x2f {
 // ------------------------------------------------------------------- macro
 
 /// Broad + medium landform. Returns metres.
-/// `w` is the wind bearing in radians, `amp` a global height multiplier.
-fn terrainMacro(p: vec2f, w: f32, amp: f32) -> f32 {
+/// `w` is the wind bearing in radians, `amp` a global height multiplier, `seed` is the world seed.
+fn terrainMacro(p: vec2f, w: f32, amp: f32, seed: f32) -> f32 {
+    // Generate a pseudo-random coordinate shift and gentle angle rotation from the seed
+    let sOffset = (hash22(vec2f(seed * 0.137, seed * 0.389 + 17.1)) - 0.5) * 8000.0;
+    let sAngle = (hash21(vec2f(seed * 0.731, 41.3)) - 0.5) * 0.35; // ±10° orientation variance
+    let c = cos(sAngle);
+    let s = sin(sAngle);
+    let rot = mat2x2f(c, -s, s, c);
+    let pSeeded = (rot * p) + sOffset;
+
     // --- broad dunes -------------------------------------------------------
     // Compressed along the wind, so ridge lines run across it. Derivative
     // damping keeps crests smooth and lets detail pool in the troughs.
     let m1 = windMat(w, 2.1, 1.0, 58.0);
-    let broad = fbmDamped(m1 * p, 5, 2.03, 0.5, 0.9);
+    let broad = fbmDamped(m1 * pSeeded, 5, 2.03, 0.5, 0.9);
     var h = broad.x * 15.5;
 
     // A second, much larger and gentler swell so the field never reads as one
     // repeating dune wavelength. This is what gives the horizon its long roll.
     let m0 = windMat(w, 1.35, 1.0, 210.0);
-    let swell = fbmDamped(m0 * p, 3, 2.11, 0.55, 0.3);
+    let swell = fbmDamped(m0 * pSeeded, 3, 2.11, 0.55, 0.3);
     h += swell.x * 26.0;
 
     // --- medium drifts and wind lobes --------------------------------------
     // The domain is sheared along the wind by the broad height, which steepens
     // lee faces and flattens windward ones — dune asymmetry, near enough.
     let m2 = windMat(w, 1.55, 1.0, 13.5);
-    var q2 = m2 * p;
+    var q2 = m2 * pSeeded;
     q2.x += broad.x * 2.4;
     let med = fbmDamped(q2, 4, 2.07, 0.48, 1.7);
 
@@ -66,21 +74,21 @@ fn terrainMacro(p: vec2f, w: f32, amp: f32) -> f32 {
 
 /// Analytic macro derivative. Only the bake uses this — at runtime the value is
 /// read from the baked aux texture. Kept here so the two can be diffed.
-fn terrainMacroD(p: vec2f, w: f32, amp: f32) -> vec2f {
+fn terrainMacroD(p: vec2f, w: f32, amp: f32, seed: f32) -> vec2f {
     let e = 0.35;
-    let hx = terrainMacro(p + vec2f(e, 0.0), w, amp) - terrainMacro(p - vec2f(e, 0.0), w, amp);
-    let hz = terrainMacro(p + vec2f(0.0, e), w, amp) - terrainMacro(p - vec2f(0.0, e), w, amp);
+    let hx = terrainMacro(p + vec2f(e, 0.0), w, amp, seed) - terrainMacro(p - vec2f(e, 0.0), w, amp, seed);
+    let hz = terrainMacro(p + vec2f(0.0, e), w, amp, seed) - terrainMacro(p - vec2f(0.0, e), w, amp, seed);
     return vec2f(hx, hz) / (2.0 * e);
 }
 
 // -------------------------------------------------------------------- rocks
 
-/// Sparse exposed rock. Jittered grid, one outcrop per cell, most of them
-/// culled so the field stays "just snow and the player".
+/// Sparse exposed rock. Jittered grid, one outcrop per cell, with seed randomization.
 /// Returns vec2f(height contribution, rock mask 0..1).
-fn rockField(p: vec2f, w: f32) -> vec2f {
+fn rockField(p: vec2f, w: f32, seed: f32) -> vec2f {
     let cell = 165.0;
     let gi = floor(p / cell);
+    let seedVec = hash22(vec2f(seed * 0.193 + 3.1, seed * 0.471 + 19.7));
 
     var hSum = 0.0;
     var mask = 0.0;
@@ -89,8 +97,8 @@ fn rockField(p: vec2f, w: f32) -> vec2f {
     for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
             let id = gi + vec2f(f32(dx), f32(dy));
-            let r = hash22(id);
-            let r2 = hash22(id + 71.3);
+            let r = hash22(id + seedVec * 100.0);
+            let r2 = hash22(id + 71.3 + seedVec * 200.0);
 
             // Cull most cells: outcrops are meant to be sparse.
             if (r2.x > 0.34) { continue; }

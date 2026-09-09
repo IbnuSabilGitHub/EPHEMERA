@@ -98,6 +98,7 @@ let _windLFOGain    = null;
 let _windLFOGain2   = null;   // separate gain for sibilance coupling
 
 // Runtime state
+let _isSilenced     = true;   // Start completely silenced until expedition starts
 let _windLevel      = 0.25;   // base wind intensity (0..1)
 let _smoothedWind   = 0.25;   // for smooth transitions
 let _smoothedSpeed  = 0.0;
@@ -128,13 +129,13 @@ export function initAmbient(audioCtx, destination = audioCtx.destination) {
 
     // ── Master output chain ─────────────────────────────────────────────
     _masterGain = _ctx.createGain();
-    _masterGain.gain.value = typeof S !== 'undefined' && typeof S.masterAudio !== 'undefined' ? S.masterAudio : 1.0;
+    _masterGain.gain.value = 0.0; // Start completely muted for Main Menu
     _masterGain.connect(dest);
 
     // Sync master volume
     if (typeof onChange !== 'undefined') {
         onChange('masterAudio', (val) => {
-            if (_masterGain && _ctx) {
+            if (_masterGain && _ctx && !_isSilenced) {
                 const curTime = _ctx.currentTime;
                 _masterGain.gain.setTargetAtTime(val, curTime, 0.1);
             }
@@ -329,7 +330,7 @@ let _smoothedIce = 0.0;
  * @param {number} [iceFactor=0] — continuous ice factor at current position (0..1)
  */
 export function updateAmbient(playerSpeed, isSurfing, dt, iceFactor = 0) {
-    if (!_ctx || _ctx.state !== 'running') return;
+    if (!_ctx || _ctx.state !== 'running' || _isSilenced) return;
     const now = _ctx.currentTime;
     
     const windLevel = typeof S !== 'undefined' && typeof S.windAudio !== 'undefined' ? S.windAudio : 0.25;
@@ -434,6 +435,29 @@ export function updateAmbient(playerSpeed, isSurfing, dt, iceFactor = 0) {
 export function triggerGust(intensity = 0.6) {
     if (!_ctx || _gustPending) return;
     _triggerGust(intensity);
+}
+
+/**
+ * Instantly silence and cancel all ambient wind noise (used for Main Menu).
+ */
+export function silenceAmbient() {
+    _isSilenced = true;
+    if (!_ctx || !_masterGain) return;
+    const now = _ctx.currentTime;
+    _masterGain.gain.cancelScheduledValues(now);
+    _masterGain.gain.setValueAtTime(0, now);
+}
+
+/**
+ * Restore ambient wind volume (used when entering PLAYING state).
+ */
+export function restoreAmbient() {
+    _isSilenced = false;
+    if (!_ctx || !_masterGain) return;
+    const now = _ctx.currentTime;
+    const targetVol = typeof S !== 'undefined' && typeof S.masterAudio !== 'undefined' ? S.masterAudio : 1.0;
+    _masterGain.gain.cancelScheduledValues(now);
+    _masterGain.gain.setTargetAtTime(targetVol, now, 0.2);
 }
 
 // ── internals ────────────────────────────────────────────────────────────────

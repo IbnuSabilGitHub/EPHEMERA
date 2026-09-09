@@ -22,6 +22,7 @@ uniform shR: array<vec4f, 9>;
 uniform ambientIntensity: f32;
 /// Peak height of the far range, metres. Zero switches it off entirely.
 uniform ridgeAmp: f32;
+uniform worldSeed: f32;
 
 // The field's own aerial perspective, so the range can be hazed by the same
 // atmosphere the snow in front of it is. See `shadeRidge`.
@@ -37,7 +38,7 @@ uniform aerialStrength: f32;
 /// never 1.0. A distant mountain rendered with its own ad-hoc lighting is the
 /// classic way a matte painting announces itself — it does not sit in the same
 /// light as the ground in front of it.
-fn shadeRidge(hit: RidgeHit, dir: vec3f) -> vec3f {
+fn shadeRidge(hit: RidgeHit, dir: vec3f, seed: f32) -> vec3f {
     let N = hit.normal;
     let L = uniforms.sunDir;
 
@@ -53,7 +54,7 @@ fn shadeRidge(hit: RidgeHit, dir: vec3f) -> vec3f {
     let snow = vec3f(0.855, 0.885, 0.945);
     let albedo = mix(rock, snow, snowMask);
 
-    let shadow = ridgeShadow(hit.pos, hit.height, L, uniforms.ridgeAmp);
+    let shadow = ridgeShadow(hit.pos, hit.height, L, uniforms.ridgeAmp, seed);
 
     const INV_PI: f32 = 0.31830988618;
     let diff = wrapDiffuse(dot(N, L), mix(0.15, 0.62, snowMask));
@@ -152,9 +153,9 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // height meets the ground inside eighty metres, so there is nowhere it can
     // escape the terrain and show a base.
     if (uniforms.ridgeAmp > 1.0 && dir.y < 0.230 && dir.y > -0.050) {
-        let hit = ridgeMarch(uniforms.cameraPosition, dir, uniforms.ridgeAmp);
+        let hit = ridgeMarch(uniforms.cameraPosition, dir, uniforms.ridgeAmp, uniforms.worldSeed);
         if (hit.hit) {
-            col = shadeRidge(hit, dir);
+            col = shadeRidge(hit, dir, uniforms.worldSeed);
         }
     }
 

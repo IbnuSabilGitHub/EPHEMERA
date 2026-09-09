@@ -370,6 +370,18 @@ export class WaterBody {
         this.mesh.isVisible = false;
     }
 
+    /**
+     * Clear all active water strands immediately (used on world reset/abort).
+     */
+    reset() {
+        for (let s = 0; s < STRAND_MAX; s++) {
+            if (this._used[s]) this.clear(s);
+        }
+        this.dataTex.update(this._texData);
+        this.mesh.isVisible = false;
+        this._live = 0;
+    }
+
     dispose() {
         this.mesh.dispose();
         this.material.dispose();

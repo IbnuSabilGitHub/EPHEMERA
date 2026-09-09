@@ -3,9 +3,11 @@
  */
 import { S, set, applyPreset, onChange } from "../../core/settings.js";
 import { el, Slider, Toggle, ButtonPreset, ButtonMenu } from "../elements/index.js";
+import { onWorldChange } from "../../core/progress.js";
 
 let _onSFXVolumeChange = null;
 let _onRebakeLake = null;
+let _onRebakeWorld = null;
 
 export function setSFXVolumeCallback(cb) {
     _onSFXVolumeChange = cb;
@@ -13,6 +15,10 @@ export function setSFXVolumeCallback(cb) {
 
 export function setRebakeLakeCallback(cb) {
     _onRebakeLake = cb;
+}
+
+export function setRebakeWorldCallback(cb) {
+    _onRebakeWorld = cb;
 }
 
 /**
@@ -185,20 +191,71 @@ export function createSettingsTab() {
     );
     container.appendChild(auroraSection);
 
-    // --- Frozen Lake Topography ---
-    let _lakeRebakeTimer = null;
-    const debouncedRebakeLake = () => {
-        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
-        _lakeRebakeTimer = setTimeout(async () => {
-            _lakeRebakeTimer = null;
-            if (_onRebakeLake) await _onRebakeLake();
+    // --- 05. Procedural World & Topography ---
+    let _worldRebakeTimer = null;
+    const debouncedRebakeWorld = (randomizeLake = false) => {
+        if (_worldRebakeTimer) clearTimeout(_worldRebakeTimer);
+        _worldRebakeTimer = setTimeout(async () => {
+            _worldRebakeTimer = null;
+            if (_onRebakeWorld) await _onRebakeWorld(S.worldSeed, randomizeLake);
         }, 160);
     };
 
+    const seedLabel = el('span', { class: 'text-xs font-mono font-bold text-sky-300 tracking-wider' }, `#${S.worldSeed ?? 1337}`);
+    onWorldChange((w) => {
+        seedLabel.textContent = `#${w.seed}`;
+    });
+
+    const btnCopySeedSettings = el('button', {
+        type: 'button',
+        class: 'px-2.5 py-1 bg-white/5 border border-white/10 hover:bg-white/15 text-[8px] font-mono tracking-widest text-white/50 hover:text-sky-300 uppercase transition-colors cursor-pointer focus:outline-none',
+        onClick: () => {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(String(S.worldSeed ?? 1337));
+                btnCopySeedSettings.textContent = '[COPIED]';
+                setTimeout(() => { btnCopySeedSettings.textContent = '[COPY SEED]'; }, 1500);
+            }
+        }
+    }, '[COPY SEED]');
+
+    const seedBadge = el('div', { class: 'flex items-center justify-between px-3.5 py-2.5 bg-black/40 border border-white/10 select-none' },
+        el('div', { class: 'flex flex-col gap-0.5' },
+            el('span', { class: 'text-[8px] font-mono uppercase tracking-[0.25em] text-white/40' }, 'EXPEDITION SEED'),
+            seedLabel
+        ),
+        el('div', { class: 'flex items-center gap-2' },
+            el('span', { class: 'text-[8px] font-mono text-sky-400/80 uppercase tracking-widest' }, 'IMMUTABLE'),
+            btnCopySeedSettings
+        )
+    );
+
+    const lockedNotice = el('div', { class: 'p-2.5 bg-white/[0.02] border border-white/5 flex flex-col gap-1 select-none' },
+        el('div', { class: 'text-[8px] font-mono tracking-[0.2em] text-white/40 uppercase' }, ':: TOPOGRAPHY LOCKED'),
+        el('div', { class: 'text-[9px] font-mono tracking-wider text-white/30 leading-relaxed' },
+            'Seed is immutable for expedition integrity. To generate or load a different world, abort to Main Menu.'
+        )
+    );
+
+    const duneHeightSlider = Slider('DUNE_HEIGHT', S, 'macroHeightScale', {
+        min: 0.2, max: 2.0, step: 0.05,
+        formatVal: v => `[${v.toFixed(2)}x]`
+    }, (val) => {
+        set('macroHeightScale', val);
+        debouncedRebakeWorld(false);
+    });
+
+    const windDirSlider = Slider('WIND_BEARING', S, 'windDirection', {
+        min: 0, max: 360, step: 5,
+        formatVal: v => `[${Math.round(v)}°]`
+    }, (val) => {
+        set('windDirection', val);
+        debouncedRebakeWorld(false);
+    });
+
     const lakeToggle = Toggle('LAKE_ENABLED', S, 'enableLake', async (val) => {
         set('enableLake', val);
-        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
-        if (_onRebakeLake) await _onRebakeLake();
+        if (_worldRebakeTimer) clearTimeout(_worldRebakeTimer);
+        if (_onRebakeWorld) await _onRebakeWorld(S.worldSeed, false);
     });
 
     const lakeRadiusSlider = Slider('LAKE_RADIUS', S, 'lakeRadius', {
@@ -206,7 +263,7 @@ export function createSettingsTab() {
         formatVal: v => `[${Math.round(v)}m]`
     }, (val) => {
         set('lakeRadius', val);
-        debouncedRebakeLake();
+        debouncedRebakeWorld(false);
     });
 
     const lobesSlider = Slider('LOBES_COUNT', S, 'lakeShapeFreq', {
@@ -214,7 +271,7 @@ export function createSettingsTab() {
         formatVal: v => `[${Math.round(v)}]`
     }, (val) => {
         set('lakeShapeFreq', val);
-        debouncedRebakeLake();
+        debouncedRebakeWorld(false);
     });
 
     const irregularitySlider = Slider('IRREGULARITY', S, 'lakeShapeAmp', {
@@ -222,24 +279,31 @@ export function createSettingsTab() {
         formatVal: v => `[${(v * 100).toFixed(0)}%]`
     }, (val) => {
         set('lakeShapeAmp', val);
-        debouncedRebakeLake();
+        debouncedRebakeWorld(false);
     });
 
-    const btnRandomizeLake = ButtonMenu('🎲 RANDOMIZE LAKE SHAPE', async () => {
-        set('lakeSeed', Math.random() * 20.0);
-        if (_lakeRebakeTimer) clearTimeout(_lakeRebakeTimer);
-        if (_onRebakeLake) await _onRebakeLake();
-    }, 'w-full text-xs py-2 mt-2 bg-sky-500/20 border border-sky-400/30 hover:bg-sky-500/40 text-sky-200');
+    const btnRecontourLake = ButtonMenu('[RE-CONTOUR LAKE SHAPE]', async () => {
+        set('lakeSeed', Math.random() * 60.0);
+        if (_worldRebakeTimer) clearTimeout(_worldRebakeTimer);
+        if (_onRebakeWorld) await _onRebakeWorld(S.worldSeed, false);
+    }, 'w-full text-[10px] py-2 mt-1 bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 text-white/70 hover:text-white font-mono tracking-widest uppercase transition-colors');
 
-    const lakeSection = el('div', { class: 'flex flex-col gap-3' },
-        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '05. Frozen Lake Topography'),
+    const worldSection = el('div', { class: 'flex flex-col gap-3' },
+        el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '05. Procedural World & Topography'),
+        seedBadge,
+        lockedNotice,
+        el('div', { class: 'py-1' }, duneHeightSlider),
+        el('div', { class: 'py-1' }, windDirSlider),
+        el('div', { class: 'pt-2 pb-1 border-t border-white/10' },
+            el('h4', { class: 'text-[9px] font-mono tracking-[0.2em] text-white/40 uppercase mb-2' }, 'Frozen Lake Sub-Biome')
+        ),
         lakeToggle,
         el('div', { class: 'py-1' }, lakeRadiusSlider),
         el('div', { class: 'py-1' }, lobesSlider),
         el('div', { class: 'py-1' }, irregularitySlider),
-        btnRandomizeLake
+        btnRecontourLake
     );
-    container.appendChild(lakeSection);
+    container.appendChild(worldSection);
 
     // --- Controls ---
     const controlsList = [

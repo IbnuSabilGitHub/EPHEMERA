@@ -25,13 +25,14 @@ uniform lakeShapeAmp: f32;
 uniform lakeShapeFreq: f32;
 uniform lakeSeed: f32;
 uniform enableLake: f32;
+uniform worldSeed: f32;
 
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     let p = uniforms.worldOrigin + input.vUV * uniforms.worldSize;
 
-    var h = terrainMacro(p, uniforms.windAngle, uniforms.heightAmp);
-    let rock = rockField(p, uniforms.windAngle);
+    var h = terrainMacro(p, uniforms.windAngle, uniforms.heightAmp, uniforms.worldSeed);
+    let rock = rockField(p, uniforms.windAngle, uniforms.worldSeed);
 
     var iceMask = 0.0;
     var shoreBlend = 0.0;

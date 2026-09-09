@@ -9,8 +9,24 @@
 
 const STORAGE_KEY = "snowflow_progress";
 
+const DEFAULT_WORLD = {
+    id: "world_default",
+    name: "Frostpeak Sanctuary",
+    seed: 1337,
+    createdAt: 1773040000000,
+    lastPlayed: 1773040000000
+};
+
+const DEFAULT_PROFILE = {
+    name: "Frost Wanderer",
+    title: "Cryo Adept"
+};
+
 const DEFAULT_PROGRESS = {
     version: 1,
+    profile: DEFAULT_PROFILE,
+    worlds: [DEFAULT_WORLD],
+    activeWorldId: "world_default",
     milestones: {
         completed: [],           // array of string IDs
         inProgress: {}           // { milestoneId: number (0.0–1.0) }
@@ -86,6 +102,26 @@ export function initProgress() {
         // Safe deep merging to guarantee all keys exist with correct defaults
         currentProgress = {
             version: loaded.version || DEFAULT_PROGRESS.version,
+            profile: {
+                name: typeof loaded.profile?.name === "string" && loaded.profile.name.trim() !== ""
+                    ? loaded.profile.name.trim()
+                    : DEFAULT_PROFILE.name,
+                title: typeof loaded.profile?.title === "string"
+                    ? loaded.profile.title
+                    : DEFAULT_PROFILE.title
+            },
+            worlds: Array.isArray(loaded.worlds) && loaded.worlds.length > 0
+                ? loaded.worlds.map((w, idx) => ({
+                    id: w.id || `world_${idx}`,
+                    name: w.name || `Expedition Realm ${idx + 1}`,
+                    seed: typeof w.seed === "number" ? w.seed : 1337,
+                    createdAt: w.createdAt || Date.now(),
+                    lastPlayed: w.lastPlayed || Date.now()
+                }))
+                : [JSON.parse(JSON.stringify(DEFAULT_WORLD))],
+            activeWorldId: typeof loaded.activeWorldId === "string"
+                ? loaded.activeWorldId
+                : DEFAULT_WORLD.id,
             milestones: {
                 completed: Array.isArray(loaded.milestones?.completed)
                     ? loaded.milestones.completed
@@ -327,4 +363,166 @@ export function onEquippedSlotsChange(callback) {
         if (idx !== -1) equippedSlotsListeners.splice(idx, 1);
     };
 }
+
+// ═══════════════ PROFILE & WORLD SLOTS API ═══════════════
+
+/** @type {Array<(profile: { name: string, title: string }) => void>} */
+const profileListeners = [];
+/** @type {Array<(world: { id: string, name: string, seed: number }) => void>} */
+const worldListeners = [];
+
+/**
+ * Get the current player profile.
+ * @returns {{ name: string, title: string }}
+ */
+export function getProfile() {
+    if (currentProgress === null) initProgress();
+    return currentProgress.profile || DEFAULT_PROFILE;
+}
+
+/**
+ * Set the player codename/title.
+ * @param {string} name
+ * @param {string} [title]
+ */
+export function setProfileName(name, title) {
+    if (currentProgress === null) initProgress();
+    if (typeof name === "string" && name.trim()) {
+        currentProgress.profile.name = name.trim().slice(0, 24);
+    }
+    if (typeof title === "string" && title.trim()) {
+        currentProgress.profile.title = title.trim().slice(0, 24);
+    }
+    saveProgress();
+    const prof = { ...currentProgress.profile };
+    for (let i = 0; i < profileListeners.length; i++) {
+        try { profileListeners[i](prof); } catch (e) { console.error(e); }
+    }
+}
+
+/**
+ * Subscribe to profile change events.
+ * @param {(profile: { name: string, title: string }) => void} callback
+ * @returns {() => void}
+ */
+export function onProfileChange(callback) {
+    profileListeners.push(callback);
+    return () => {
+        const idx = profileListeners.indexOf(callback);
+        if (idx !== -1) profileListeners.splice(idx, 1);
+    };
+}
+
+// ═══════════════ EXPEDITION REALM SLOTS API ═══════════════
+
+/**
+ * Get all saved world slots.
+ * @returns {Array<{ id: string, name: string, seed: number, createdAt: number, lastPlayed: number }>}
+ */
+export function getWorldSlots() {
+    if (currentProgress === null) initProgress();
+    return currentProgress.worlds || [DEFAULT_WORLD];
+}
+
+/**
+ * Get the currently active world slot.
+ * @returns {{ id: string, name: string, seed: number, createdAt: number, lastPlayed: number }}
+ */
+export function getActiveWorld() {
+    if (currentProgress === null) initProgress();
+    const worlds = currentProgress.worlds;
+    const active = worlds.find(w => w.id === currentProgress.activeWorldId);
+    return active || worlds[0] || DEFAULT_WORLD;
+}
+
+/**
+ * Set the active world slot and update its lastPlayed timestamp.
+ * @param {string} worldId
+ * @returns {boolean} True if successfully activated
+ */
+export function setActiveWorld(worldId) {
+    if (currentProgress === null) initProgress();
+    const target = currentProgress.worlds.find(w => w.id === worldId);
+    if (!target) return false;
+
+    currentProgress.activeWorldId = target.id;
+    target.lastPlayed = Date.now();
+    saveProgress();
+
+    const activeCopy = { ...target };
+    for (let i = 0; i < worldListeners.length; i++) {
+        try { worldListeners[i](activeCopy); } catch (e) { console.error(e); }
+    }
+    return true;
+}
+
+/**
+ * Create a new world slot and make it active.
+ * @param {string} name World designation
+ * @param {number} seed World seed
+ * @returns {{ id: string, name: string, seed: number, createdAt: number, lastPlayed: number }}
+ */
+export function createWorldSlot(name, seed) {
+    if (currentProgress === null) initProgress();
+    const cleanName = (typeof name === "string" && name.trim()) ? name.trim().slice(0, 32) : `Realm_${Date.now() % 10000}`;
+    const cleanSeed = typeof seed === "number" && !isNaN(seed) ? Math.floor(Math.abs(seed)) : Math.floor(Math.random() * 900000) + 100000;
+
+    const newWorld = {
+        id: `world_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        seed: cleanSeed,
+        createdAt: Date.now(),
+        lastPlayed: Date.now()
+    };
+
+    currentProgress.worlds.unshift(newWorld); // Prepend to front
+    currentProgress.activeWorldId = newWorld.id;
+    saveProgress();
+
+    const activeCopy = { ...newWorld };
+    for (let i = 0; i < worldListeners.length; i++) {
+        try { worldListeners[i](activeCopy); } catch (e) { console.error(e); }
+    }
+    return newWorld;
+}
+
+/**
+ * Delete a world slot. Will not delete if only 1 world remains.
+ * @param {string} worldId
+ * @returns {boolean}
+ */
+export function deleteWorldSlot(worldId) {
+    if (currentProgress === null) initProgress();
+    if (currentProgress.worlds.length <= 1) return false;
+
+    const idx = currentProgress.worlds.findIndex(w => w.id === worldId);
+    if (idx === -1) return false;
+
+    currentProgress.worlds.splice(idx, 1);
+
+    if (currentProgress.activeWorldId === worldId) {
+        currentProgress.activeWorldId = currentProgress.worlds[0].id;
+    }
+    saveProgress();
+
+    const active = getActiveWorld();
+    for (let i = 0; i < worldListeners.length; i++) {
+        try { worldListeners[i](active); } catch (e) { console.error(e); }
+    }
+    return true;
+}
+
+/**
+ * Subscribe to active world change events.
+ * @param {(world: { id: string, name: string, seed: number }) => void} callback
+ * @returns {() => void}
+ */
+export function onWorldChange(callback) {
+    worldListeners.push(callback);
+    return () => {
+        const idx = worldListeners.indexOf(callback);
+        if (idx !== -1) worldListeners.splice(idx, 1);
+    };
+}
+
 

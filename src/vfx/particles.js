@@ -147,6 +147,18 @@ export class SprayField {
     }
 
     /**
+     * Clear all particles and reset capacity on spawn or teleport.
+     */
+    reset() {
+        this.life.fill(0);
+        this.age.fill(0);
+        this.liveCount = 0;
+        this._texData.fill(0);
+        if (this.dataTex) this.dataTex.update(this._texData);
+        if (this.mesh) this.mesh.isVisible = false;
+    }
+
+    /**
      * Emit one grain. Everything is world space.
      *
      * @param {number} x @param {number} y @param {number} z
@@ -674,6 +686,13 @@ export class SublimationEmitter {
             
             this.trackIndex = (this.trackIndex + 1) % this.maxTracks;
         }
+    }
+
+    reset() {
+        this.tracks.fill(999);
+        this.trackIndex = 0;
+        this.activeMistCount = 0;
+        this.timeSinceLastEmit = 0;
     }
 
     /**

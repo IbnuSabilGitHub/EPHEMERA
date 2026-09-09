@@ -28,3 +28,20 @@
 export function expDamp(cur, target, rate, dt) {
     return target + (cur - target) * Math.exp(-rate * dt);
 }
+
+// ═══════════════ DETERMINISTIC PRNG ═══════════════
+
+/**
+ * Deterministic 32-bit PRNG generator (Mulberry32).
+ * @param {number} seed Integer seed
+ * @returns {() => number} Generator returning float in [0, 1)
+ */
+export function mulberry32(seed) {
+    let s = Math.floor(seed) >>> 0;
+    return function() {
+        let t = (s += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}

@@ -134,6 +134,7 @@ export class Sky {
                     "shR",
                     "ambientIntensity",
                     "ridgeAmp",
+                    "worldSeed",
                     "fogDensity",
                     "fogHeightFalloff",
                     "fogStart",
@@ -365,6 +366,7 @@ export class Sky {
         m.setArray4("shR", this.sh);
         m.setFloat("ambientIntensity", S.ambientIntensity);
         m.setFloat("ridgeAmp", S.showMountains ? S.mountainHeight : 0);
+        m.setFloat("worldSeed", S.worldSeed ?? 1337);
 
         // The field's own haze, so the range is hazed by the same atmosphere the
         // dunes are and the two meet at one colour rather than two.

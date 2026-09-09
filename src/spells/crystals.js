@@ -407,6 +407,13 @@ export class CrystalField {
         this.mesh.isVisible = false;
     }
 
+    /**
+     * Clear all active crystal prisms instantly (used on world reset/abort).
+     */
+    reset() {
+        this.finishWarmUp();
+    }
+
     dispose() {
         this.mesh.dispose();
         this.material.dispose();

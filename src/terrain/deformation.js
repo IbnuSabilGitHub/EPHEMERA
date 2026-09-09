@@ -285,6 +285,34 @@ export class DeformationField {
         this._warmed = true;
     }
 
+    /**
+     * Clear and zero both deformation ping-pong targets so trails from the old
+     * world do not float or carve empty air in the new world.
+     */
+    reset() {
+        this._brushCount = 0;
+        this._uploadBrushes();
+        for (let i = 0; i < 2; i++) {
+            const pt = this._targets[this._write];
+            pt.setTexture("prevTex", this._targets[1 - this._write]);
+            pt.setVector2("center", this.center);
+            _far.set(this.center.x + 1e6, this.center.y + 1e6);
+            pt.setVector2("prevCenter", _far);
+            pt.setFloat("size", this.size);
+            pt.setFloat("res", this.res);
+            pt.setFloat("dt", 0);
+            pt.setFloat("brushCount", 0);
+            pt.setFloat("refillRate", 1);
+            pt.setFloat("maxDepth", 1);
+            pt.setFloat("maxBerm", 1);
+            pt.setFloat("windAngle", 0);
+            pt.render();
+            this.texture = pt;
+            this._write = 1 - this._write;
+        }
+        this._relaxOwed = 0;
+    }
+
     dispose() {
         this._targets[0].dispose();
         this._targets[1].dispose();
