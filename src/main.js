@@ -57,7 +57,7 @@ import * as loading from "./core/loading.js";
 import { initProgress, getProgress, saveAudioSettings, getActiveWorld } from "./core/progress.js";
 import { RealmTransition } from "./ui/realmTransition.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
-import { initAmbient, updateAmbient } from "./audio/ambient.js";
+import { initAmbient, updateAmbient, silenceAmbient, restoreAmbient } from "./audio/ambient.js";
 import { setSFXVolumeCallback, setRebakeLakeCallback, setRebakeWorldCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
@@ -308,9 +308,9 @@ async function boot() {
     pauseFilter.frequency.value = 22050;
     pauseFilter.Q.value = 0.7;
 
-    // Master Pause Gain (ducks volume down to 35% on Pause, 100% on Playing)
+    // Master Pause Gain (ducks volume down to 35% on Pause, 100% on Playing, 0% on Main Menu)
     const pauseGain = audioCtx.createGain();
-    pauseGain.gain.value = 1.0;
+    pauseGain.gain.value = 0.0; // Completely muted by default for Main Menu
 
     masterGain.connect(pauseFilter);
     pauseFilter.connect(pauseGain);
@@ -324,6 +324,7 @@ async function boot() {
     });
 
     initAmbient(audioCtx, masterGain);
+    silenceAmbient();
     initFootstep(audioCtx, masterGain);
     const spellAudio = new SpellAudio(audioCtx, masterGain);
     spells.audio = spellAudio;
@@ -398,7 +399,9 @@ async function boot() {
             if (audioCtx) {
                 // Restore full clear audio spectrum and volume
                 pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
-                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
+                pauseGain.gain.cancelScheduledValues(audioNow);
+                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.15);
+                restoreAmbient();
             }
             if (hudVisible) {
                 hudSpellBar.setVisible(true);
@@ -408,9 +411,16 @@ async function boot() {
             _needForcedRender = true; // Immediately render one crisp frozen frame on pause
             _lastPauseRenderTime = 0;
             if (audioCtx) {
-                // Engage warm muffled lowpass filter (450Hz) and duck volume to 35%
-                pauseFilter.frequency.setTargetAtTime(450, audioNow, 0.08);
-                pauseGain.gain.setTargetAtTime(0.35, audioNow, 0.08);
+                if (prevState === GAME_STATES.MAIN_MENU) {
+                    // Remained muted if opened from Main Menu
+                    pauseGain.gain.cancelScheduledValues(audioNow);
+                    pauseGain.gain.setTargetAtTime(0.0, audioNow, 0.05);
+                } else {
+                    // In-game pause: warm muffled lowpass filter (450Hz) and duck volume to 35%
+                    pauseFilter.frequency.setTargetAtTime(450, audioNow, 0.08);
+                    pauseGain.gain.cancelScheduledValues(audioNow);
+                    pauseGain.gain.setTargetAtTime(0.35, audioNow, 0.08);
+                }
 
                 // Sound freeze: instantly silence continuous SFX
                 if (surfAudio) surfAudio.silence();
@@ -427,8 +437,9 @@ async function boot() {
             hudStaminaArc.setVisible(false);
 
             if (audioCtx) {
-                pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
-                pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
+                pauseGain.gain.cancelScheduledValues(audioNow);
+                pauseGain.gain.setTargetAtTime(0.0, audioNow, 0.05);
+                silenceAmbient();
                 if (surfAudio) surfAudio.silence();
                 if (turboAudio) turboAudio.silence();
                 if (spellAudio) spellAudio.silence();
@@ -688,10 +699,8 @@ async function boot() {
             tVfx = performance.now();
         } else if (currentState === GAME_STATES.MAIN_MENU) {
             // ── MAIN MENU BACKGROUND MODE: Serene, peaceful landscape rendering ──
-            // Character stands still in idle stance, camera gently rotates,
-            // ambient sound plays quiet mountain breeze (no surf, no turbo, no spells).
-            updateAmbient(0, false, realDt, 0);
-
+            // Character stands still in idle stance, camera gently rotates.
+            // All audio remains silent until an expedition is launched.
             _vel.set(0, 0, 0);
             rig.theta += realDt * 0.12;
             rig.update(realDt, character.position, _vel, 0, 0, 0, 0, 0);
