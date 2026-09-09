@@ -25,10 +25,15 @@ function getRandomRealmName() {
     return DEFAULT_REALM_NAMES[Math.floor(Math.random() * DEFAULT_REALM_NAMES.length)];
 }
 
-function createModalOverlay() {
+function createModalOverlay(onClose) {
     const overlay = el('div', {
         class: 'fixed inset-0 z-[96] bg-[#020407]/80 backdrop-blur-xl flex items-center justify-center p-4 transition-all duration-300'
     });
+    if (typeof onClose === 'function') {
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) onClose();
+        });
+    }
     return overlay;
 }
 
@@ -37,7 +42,13 @@ function createModalOverlay() {
  * @param {{ onEnter: (world: { id: string, name: string, seed: number }) => void, onCancel?: () => void }} handlers
  */
 export function openCreateRealmModal({ onEnter, onCancel }) {
-    const overlay = createModalOverlay();
+    const closeModal = () => {
+        document.removeEventListener('keydown', onKeyDown);
+        overlay.remove();
+        if (onCancel) onCancel();
+    };
+
+    const overlay = createModalOverlay(closeModal);
 
     let currentSeed = Math.floor(Math.random() * 900000) + 100000;
     const defaultName = getRandomRealmName();
@@ -66,15 +77,14 @@ export function openCreateRealmModal({ onEnter, onCancel }) {
         }
     }, '[RANDOMIZE]');
 
-    const closeModal = () => {
-        document.removeEventListener('keydown', onKeyDown);
-        overlay.remove();
-        if (onCancel) onCancel();
-    };
-
     const submit = () => {
         const nameVal = nameInput.value.trim() || getRandomRealmName();
-        const seedVal = parseInt(seedInput.value, 10) || Math.floor(Math.random() * 900000) + 100000;
+        let seedVal = parseInt(seedInput.value, 10);
+        if (isNaN(seedVal) || seedVal <= 0) {
+            seedVal = Math.floor(Math.random() * 900000) + 100000;
+        } else {
+            seedVal = Math.min(999999999, Math.abs(seedVal));
+        }
         const newWorld = createWorldSlot(nameVal, seedVal);
         document.removeEventListener('keydown', onKeyDown);
         overlay.remove();
@@ -142,7 +152,13 @@ export function openCreateRealmModal({ onEnter, onCancel }) {
  * @param {{ onSave?: (profile: { name: string }) => void, onCancel?: () => void }} handlers
  */
 export function openEditProfileModal({ onSave, onCancel }) {
-    const overlay = createModalOverlay();
+    const closeModal = () => {
+        document.removeEventListener('keydown', onKeyDown);
+        overlay.remove();
+        if (onCancel) onCancel();
+    };
+
+    const overlay = createModalOverlay(closeModal);
     const profile = getProfile();
 
     const nameInput = el('input', {
@@ -151,12 +167,6 @@ export function openEditProfileModal({ onSave, onCancel }) {
         maxlength: '24',
         class: 'w-full bg-black/40 border border-white/15 focus:border-sky-400 text-white font-mono text-xs px-3.5 py-2.5 outline-none tracking-wider'
     });
-
-    const closeModal = () => {
-        document.removeEventListener('keydown', onKeyDown);
-        overlay.remove();
-        if (onCancel) onCancel();
-    };
 
     const save = () => {
         const clean = nameInput.value.trim() || 'Frost Wanderer';

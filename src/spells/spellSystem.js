@@ -428,6 +428,15 @@ export class SpellSystem {
         if (this.ribbon && this.ribbon.held) {
             this.ribbon.release();
         }
+        if (this.crystals && typeof this.crystals.reset === "function") {
+            this.crystals.reset();
+        }
+        if (this.water && typeof this.water.reset === "function") {
+            this.water.reset();
+        }
+        if (this.lights && typeof this.lights.begin === "function") {
+            this.lights.begin();
+        }
     }
 
     _cancelAll() {

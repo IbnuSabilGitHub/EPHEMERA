@@ -233,26 +233,32 @@ async function boot() {
         spells, scene,
     });
 
+    let _isEnteringWorld = false;
     async function enterWorld(world) {
-        if (!world) return;
-        await realmTransition.show(world.name, world.seed);
-
-        if (S.worldSeed !== world.seed) {
-            S.worldSeed = world.seed;
-            await terrain.regenerateWorld(world.seed);
-        }
-
-        worldSpawner.spawnAt(0, 0, 0);
-
-        setGameState(GAME_STATES.PLAYING);
+        if (!world || _isEnteringWorld) return;
+        _isEnteringWorld = true;
         try {
-            if (canvas && document.pointerLockElement !== canvas) {
-                const req = canvas.requestPointerLock();
-                if (req && req.catch) req.catch(() => {});
-            }
-        } catch {}
+            await realmTransition.show(world.name, world.seed);
 
-        await realmTransition.hide();
+            if (S.worldSeed !== world.seed) {
+                S.worldSeed = world.seed;
+                await terrain.regenerateWorld(world.seed);
+            }
+
+            worldSpawner.spawnAt(0, 0, 0);
+
+            setGameState(GAME_STATES.PLAYING);
+            try {
+                if (canvas && document.pointerLockElement !== canvas) {
+                    const req = canvas.requestPointerLock();
+                    if (req && req.catch) req.catch(() => {});
+                }
+            } catch {}
+
+            await realmTransition.hide();
+        } finally {
+            _isEnteringWorld = false;
+        }
     }
 
     const menuSystem = new MenuSystem(canvas, {

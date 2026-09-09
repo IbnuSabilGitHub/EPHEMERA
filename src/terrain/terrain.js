@@ -196,6 +196,9 @@ export class Terrain {
     }
 
     async build() {
+        if (S.enableLake) {
+            deriveSeedTopography(S.worldSeed ?? 1337);
+        }
         this.detailTex.setFloat("resolution", DETAIL_RES);
         // Tilts a grain dome's flank to roughly 30 degrees. Higher reads as
         // gravel, lower stops registering at all.

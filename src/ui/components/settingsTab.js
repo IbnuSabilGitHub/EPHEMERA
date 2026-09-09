@@ -3,6 +3,7 @@
  */
 import { S, set, applyPreset, onChange } from "../../core/settings.js";
 import { el, Slider, Toggle, ButtonPreset, ButtonMenu } from "../elements/index.js";
+import { onWorldChange } from "../../core/progress.js";
 
 let _onSFXVolumeChange = null;
 let _onRebakeLake = null;
@@ -201,6 +202,9 @@ export function createSettingsTab() {
     };
 
     const seedLabel = el('span', { class: 'text-xs font-mono font-bold text-sky-300 tracking-wider' }, `#${S.worldSeed ?? 1337}`);
+    onWorldChange((w) => {
+        seedLabel.textContent = `#${w.seed}`;
+    });
 
     const btnCopySeedSettings = el('button', {
         type: 'button',

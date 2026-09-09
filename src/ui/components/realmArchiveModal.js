@@ -26,6 +26,10 @@ export function openRealmArchiveModal({ onLaunch, onCancel }) {
         if (onCancel) onCancel();
     };
 
+    overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeModal();
+    });
+
     const onKeyDown = (e) => {
         if (e.key === 'Escape') {
             e.preventDefault();
