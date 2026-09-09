@@ -241,7 +241,12 @@ async function boot() {
         character.velocity.set(0, 0, 0);
 
         setGameState(GAME_STATES.PLAYING);
-        if (canvas) canvas.requestPointerLock();
+        try {
+            if (canvas && document.pointerLockElement !== canvas) {
+                const req = canvas.requestPointerLock();
+                if (req && req.catch) req.catch(() => {});
+            }
+        } catch {}
 
         await realmTransition.hide();
     }
