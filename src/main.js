@@ -54,10 +54,11 @@ import { DepthPass } from "./render/depthPass.js";
 import { PostChain } from "./post/postChain.js";
 import { whenReady } from "./core/gpuUtil.js";
 import * as loading from "./core/loading.js";
-import { initProgress, getProgress, saveAudioSettings } from "./core/progress.js";
+import { initProgress, getProgress, saveAudioSettings, getActiveWorld } from "./core/progress.js";
+import { RealmTransition } from "./ui/realmTransition.js";
 import { initMilestones, tickMilestones } from "./core/milestoneTracker.js";
 import { initAmbient, updateAmbient } from "./audio/ambient.js";
-import { setSFXVolumeCallback, setRebakeLakeCallback } from "./ui/components/index.js";
+import { setSFXVolumeCallback, setRebakeLakeCallback, setRebakeWorldCallback } from "./ui/components/index.js";
 import { initFootstep, playFootstep, playLanding, playIceCrackImpact, setSFXVolume } from "./audio/footstep.js";
 import { SpellAudio } from "./audio/spells.js";
 import { SurfAudio } from "./audio/surf.js";
@@ -160,6 +161,12 @@ async function boot() {
 
     // -------------------------------------------------------------- terrain
     await loading.phase("baking heightfield", 0.34);
+    initProgress();
+    const progress = getProgress();
+    const initialWorld = getActiveWorld();
+    if (initialWorld && initialWorld.seed) {
+        S.worldSeed = initialWorld.seed;
+    }
     const terrain = new Terrain(scene, sky, shadows);
     terrain.mesh.renderingGroupId = 1;
     await terrain.build();
@@ -217,7 +224,31 @@ async function boot() {
     const post = new PostChain(scene, rig.camera, depthPass, sky);
 
     const overlay = new Overlay({ rig, character });
-    const menuSystem = new MenuSystem(canvas);
+    const realmTransition = new RealmTransition();
+
+    async function enterWorld(world) {
+        if (!world) return;
+        await realmTransition.show(world.name, world.seed);
+
+        if (S.worldSeed !== world.seed) {
+            S.worldSeed = world.seed;
+            await terrain.regenerateWorld(world.seed);
+        }
+
+        const groundH = terrain.heightAt(0, 0);
+        character.position.set(0, groundH, 0);
+        character.groundY = groundH;
+        character.velocity.set(0, 0, 0);
+
+        setGameState(GAME_STATES.PLAYING);
+        if (canvas) canvas.requestPointerLock();
+
+        await realmTransition.hide();
+    }
+
+    const menuSystem = new MenuSystem(canvas, {
+        onEnterWorld: enterWorld
+    });
     initInput(canvas, { onToggleOverlay: () => overlay.toggle() });
 
     // ---------------------------------------------------------- progress/milestones
@@ -226,9 +257,6 @@ async function boot() {
     const hudSpellBar = new HudSpellBar(spells);
     const hudStaminaArc = new HudStaminaArc();
     let hudVisible = true;
-
-    initProgress();
-    const progress = getProgress();
 
     // ----------------------------------------------------------------- hook audio
     setSFXVolumeCallback((val) => {
@@ -242,7 +270,16 @@ async function boot() {
 
     setRebakeLakeCallback(async () => {
         await terrain.rebakeLake();
-        notif.show("LAKE CONTOUR REBAKED ✦");
+        notif.show("LAKE CONTOUR REBAKED");
+    });
+
+    setRebakeWorldCallback(async (newSeed, randomizeLake) => {
+        await terrain.regenerateWorld(newSeed, randomizeLake);
+        const groundH = terrain.heightAt(character.position.x, character.position.z);
+        character.position.y = groundH;
+        character.groundY = groundH;
+        character.velocity.set(0, 0, 0);
+        notif.show(`WORLD GENERATED (SEED: #${newSeed})`);
     });
 
     initMilestones({

@@ -5,6 +5,7 @@ import { createSettingsTab } from "./settingsTab.js";
 import { createSkillTreeTab } from "./skillTreeTab.js";
 import { setGameState, GAME_STATES, getPreviousState } from "../../core/gameState.js";
 import { el } from "../elements/index.js";
+import { getActiveWorld, onWorldChange } from "../../core/progress.js";
 
 /**
  * Build the Pause Menu Modal.
@@ -80,6 +81,42 @@ export function createPauseMenu() {
     // Set initial active state manually
     switchTab('settings');
 
+    const activeWorld = getActiveWorld();
+    const realmNameEl = el('span', { class: 'text-xs font-mono tracking-wider text-white truncate' }, activeWorld.name);
+    const realmSeedEl = el('span', { class: 'text-[9px] font-mono tracking-wider text-sky-300/70' }, `SEED: #${activeWorld.seed}`);
+
+    const btnCopySeed = el('button', {
+        class: 'text-[8px] font-mono tracking-widest text-white/40 hover:text-sky-300 transition-colors uppercase cursor-pointer focus:outline-none',
+        title: 'Copy seed to clipboard',
+        onClick: () => {
+            const current = getActiveWorld();
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(String(current.seed));
+                btnCopySeed.textContent = '[COPIED]';
+                setTimeout(() => { btnCopySeed.textContent = '[COPY SEED]'; }, 1500);
+            }
+        }
+    }, '[COPY SEED]');
+
+    onWorldChange((w) => {
+        realmNameEl.textContent = w.name;
+        realmSeedEl.textContent = `SEED: #${w.seed}`;
+    });
+
+    const expeditionBanner = el('div', { class: 'p-3 bg-white/[0.03] border border-white/10 flex flex-col gap-1.5 my-4 select-none' },
+        el('div', { class: 'flex items-center justify-between' },
+            el('div', { class: 'flex items-center gap-1.5' },
+                el('span', { class: 'w-1 h-1 bg-sky-400' }),
+                el('span', { class: 'text-[8px] font-mono tracking-[0.25em] text-sky-400 uppercase' }, 'ACTIVE EXPEDITION')
+            ),
+            btnCopySeed
+        ),
+        el('div', { class: 'flex items-baseline justify-between gap-2' },
+            realmNameEl,
+            realmSeedEl
+        )
+    );
+
     const btnAbort = el('button', {
         class: 'bg-transparent border border-white/10 text-white/60 px-6 py-4 text-[11px] font-mono tracking-[0.2em] cursor-pointer transition-all duration-300 hover:bg-white/5 hover:border-white/30 hover:text-white focus:outline-none focus:ring-1 focus:ring-white/50',
         id: 'btn-exit-mainmenu',
@@ -104,7 +141,8 @@ export function createPauseMenu() {
         el('div', { class: 'flex flex-col' },
             el('h2', { class: 'text-[clamp(24px,4vw,36px)] font-serif font-extralight tracking-[0.2em] text-white m-0 uppercase leading-none' }, 'SYS_PAUSE'),
             el('div', { class: 'text-[10px] font-mono tracking-[0.4em] uppercase text-sky-400/60 mt-4' }, 'Control Center'),
-            el('div', { class: 'w-12 h-[1px] bg-white/20 mt-6 mb-8 md:mb-12' }),
+            el('div', { class: 'w-12 h-[1px] bg-white/20 mt-6 mb-4 md:mb-6' }),
+            expeditionBanner,
             el('div', { class: 'flex flex-col gap-2' }, ...sidebarBtns)
         ),
         el('div', { class: 'flex flex-col gap-4 mt-6 md:mt-0' }, btnAbort, btnResume)
