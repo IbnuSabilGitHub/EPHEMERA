@@ -110,6 +110,7 @@ export class Heightfield {
         this.heightTex.setFloat("lakeShapeFreq", S.lakeShapeFreq ?? 3.0);
         this.heightTex.setFloat("lakeSeed", S.lakeSeed ?? 0.0);
         this.heightTex.setFloat("enableLake", S.enableLake ? 1.0 : 0.0);
+        this.heightTex.setFloat("worldSeed", S.worldSeed ?? 1337.0);
         await bakeOnce(this.heightTex, "heightBake");
 
         // The aux bake differentiates the height bake, so it has to run after.
