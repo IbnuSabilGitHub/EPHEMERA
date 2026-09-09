@@ -395,6 +395,10 @@ async function boot() {
                 pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
                 pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
             }
+            if (hudVisible) {
+                hudSpellBar.setVisible(true);
+                hudStaminaArc.setVisible(true);
+            }
         } else if (state === GAME_STATES.PAUSED) {
             _needForcedRender = true; // Immediately render one crisp frozen frame on pause
             _lastPauseRenderTime = 0;
@@ -409,6 +413,14 @@ async function boot() {
                 if (spellAudio) spellAudio.silence();
             }
         } else if (state === GAME_STATES.MAIN_MENU) {
+            if (document.exitPointerLock) {
+                document.exitPointerLock();
+            }
+            character.resetLocomotion();
+            spells.cancelAll();
+            hudSpellBar.setVisible(false);
+            hudStaminaArc.setVisible(false);
+
             if (audioCtx) {
                 pauseFilter.frequency.setTargetAtTime(22050, audioNow, 0.12);
                 pauseGain.gain.setTargetAtTime(1.0, audioNow, 0.12);
@@ -473,10 +485,6 @@ async function boot() {
         const realDt = dtMs / 1000;
         hitStop.tick(realDt);
 
-        if (currentState === GAME_STATES.MAIN_MENU) {
-            rig.theta += realDt * 0.12;
-        }
-
         const dt = (!isGameActive || S.freezeTime || hitStop.active) ? 0 : realDt;
         time += dt;
 
@@ -513,7 +521,7 @@ async function boot() {
         let tTerrain = tFrame;
         let tVfx = tFrame;
 
-        if (!isPaused) {
+        if (isGameActive) {
             character.update(dt, rig);
             terrain.heightfield.clampToPlayArea(character.position);
 
@@ -673,6 +681,31 @@ async function boot() {
             sublimation.update(dt, character.position);
             spray.update(dt, rig.camera.position);
             tVfx = performance.now();
+        } else if (currentState === GAME_STATES.MAIN_MENU) {
+            // ── MAIN MENU BACKGROUND MODE: Serene, peaceful landscape rendering ──
+            // Character stands still in idle stance, camera gently rotates,
+            // ambient sound plays quiet mountain breeze (no surf, no turbo, no spells).
+            updateAmbient(0, false, realDt, 0);
+
+            _vel.set(0, 0, 0);
+            rig.theta += realDt * 0.12;
+            rig.update(realDt, character.position, _vel, 0, 0, 0, 0, 0);
+
+            figure.update(realDt, time, spells.lights);
+            figure.sync(rig.camera.position);
+
+            post.turboHeat = 0;
+            post.update(realDt, 0, rig.distance);
+            sky.update();
+            sky.render(rig, time);
+            shadows.update(rig.camera, sky.sunDir);
+
+            terrain.update(rig.camera.position, character.position, 0, time);
+
+            tChar = tFrame;
+            tSpells = tFrame;
+            tTerrain = tFrame;
+            tVfx = tFrame;
         } else {
             // ── STATIC PAUSED FRAME (CPU BYPASS) ─────────────────────────
             // When paused, skip all physics, IK, snow stamping, particle emitter, and compute passes.

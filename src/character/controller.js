@@ -258,7 +258,50 @@ export class CharacterController {
         /** Decaying extra friction timer when re-entering snow from ice (seconds). */
         this._snowReEntryTimer = 0;
         /** Camera chatter interval timer on ice (seconds). */
-        this._iceChatTimer = 0;
+        this._iceChatterTimer = 0;
+    }
+
+    /**
+     * Complete locomotion and physics reset (used when entering menus or aborting to title).
+     */
+    resetLocomotion() {
+        this.velocity.set(0, 0, 0);
+        this.prevVelocity.set(0, 0, 0);
+        this.acceleration.set(0, 0, 0);
+        this.velocityY = 0;
+        this.speed = 0;
+        this.speed01 = 0;
+        this._prevSpeed = 0;
+        this.surf = 0;
+        this.surfActive = false;
+        this.boostActive = false;
+        this.turboActive = false;
+        this.turboIntensity = 0;
+        this.isBoosting = false;
+        this.carve = 0;
+        this.carveVel = 0;
+        this.lean = 0;
+        this.leanVel = 0;
+        this.streak01 = 0;
+        this.justIgnitedTurbo = false;
+        this.justVentedTurbo = false;
+        this.justBrokeSoundBarrier = false;
+        this.turboGForce = 0;
+        this.decelGForce = 0;
+        this.driftFactor = 0;
+        this.recoilKick = 0;
+        this.recoilKickVel = 0;
+        this.grounded = true;
+        this.airTime = 0;
+        this.airHeight = 0;
+        this.airBlend = 0;
+        this.hasJumped = false;
+        this.justJumped = false;
+        this.stepping = false;
+        this.footfall = false;
+        this.landingImpact = 0;
+        this.ribbonHeld = false;
+        this.cast = 0;
     }
 
     /**

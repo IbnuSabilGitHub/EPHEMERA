@@ -414,6 +414,27 @@ export class TurboAudio {
     }
 
     /**
+     * Instantly silence and cancel all jet booster flame roar and drones.
+     */
+    silence() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (this.furnaceGain) {
+            this.furnaceGain.gain.cancelScheduledValues(now);
+            this.furnaceGain.gain.setValueAtTime(0, now);
+        }
+        if (this.gustGain) {
+            this.gustGain.gain.cancelScheduledValues(now);
+            this.gustGain.gain.setValueAtTime(0, now);
+        }
+        if (this.subGain) {
+            this.subGain.gain.cancelScheduledValues(now);
+            this.subGain.gain.setValueAtTime(0, now);
+        }
+        this._prevBoosting = false;
+    }
+
+    /**
      * Clean up and release all Web Audio nodes and oscillators.
      */
     dispose() {

@@ -423,8 +423,15 @@ export class SpellSystem {
         }
     }
 
-    _cancelAll() {
+    cancelAll() {
         for (let i = 0; i < this.spells.length; i++) this.spells[i].cancel();
+        if (this.ribbon && this.ribbon.held) {
+            this.ribbon.release();
+        }
+    }
+
+    _cancelAll() {
+        this.cancelAll();
     }
 
     /** Live spell count, for the overlay. */
