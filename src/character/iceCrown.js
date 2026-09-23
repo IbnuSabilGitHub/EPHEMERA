@@ -604,7 +604,7 @@ export class IceCrown {
 
     _updateParticles(dt, time, controller, m0, m1, m2, m4, m5, m6, m8, m9, m10, m12, m13, m14) {
         this._spawnTimer += dt;
-        const spawnInterval = 0.025; // Faster emission rate for rich sparkle cloud
+        const spawnInterval = 0.028;
 
         // Spawn new motes at spire tips or gem nodes
         while (this._spawnTimer >= spawnInterval) {
@@ -628,18 +628,18 @@ export class IceCrown {
                     const wz = m2 * spawnPt.x + m6 * spawnPt.y + m10 * spawnPt.z + m14;
 
                     const o = i * 3;
-                    this._motePos[o] = wx + (Math.random() - 0.5) * 0.016;
+                    this._motePos[o]     = wx + (Math.random() - 0.5) * 0.016;
                     this._motePos[o + 1] = wy + (Math.random() - 0.5) * 0.016;
                     this._motePos[o + 2] = wz + (Math.random() - 0.5) * 0.016;
 
-                    // Drift velocity: rising gently, slight outward float, inheriting wind/character inertia
+                    // Silky fluid drift: gentle upward buoyancy, subtle radial drift, gentle inertia lag
                     const swirlAngle = Math.random() * Math.PI * 2;
-                    const swirlSpeed = 0.03 + Math.random() * 0.04;
-                    this._moteVel[o] = Math.cos(swirlAngle) * swirlSpeed - controller.velocity.x * 0.10;
-                    this._moteVel[o + 1] = 0.07 + Math.random() * 0.09;
-                    this._moteVel[o + 2] = Math.sin(swirlAngle) * swirlSpeed - controller.velocity.z * 0.10;
+                    const driftSpeed = 0.024 + Math.random() * 0.036;
+                    this._moteVel[o]     = Math.cos(swirlAngle) * driftSpeed - controller.velocity.x * 0.08;
+                    this._moteVel[o + 1] = 0.055 + Math.random() * 0.065; // Soft weightless levitation
+                    this._moteVel[o + 2] = Math.sin(swirlAngle) * driftSpeed - controller.velocity.z * 0.08;
 
-                    const maxL = 0.9 + Math.random() * 0.7;
+                    const maxL = 0.90 + Math.random() * 0.65; // 0.9s to 1.55s
                     this._moteLife[i] = maxL;
                     this._moteMaxLife[i] = maxL;
                     this._moteSeed[i] = Math.random() * 100.0;
@@ -655,9 +655,14 @@ export class IceCrown {
                 this._moteLife[i] -= dt;
                 const o = i * 3;
 
-                this._motePos[o] += this._moteVel[o] * dt;
+                // Soft air-current wander (fluid, gentle floating ember motion)
+                const seed = this._moteSeed[i];
+                const wanderX = Math.sin(time * 2.2 + seed) * 0.014;
+                const wanderZ = Math.cos(time * 1.8 + seed * 1.2) * 0.014;
+
+                this._motePos[o]     += (this._moteVel[o] + wanderX) * dt;
                 this._motePos[o + 1] += this._moteVel[o + 1] * dt;
-                this._motePos[o + 2] += this._moteVel[o + 2] * dt;
+                this._motePos[o + 2] += (this._moteVel[o + 2] + wanderZ) * dt;
 
                 const px = this._motePos[o];
                 const py = this._motePos[o + 1];
@@ -665,25 +670,28 @@ export class IceCrown {
 
                 const life01 = Math.max(0, this._moteLife[i] / this._moteMaxLife[i]);
                 const fadeInOut = Math.sin(life01 * Math.PI);
-                const twinkle = 0.75 + 0.25 * Math.sin(time * 18.0 + this._moteSeed[i]);
 
-                // Dual particle palette: pure diamond white core with cyan stardust
-                const isStar = (this._moteSeed[i] % 2.0 < 0.7);
-                const cr = isStar ? 0.65 : 0.35;
-                const cg = isStar ? 1.05 : 0.85;
-                const cb = isStar ? 1.65 : 1.35;
-                const alpha = Math.min(1.0, fadeInOut * twinkle * 1.15);
-                const baseSize = isStar
-                    ? (0.085 + 0.025 * Math.sin(this._moteSeed[i]))
-                    : (0.045 + 0.015 * Math.cos(this._moteSeed[i]));
+                // Gentle crystalline twinkle (organic breathing pulse)
+                const twinkle = 0.85 + 0.15 * Math.sin(time * 12.0 + seed);
+
+                // Refined glacial micro-dot sizing:
+                // Quad is 4.5cm to 6.8cm, with concentrated bright micro-dot core (~1.5cm)
+                const baseSize = 0.045 + 0.020 * Math.sin(seed);
                 const sz = baseSize * Math.pow(fadeInOut, 0.65);
+
+                // Noble Glacial Diamond & Sapphire Stardust:
+                const isDiamond = (seed % 2.0 < 0.45);
+                const cr = isDiamond ? 0.70 : 0.40;
+                const cg = isDiamond ? 1.15 : 0.90;
+                const cb = isDiamond ? 1.70 : 1.50;
+                const alpha = Math.min(1.0, fadeInOut * twinkle * 1.10);
 
                 for (let k = 0; k < 4; k++) {
                     const vi = baseV + k;
-                    this._iPos[vi * 3] = px;
+                    this._iPos[vi * 3]     = px;
                     this._iPos[vi * 3 + 1] = py;
                     this._iPos[vi * 3 + 2] = pz;
-                    this._iColor[vi * 4] = cr;
+                    this._iColor[vi * 4]     = cr;
                     this._iColor[vi * 4 + 1] = cg;
                     this._iColor[vi * 4 + 2] = cb;
                     this._iColor[vi * 4 + 3] = alpha;
