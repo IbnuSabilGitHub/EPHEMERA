@@ -28,13 +28,16 @@ import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { expDamp } from "../core/mathUtils.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
+import { Constants } from "@babylonjs/core/Engines/constants";
 
 const SWORD_COUNT = 6;
-const MAX_MOTES = 64;
+const MAX_MOTES = 72;
 const CHAR_CASCADES = 2;
 
 // ------------------------------------------------------- module-scope scratch
 const _scratchVec = new Vector3();
+const _scratchCamRight = new Vector3(1, 0, 0);
+const _scratchCamUp = new Vector3(0, 1, 0);
 const _scratchCamPos = new Vector3();
 const _scratchSplits = new Vector4(0, 0, 0, 0);
 const _scratchLag = new Vector3(0, 0, 0);
@@ -44,18 +47,50 @@ const _scratchAero = new Vector4(1, 0, 0, 0);
 // Rest configuration for the 6 blades in bind space (relative to chest bone B_CHEST = 2 at 0, 1.26, 0)
 const BLADE_CONFIGS = [
     // 0: Outer Left
-    { cx: -0.38, cy: 1.28, cz: -0.28, roll:  0.42, yaw:  0.18, pitch: 0.05 },
+    { cx: -0.44, cy: 1.30, cz: -0.29, roll:  0.44, yaw:  0.18, pitch: 0.05 },
     // 1: Mid Left
-    { cx: -0.24, cy: 1.36, cz: -0.31, roll:  0.23, yaw:  0.10, pitch: 0.04 },
+    { cx: -0.28, cy: 1.38, cz: -0.32, roll:  0.24, yaw:  0.10, pitch: 0.04 },
     // 2: Inner Left
-    { cx: -0.10, cy: 1.42, cz: -0.33, roll:  0.06, yaw:  0.03, pitch: 0.02 },
+    { cx: -0.11, cy: 1.45, cz: -0.34, roll:  0.07, yaw:  0.03, pitch: 0.02 },
     // 3: Inner Right
-    { cx:  0.10, cy: 1.42, cz: -0.33, roll: -0.06, yaw: -0.03, pitch: 0.02 },
+    { cx:  0.11, cy: 1.45, cz: -0.34, roll: -0.07, yaw: -0.03, pitch: 0.02 },
     // 4: Mid Right
-    { cx:  0.24, cy: 1.36, cz: -0.31, roll: -0.23, yaw: -0.10, pitch: 0.04 },
+    { cx:  0.28, cy: 1.38, cz: -0.32, roll: -0.24, yaw: -0.10, pitch: 0.04 },
     // 5: Outer Right
-    { cx:  0.38, cy: 1.28, cz: -0.28, roll: -0.42, yaw: -0.18, pitch: 0.05 },
+    { cx:  0.44, cy: 1.30, cz: -0.29, roll: -0.44, yaw: -0.18, pitch: 0.05 },
 ];
+
+function rotX(x, y, z, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [x, c * y - s * z, s * y + c * z];
+}
+function rotY(x, y, z, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [c * x + s * z, y, -s * x + c * z];
+}
+function rotZ(x, y, z, a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return [c * x - s * y, s * x + c * y, z];
+}
+
+function xform(x, y, z, pitch, yaw, roll, cx, cy, cz) {
+    let [x1, y1, z1] = rotX(x, y, z, pitch);
+    let [x2, y2, z2] = rotY(x1, y1, z1, yaw);
+    let [x3, y3, z3] = rotZ(x2, y2, z2, roll);
+    return [x3 + cx, y3 + cy, z3 + cz];
+}
+
+function normalize3(vx, vy, vz) {
+    const l = Math.hypot(vx, vy, vz) || 1;
+    return [vx / l, vy / l, vz / l];
+}
+
+function xformDir(nx, ny, nz, pitch, yaw, roll) {
+    let [x1, y1, z1] = rotX(nx, ny, nz, pitch);
+    let [x2, y2, z2] = rotY(x1, y1, z1, yaw);
+    let [x3, y3, z3] = rotZ(x2, y2, z2, roll);
+    return normalize3(x3, y3, z3);
+}
 
 export class FloatingSwords {
     /**
@@ -141,25 +176,21 @@ export class FloatingSwords {
             idx.push(a, b, c, a, c, d);
         }
 
-        function normalize3(vx, vy, vz) {
-            const l = Math.hypot(vx, vy, vz) || 1;
-            return [vx / l, vy / l, vz / l];
-        }
 
-        // Longitudinal profile stations along the sword body (total length ~0.64m)
+        // Longitudinal profile stations along the sword body (total length ~0.88m, +37.5% longer, +35% wider)
         // [y, halfWidth, halfThickness]
         const STATIONS = [
-            [ 0.320, 0.001, 0.001], // 0: Top Apex Tip
-            [ 0.280, 0.022, 0.009], // 1: Top Diamond Finial widest
-            [ 0.250, 0.015, 0.007], // 2: Neck Waist Cinch
-            [ 0.200, 0.026, 0.010], // 3: Wing Upper Ramp
-            [ 0.150, 0.046, 0.013], // 4: Wing Outer Peak (Stepped Chevron Barb)
-            [ 0.110, 0.026, 0.010], // 5: Wing Notch Return
-            [ 0.030, 0.028, 0.009], // 6: Upper Blade Body
-            [-0.080, 0.023, 0.008], // 7: Mid Blade Body
-            [-0.180, 0.017, 0.006], // 8: Lower Blade Body
-            [-0.270, 0.010, 0.004], // 9: Pre-tip Needle Taper
-            [-0.320, 0.001, 0.001], // 10: Bottom Needle Tip
+            [ 0.440, 0.001, 0.001], // 0: Top Apex Tip
+            [ 0.385, 0.029, 0.012], // 1: Top Diamond Finial widest
+            [ 0.345, 0.020, 0.009], // 2: Neck Waist Cinch
+            [ 0.275, 0.035, 0.013], // 3: Wing Upper Ramp
+            [ 0.205, 0.062, 0.017], // 4: Wing Outer Peak (Stepped Chevron Barb)
+            [ 0.150, 0.035, 0.013], // 5: Wing Notch Return
+            [ 0.040, 0.038, 0.012], // 6: Upper Blade Body
+            [-0.110, 0.031, 0.010], // 7: Mid Blade Body
+            [-0.250, 0.023, 0.008], // 8: Lower Blade Body
+            [-0.370, 0.013, 0.005], // 9: Pre-tip Needle Taper
+            [-0.440, 0.001, 0.001], // 10: Bottom Needle Tip
         ];
 
         // 8 points around diamond-chamfer perimeter
@@ -175,56 +206,34 @@ export class FloatingSwords {
             [-0.82,  0.35, 0.55], // 7: Front-Left bevel
         ];
 
-        // Rotation helpers
-        function rotX(x, y, z, a) {
-            const c = Math.cos(a), s = Math.sin(a);
-            return [x, c * y - s * z, s * y + c * z];
-        }
-        function rotY(x, y, z, a) {
-            const c = Math.cos(a), s = Math.sin(a);
-            return [c * x + s * z, y, -s * x + c * z];
-        }
-        function rotZ(x, y, z, a) {
-            const c = Math.cos(a), s = Math.sin(a);
-            return [c * x - s * y, s * x + c * y, z];
-        }
 
-        function xform(x, y, z, pitch, yaw, roll, cx, cy, cz) {
-            let [x1, y1, z1] = rotX(x, y, z, pitch);
-            let [x2, y2, z2] = rotY(x1, y1, z1, yaw);
-            let [x3, y3, z3] = rotZ(x2, y2, z2, roll);
-            return [x3 + cx, y3 + cy, z3 + cz];
-        }
-
-        function xformDir(nx, ny, nz, pitch, yaw, roll) {
-            let [x1, y1, z1] = rotX(nx, ny, nz, pitch);
-            let [x2, y2, z2] = rotY(x1, y1, z1, yaw);
-            let [x3, y3, z3] = rotZ(x2, y2, z2, roll);
-            return normalize3(x3, y3, z3);
-        }
 
         for (let bIdx = 0; bIdx < SWORD_COUNT; bIdx++) {
             const cfg = BLADE_CONFIGS[bIdx];
             const seed = bIdx * 17.3;
 
-            // Store tip world/bind spawn points for particles
-            const [topX, topY, topZ] = xform(0, 0.32, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
-            const [botX, botY, botZ] = xform(0, -0.32, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
-            const [wingLX, wingLY, wingLZ] = xform(-0.046, 0.15, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
-            const [wingRX, wingRY, wingRZ] = xform( 0.046, 0.15, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
+            // Store tip, wing, and spine world/bind spawn points for particles
+            const [topX, topY, topZ] = xform(0, 0.44, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
+            const [botX, botY, botZ] = xform(0, -0.44, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
+            const [wingLX, wingLY, wingLZ] = xform(-0.062, 0.205, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
+            const [wingRX, wingRY, wingRZ] = xform( 0.062, 0.205, 0, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
+            const [spineMidX, spineMidY, spineMidZ] = xform(0, 0.06, 0.012, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
+            const [spineLowX, spineLowY, spineLowZ] = xform(0, -0.18, 0.010, cfg.pitch, cfg.yaw, cfg.roll, cfg.cx, cfg.cy, cfg.cz);
 
             this.bladeTipPositions.push(
                 new Vector3(topX, topY, topZ),
                 new Vector3(botX, botY, botZ),
                 new Vector3(wingLX, wingLY, wingLZ),
-                new Vector3(wingRX, wingRY, wingRZ)
+                new Vector3(wingRX, wingRY, wingRZ),
+                new Vector3(spineMidX, spineMidY, spineMidZ),
+                new Vector3(spineLowX, spineLowY, spineLowZ)
             );
 
             // Build rings of vertices for this blade
             const rings = [];
             for (let sIdx = 0; sIdx < STATIONS.length; sIdx++) {
                 const [sy, hw, ht] = STATIONS[sIdx];
-                const h01 = (sy + 0.32) / 0.64; // 0 at bottom, 1 at top
+                const h01 = (sy + 0.44) / 0.88; // 0 at bottom, 1 at top
                 const ringVerts = [];
 
                 for (let pIdx = 0; pIdx < PERIMETER.length; pIdx++) {
@@ -414,10 +423,13 @@ export class FloatingSwords {
                 attributes: ["position", "uv", "iPos", "iColor", "iSize"],
                 uniforms: ["viewProjection", "cameraRight", "cameraUp"],
                 shaderLanguage: ShaderLanguage.WGSL,
-                needAlphaBlending: true,
             }
         );
         moteMat.backFaceCulling = false;
+        moteMat.alphaMode = Constants.ALPHA_ADD;
+        moteMat.needAlphaBlending = () => true;
+        moteMat.needAlphaTesting = () => false;
+        moteMat.disableDepthWrite = true;
         quadMesh.material = moteMat;
 
         this.moteMesh = quadMesh;
@@ -514,24 +526,21 @@ export class FloatingSwords {
         const cMat8 = skin[b + 8], cMat9 = skin[b + 9], cMat10 = skin[b + 10];
         const cMat12 = skin[b + 12], cMat13 = skin[b + 13], cMat14 = skin[b + 14];
 
-        // Center of floating sword array in world coordinates (behind chest)
-        const swordWorldX = cMat12;
-        const swordWorldY = cMat13 + 0.12 + this._elevation;
-        const swordWorldZ = cMat14 - 0.35 - this._sweepBack;
+        // Center of floating sword array in chest local coordinate frame:
+        // Local: X=0, Y=0.14 (upper spine/shoulder level), Z=-0.26 (between back and swords)
+        const localX = 0;
+        const localY = 0.14 + this._elevation;
+        const localZ = -0.26 - this._sweepBack;
 
-        // ── 6. Dynamic Golden Point Light Pool Emission ──────────────────────
-        const glowBoost = 1.0 + surf * 0.35 + turbo * 0.95;
-        this._glowMultiplier = glowBoost;
+        this._swordWorldX = cMat0 * localX + cMat4 * localY + cMat8 * localZ + cMat12;
+        this._swordWorldY = cMat1 * localX + cMat5 * localY + cMat9 * localZ + cMat13;
+        this._swordWorldZ = cMat2 * localX + cMat6 * localY + cMat10 * localZ + cMat14;
+        this._turboFactor = turbo;
+        this._glowBoost = 1.0 + surf * 0.35 + turbo * 0.95;
 
-        if (spellLights && spellLights.add && (S.swordsGlow || 1.0) > 0.05) {
-            const glowVal = (S.swordsGlow !== undefined ? S.swordsGlow : 1.0);
-            const pulse = 0.90 + 0.15 * Math.sin(time * 2.5);
-            spellLights.add(
-                swordWorldX, swordWorldY, swordWorldZ,
-                3.4 + turbo * 1.2, // Expanded radius during turbo
-                1.15, 0.85, 0.32,  // Warm sacred gold glow
-                0.60 * glowVal * pulse * glowBoost
-            );
+        // ── 6. Fallback Dynamic Point Light (if passed directly) ─────────────
+        if (spellLights && spellLights.add) {
+            this.declareLight(spellLights, time);
         }
 
         // ── 7. Update Sparkling Golden Stardust & Jet Wake Particles ─────────
@@ -543,38 +552,59 @@ export class FloatingSwords {
         }
     }
 
+    /**
+     * Declares the sacred golden point light into the global spell light pool.
+     * Called right before spells.flushLights() so it is uploaded to terrain, robe, and swords.
+     * @param {import("../spells/spellLights.js").SpellLights} spellLights
+     * @param {number} time
+     */
+    declareLight(spellLights, time) {
+        if (!this._visible) return;
+        if (spellLights && spellLights.add && (S.swordsGlow || 1.0) > 0.05) {
+            const glowVal = (S.swordsGlow !== undefined ? S.swordsGlow : 1.0);
+            const pulse = 0.92 + 0.14 * Math.sin(time * 2.5);
+            spellLights.add(
+                this._swordWorldX, this._swordWorldY, this._swordWorldZ,
+                4.5 + (this._turboFactor || 0) * 1.6, // 4.5m radius expanding to ~6.1m in turbo
+                1.40, 1.08, 0.42,                    // Radiant golden amber light
+                1.15 * glowVal * pulse * (this._glowBoost || 1.0)
+            );
+        }
+    }
+
     _updateParticles(dt, time, controller, surf, turbo, m0, m1, m2, m4, m5, m6, m8, m9, m10, m12, m13, m14) {
         this._spawnTimer += dt;
-        // Faster particle emission in surf and turbo mode for rich trailing wake
-        const spawnInterval = turbo > 0.1 ? 0.012 : (surf > 0.3 ? 0.018 : 0.028);
+        const spawnInterval = 0.028;
 
         while (this._spawnTimer >= spawnInterval) {
             this._spawnTimer -= spawnInterval;
-            if (this.bladeTipPositions.length === 0) break;
+
+            if (!this.bladeTipPositions || this.bladeTipPositions.length === 0) break;
 
             for (let i = 0; i < MAX_MOTES; i++) {
                 if (this._moteLife[i] <= 0) {
                     const pointIdx = Math.floor(Math.random() * this.bladeTipPositions.length);
                     const spawnPt = this.bladeTipPositions[pointIdx];
 
-                    // Transform bind point to world space
+                    // Transform bind point to world space via chest bone skin matrix
                     const wx = m0 * spawnPt.x + m4 * spawnPt.y + m8 * spawnPt.z + m12;
                     const wy = m1 * spawnPt.x + m5 * spawnPt.y + m9 * spawnPt.z + m13;
                     const wz = m2 * spawnPt.x + m6 * spawnPt.y + m10 * spawnPt.z + m14;
 
                     const o = i * 3;
-                    this._motePos[o]     = wx + (Math.random() - 0.5) * 0.02;
-                    this._motePos[o + 1] = wy + (Math.random() - 0.5) * 0.02;
-                    this._motePos[o + 2] = wz + (Math.random() - 0.5) * 0.02;
+                    this._motePos[o]     = wx + (Math.random() - 0.5) * 0.016;
+                    this._motePos[o + 1] = wy + (Math.random() - 0.5) * 0.016;
+                    this._motePos[o + 2] = wz + (Math.random() - 0.5) * 0.016;
 
+                    // Silky fluid drift: gentle upward buoyancy, subtle radial drift, gentle inertia lag
                     const swirlAngle = Math.random() * Math.PI * 2;
-                    const swirlSpeed = 0.04 + Math.random() * 0.05;
-                    const wakeSpeed = 0.12 + 0.20 * surf + 0.22 * turbo;
-                    this._moteVel[o]     = Math.cos(swirlAngle) * swirlSpeed - controller.velocity.x * wakeSpeed;
-                    this._moteVel[o + 1] = 0.06 + Math.random() * 0.08 - controller.velocity.y * 0.10;
-                    this._moteVel[o + 2] = Math.sin(swirlAngle) * swirlSpeed - controller.velocity.z * wakeSpeed;
+                    const driftSpeed = 0.024 + Math.random() * 0.036;
+                    const velLag = 0.06 + 0.06 * surf + 0.10 * turbo;
+                    this._moteVel[o]     = Math.cos(swirlAngle) * driftSpeed - controller.velocity.x * velLag;
+                    this._moteVel[o + 1] = 0.055 + Math.random() * 0.065; // Soft weightless levitation
+                    this._moteVel[o + 2] = Math.sin(swirlAngle) * driftSpeed - controller.velocity.z * velLag;
 
-                    const maxL = 0.85 + Math.random() * 0.70;
+                    const maxL = 0.90 + Math.random() * 0.65; // 0.9s to 1.55s
                     this._moteLife[i] = maxL;
                     this._moteMaxLife[i] = maxL;
                     this._moteSeed[i] = Math.random() * 100.0;
@@ -590,9 +620,14 @@ export class FloatingSwords {
                 this._moteLife[i] -= dt;
                 const o = i * 3;
 
-                this._motePos[o]     += this._moteVel[o] * dt;
+                // Soft air-current wander (fluid, gentle floating ember motion)
+                const seed = this._moteSeed[i];
+                const wanderX = Math.sin(time * 2.2 + seed) * 0.014;
+                const wanderZ = Math.cos(time * 1.8 + seed * 1.2) * 0.014;
+
+                this._motePos[o]     += (this._moteVel[o] + wanderX) * dt;
                 this._motePos[o + 1] += this._moteVel[o + 1] * dt;
-                this._motePos[o + 2] += this._moteVel[o + 2] * dt;
+                this._motePos[o + 2] += (this._moteVel[o + 2] + wanderZ) * dt;
 
                 const px = this._motePos[o];
                 const py = this._motePos[o + 1];
@@ -600,15 +635,21 @@ export class FloatingSwords {
 
                 const life01 = Math.max(0, this._moteLife[i] / this._moteMaxLife[i]);
                 const fadeInOut = Math.sin(life01 * Math.PI);
-                const twinkle = 0.75 + 0.25 * Math.sin(time * 16.0 + this._moteSeed[i]);
 
-                // Radiant golden stardust palette
-                const isStar = (this._moteSeed[i] % 2.0 < 0.85);
-                const cr = isStar ? 1.35 : 1.10;
-                const cg = isStar ? 1.15 : 0.88;
-                const cb = isStar ? 0.55 : 0.25;
-                const alpha = fadeInOut * twinkle;
-                const sz = (isStar ? 0.032 : 0.020) * fadeInOut * (0.85 + 0.3 * Math.sin(this._moteSeed[i]));
+                // Gentle crystalline twinkle (organic breathing pulse)
+                const twinkle = 0.85 + 0.15 * Math.sin(time * 12.0 + seed);
+
+                // Refined golden micro-dot sizing:
+                // Quad is 4.5cm to 6.8cm, with concentrated bright micro-dot core (~1.5cm)
+                const baseSize = 0.045 + 0.020 * Math.sin(seed);
+                const sz = baseSize * Math.pow(fadeInOut, 0.65);
+
+                // Noble 24K Celestial Gold Stardust:
+                const isChampagne = (seed % 2.0 < 0.45);
+                const cr = isChampagne ? 1.45 : 1.32;
+                const cg = isChampagne ? 1.25 : 1.05;
+                const cb = isChampagne ? 0.65 : 0.38;
+                const alpha = Math.min(1.0, fadeInOut * twinkle * 1.10);
 
                 for (let k = 0; k < 4; k++) {
                     const vi = baseV + k;
@@ -716,14 +757,15 @@ export class FloatingSwords {
             dm.setVector4("swordAero", _scratchAero);
         }
 
-        // Camera billboarding for particles
+        // Camera billboarding and projection for particles
         const cam = this.scene.activeCamera;
         if (cam && this.moteMat) {
             const camView = cam.getViewMatrix();
-            _scratchVec.set(camView.m[0], camView.m[4], camView.m[8]); // Right
-            this.moteMat.setVector3("cameraRight", _scratchVec);
-            _scratchVec.set(camView.m[1], camView.m[5], camView.m[9]); // Up
-            this.moteMat.setVector3("cameraUp", _scratchVec);
+            _scratchCamRight.set(camView.m[0], camView.m[4], camView.m[8]); // Right
+            this.moteMat.setVector3("cameraRight", _scratchCamRight);
+            _scratchCamUp.set(camView.m[1], camView.m[5], camView.m[9]); // Up
+            this.moteMat.setVector3("cameraUp", _scratchCamUp);
+            this.moteMat.setMatrix("viewProjection", this.scene.getTransformMatrix());
         }
     }
 

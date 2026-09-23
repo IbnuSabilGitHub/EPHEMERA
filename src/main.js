@@ -206,11 +206,12 @@ async function boot() {
     );
     // Every surface a spell can light.
     spells.addConsumers(
-        terrain.material, figure.bodyMat, figure.clothMat,
-        figure.crown.material,
+        terrain.material, figure.bodyMat, figure.clothMat, figure.furMat,
+        figure.crown.material, figure.swords.material,
         wake.material, spray.material
     );
     onChange("showCrown", (v) => figure.crown && figure.crown.setVisible(v));
+    onChange("showSwords", (v) => figure.swords && figure.swords.setVisible(v));
     spells.registerPrepass(depthPass);
 
     // Aurora Silk booster trail VFX
@@ -672,6 +673,7 @@ async function boot() {
 
             // Jet booster queues terrain deformation brushes, particles, and dynamic flame light
             jetBooster.update(dt, character, rig, terrain.deform, spray);
+            if (figure.declareLights) figure.declareLights(spells.lights, time);
             spells.flushLights();
 
             tSpells = performance.now();

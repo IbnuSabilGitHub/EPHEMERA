@@ -33,12 +33,12 @@ varying vViewDist: f32;
 
 // Rest centers of the 6 swords in bind space (behind chest bone at 0, 1.26, 0)
 const BLADE_CENTERS: array<vec3f, 6> = array<vec3f, 6>(
-    vec3f(-0.38, 1.28, -0.28), // 0: Outer Left
-    vec3f(-0.24, 1.36, -0.31), // 1: Mid Left
-    vec3f(-0.10, 1.42, -0.33), // 2: Inner Left
-    vec3f( 0.10, 1.42, -0.33), // 3: Inner Right
-    vec3f( 0.24, 1.36, -0.31), // 4: Mid Right
-    vec3f( 0.38, 1.28, -0.28)  // 5: Outer Right
+    vec3f(-0.44, 1.30, -0.29), // 0: Outer Left
+    vec3f(-0.28, 1.38, -0.32), // 1: Mid Left
+    vec3f(-0.11, 1.45, -0.34), // 2: Inner Left
+    vec3f( 0.11, 1.45, -0.34), // 3: Inner Right
+    vec3f( 0.28, 1.38, -0.32), // 4: Mid Right
+    vec3f( 0.44, 1.30, -0.29)  // 5: Outer Right
 );
 
 fn rotateX(v: vec3f, angle: f32) -> vec3f {

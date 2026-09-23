@@ -58,6 +58,12 @@ uniform ambientIntensity: f32;
 uniform furDensity: f32;
 uniform furColor: vec3f;
 
+#include<snowSpellLights>
+
+uniform spellLightPos: array<vec4f, 4>;
+uniform spellLightCol: array<vec4f, 4>;
+uniform spellLightCount: f32;
+
 #include<snowShadowLookup>
 
 @fragment
@@ -120,6 +126,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     let irradiance = shIrradiance(N, uniforms.shR) * uniforms.ambientIntensity;
     color += uniforms.furColor * INV_PI * irradiance * selfAO * input.vAux.y * 1.4;
+
+    // Spell lights: illuminated by sacred blades and spells with fiber wrap & specular
+    if (uniforms.spellLightCount > 0.5) {
+        color += spellLightingSurface(
+            world, N, V, uniforms.furColor, vec3f(0.045), 0.70, 0.65,
+            uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
+        ) * selfAO * 1.8;
+    }
 
     color = applyAerial(
         color, uniforms.cameraPos, world, -V, L,

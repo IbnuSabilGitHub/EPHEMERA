@@ -259,6 +259,7 @@ export class Character {
                     "shadowTexel", "shadowSoftness", "shadowBias",
                     "fogDensity", "fogHeightFalloff", "fogStart", "aerialStrength",
                     "ambientIntensity", "furDensity", "furColor",
+                    ...SPELL_LIGHT_UNIFORMS,
                 ],
                 samplers: ["charTex", "skyLUT", "cascade0", "cascade1", "cascade2"],
                 shaderLanguage: ShaderLanguage.WGSL,
@@ -380,6 +381,21 @@ export class Character {
         }
         if (this.swords) {
             this.swords.update(dt, time || 0, ch, spellLights);
+        }
+    }
+
+    /**
+     * Declares accessories' dynamic point lights into the frame's spell light pool.
+     * Called right before spells.flushLights() to illuminate the terrain snow and robes.
+     * @param {import("../spells/spellLights.js").SpellLights} spellLights
+     * @param {number} time
+     */
+    declareLights(spellLights, time) {
+        if (this.crown && this.crown.declareLight) {
+            this.crown.declareLight(spellLights, time);
+        }
+        if (this.swords && this.swords.declareLight) {
+            this.swords.declareLight(spellLights, time);
         }
     }
 

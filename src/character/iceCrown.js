@@ -23,6 +23,7 @@ import { B_HEAD } from "./figure.js";
 import { whenReady, bindMatrixArray } from "../core/gpuUtil.js";
 import { CASCADE_COUNT } from "../render/shadows.js";
 import { SPELL_LIGHT_UNIFORMS } from "../spells/spellLights.js";
+import { Constants } from "@babylonjs/core/Engines/constants";
 
 // ------------------------------------------------------------- Geometry Config
 const CROWN_COLUMNS = 24; // 12 primary tall spires + 12 interlocking teeth
@@ -36,6 +37,8 @@ const CHAR_CASCADES = 2;
 
 // ------------------------------------------------------- module-scope scratch
 const _scratchVec = new Vector3();
+const _scratchCamRight = new Vector3(1, 0, 0);
+const _scratchCamUp = new Vector3(0, 1, 0);
 const _scratchCamPos = new Vector3();
 const _scratchSplits = new Vector4(0, 0, 0, 0);
 
@@ -532,10 +535,13 @@ export class IceCrown {
                 attributes: ["position", "uv", "iPos", "iColor", "iSize"],
                 uniforms: ["viewProjection", "cameraRight", "cameraUp"],
                 shaderLanguage: ShaderLanguage.WGSL,
-                needAlphaBlending: true,
             }
         );
         moteMat.backFaceCulling = false;
+        moteMat.alphaMode = Constants.ALPHA_ADD;
+        moteMat.needAlphaBlending = () => true;
+        moteMat.needAlphaTesting = () => false;
+        moteMat.disableDepthWrite = true;
         quadMesh.material = moteMat;
 
         this.moteMesh = quadMesh;
@@ -563,20 +569,13 @@ export class IceCrown {
         const hMat12 = skin[b + 12], hMat13 = skin[b + 13], hMat14 = skin[b + 14];
 
         // Head center in world coordinates
-        const headWorldX = hMat12;
-        const headWorldY = hMat13 + 0.18;
-        const headWorldZ = hMat14;
+        this._headWorldX = hMat12;
+        this._headWorldY = hMat13 + 0.18;
+        this._headWorldZ = hMat14;
 
         // ── 1. Dynamic Point Light Emission (Soft, Elegant Ambient) ──────────
-        if (spellLights && spellLights.add && (S.crownGlow || 1.0) > 0.05) {
-            const glowVal = (S.crownGlow !== undefined ? S.crownGlow : 1.0);
-            const pulse = 0.90 + 0.15 * Math.sin(time * 2.4);
-            spellLights.add(
-                headWorldX, headWorldY, headWorldZ,
-                2.4, // 2.4m radius soft falloff
-                0.20, 0.75, 1.35, // Linear ice cyan/sapphire glow
-                0.55 * glowVal * pulse // Elegant, non-overpowering
-            );
+        if (spellLights && spellLights.add) {
+            this.declareLight(spellLights, time);
         }
 
         // ── 2. Update Sparkling Ice Particles ────────────────────────────────
@@ -586,6 +585,20 @@ export class IceCrown {
             // Hide all motes if disabled
             this._iSize.fill(0);
             this.moteMesh.updateVerticesData("iSize", this._iSize);
+        }
+    }
+
+    declareLight(spellLights, time) {
+        if (!this._visible) return;
+        if (spellLights && spellLights.add && (S.crownGlow || 1.0) > 0.05) {
+            const glowVal = (S.crownGlow !== undefined ? S.crownGlow : 1.0);
+            const pulse = 0.90 + 0.15 * Math.sin(time * 2.4);
+            spellLights.add(
+                this._headWorldX, this._headWorldY, this._headWorldZ,
+                2.4, // 2.4m radius soft falloff
+                0.20, 0.75, 1.35, // Linear ice cyan/sapphire glow
+                0.55 * glowVal * pulse // Elegant, non-overpowering
+            );
         }
     }
 
@@ -655,12 +668,15 @@ export class IceCrown {
                 const twinkle = 0.75 + 0.25 * Math.sin(time * 18.0 + this._moteSeed[i]);
 
                 // Dual particle palette: pure diamond white core with cyan stardust
-                const isStar = (this._moteSeed[i] % 2.0 < 0.9);
-                const cr = isStar ? 0.45 : 0.25;
-                const cg = isStar ? 0.92 : 0.80;
-                const cb = isStar ? 1.45 : 1.30;
-                const alpha = fadeInOut * twinkle;
-                const sz = (isStar ? 0.030 : 0.019) * fadeInOut * (0.85 + 0.3 * Math.sin(this._moteSeed[i]));
+                const isStar = (this._moteSeed[i] % 2.0 < 0.7);
+                const cr = isStar ? 0.65 : 0.35;
+                const cg = isStar ? 1.05 : 0.85;
+                const cb = isStar ? 1.65 : 1.35;
+                const alpha = Math.min(1.0, fadeInOut * twinkle * 1.15);
+                const baseSize = isStar
+                    ? (0.085 + 0.025 * Math.sin(this._moteSeed[i]))
+                    : (0.045 + 0.015 * Math.cos(this._moteSeed[i]));
+                const sz = baseSize * Math.pow(fadeInOut, 0.65);
 
                 for (let k = 0; k < 4; k++) {
                     const vi = baseV + k;
@@ -720,14 +736,15 @@ export class IceCrown {
         m.setFloat("sssStrength", S.sssStrength);
         m.setFloat("crownGlow", S.crownGlow !== undefined ? S.crownGlow : 1.0);
 
-        // Sync mote particle camera billboarding
+        // Sync mote particle camera billboarding and projection
         const cam = this.scene.activeCamera;
         if (cam && this.moteMat) {
             const camView = cam.getViewMatrix();
-            _scratchVec.set(camView.m[0], camView.m[4], camView.m[8]); // Right
-            this.moteMat.setVector3("cameraRight", _scratchVec);
-            _scratchVec.set(camView.m[1], camView.m[5], camView.m[9]); // Up
-            this.moteMat.setVector3("cameraUp", _scratchVec);
+            _scratchCamRight.set(camView.m[0], camView.m[4], camView.m[8]); // Right
+            this.moteMat.setVector3("cameraRight", _scratchCamRight);
+            _scratchCamUp.set(camView.m[1], camView.m[5], camView.m[9]); // Up
+            this.moteMat.setVector3("cameraUp", _scratchCamUp);
+            this.moteMat.setMatrix("viewProjection", this.scene.getTransformMatrix());
         }
     }
 

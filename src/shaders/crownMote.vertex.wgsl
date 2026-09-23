@@ -19,7 +19,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
     let corner = vertexInputs.position.xy;
     let worldPos = vertexInputs.iPos + (uniforms.cameraRight * corner.x + uniforms.cameraUp * corner.y) * vertexInputs.iSize;
 
-    vertexOutputs.vUV = vertexInputs.uv;
+    vertexOutputs.vUV = corner + 0.5;
     vertexOutputs.vColor = vertexInputs.iColor;
     vertexOutputs.position = uniforms.viewProjection * vec4f(worldPos, 1.0);
 }

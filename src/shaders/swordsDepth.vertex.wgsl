@@ -17,12 +17,12 @@ var charTex: texture_2d<f32>;
 var charTexSampler: sampler;
 
 const BLADE_CENTERS: array<vec3f, 6> = array<vec3f, 6>(
-    vec3f(-0.38, 1.28, -0.28),
-    vec3f(-0.24, 1.36, -0.31),
-    vec3f(-0.10, 1.42, -0.33),
-    vec3f( 0.10, 1.42, -0.33),
-    vec3f( 0.24, 1.36, -0.31),
-    vec3f( 0.38, 1.28, -0.28)
+    vec3f(-0.44, 1.30, -0.29),
+    vec3f(-0.28, 1.38, -0.32),
+    vec3f(-0.11, 1.45, -0.34),
+    vec3f( 0.11, 1.45, -0.34),
+    vec3f( 0.28, 1.38, -0.32),
+    vec3f( 0.44, 1.30, -0.29)
 );
 
 fn rotateX(v: vec3f, angle: f32) -> vec3f {

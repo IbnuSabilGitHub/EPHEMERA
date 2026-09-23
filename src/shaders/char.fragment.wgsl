@@ -310,10 +310,41 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // is a broad source rather than a point, and thin cloth over a bright
     // emitter genuinely does carry light around the fold.
     if (uniforms.spellLightCount > 0.5) {
-        color += spellLightingSurface(
-            world, N, V, albedo, vec3f(0.035), roughness, 0.35,
-            uniforms.spellLightPos, uniforms.spellLightCol, uniforms.spellLightCount
-        ) * ao;
+        let n = i32(uniforms.spellLightCount);
+        var spellAcc = vec3f(0.0);
+        let NdotV = clamp(dot(N, V), 1e-4, 1.0);
+
+        for (var i = 0; i < SPELL_LIGHT_MAX; i++) {
+            if (i >= n) { break; }
+            let p = uniforms.spellLightPos[i];
+            let d = p.xyz - world;
+            let dist2 = dot(d, d);
+            let att = spellAttenuation(dist2, p.w);
+            if (att <= 0.0) { continue; }
+
+            let L = d * inverseSqrt(max(dist2, 1e-8));
+            let radiance = uniforms.spellLightCol[i].rgb * uniforms.spellLightCol[i].w * att;
+            let NdotL = dot(N, L);
+
+            // Fabric diffuse with generous wrap (0.65): floor albedo so deep indigo wool
+            // and mantle visibly catch the radiant golden light hovering right behind the back
+            let fabricAlbedo = max(albedo, vec3f(0.12, 0.14, 0.18));
+            spellAcc += fabricAlbedo * (1.0 / PI) * wrapDiffuse(NdotL, 0.65) * radiance;
+
+            // Micro-fibre velvet / wool sheen: grazing edge lighting and backlighting on shoulders and cloak folds
+            let sheenFresnel = pow(1.0 - NdotV, 2.5) * wrapDiffuse(NdotL, 0.45);
+            spellAcc += uniforms.spellLightCol[i].rgb * uniforms.spellLightCol[i].w * att * sheenFresnel * (0.45 + 0.85 * sheenAmt);
+
+            // Specular GGX lobe
+            if (NdotL > -0.1) {
+                let H = normalize(V + L);
+                let D = distributionGGX(clamp(dot(N, H), 0.0, 1.0), roughness);
+                let Vis = visSmithGGXCorrelated(NdotV, clamp(NdotL, 1e-4, 1.0), roughness);
+                let F = fresnelSchlick(clamp(dot(V, H), 0.0, 1.0), vec3f(0.045));
+                spellAcc += radiance * D * Vis * F * clamp(NdotL, 0.0, 1.0);
+            }
+        }
+        color += spellAcc * max(ao, 0.45);
     }
 
     // ------------------------------------------------------- aerial perspective

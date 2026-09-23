@@ -151,11 +151,11 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let tipIntensity = pow(height01, 2.8) * 0.95 + pow(1.0 - height01, 3.2) * 0.80;
     let tipGlow = tipIntensity * pulse * uniforms.swordsGlow;
 
-    let totalMana = (spineVein * 1.4 + tipGlow * 1.1);
-    color += MANA_GOLD * totalMana * 0.75;
+    let totalMana = (spineVein * 1.8 + tipGlow * 1.5);
+    color += MANA_GOLD * totalMana * 1.45;
 
     // Ethereal rim Fresnel halo (divine aura outline)
-    let rimHalo = pow(1.0 - NdotV, 3.4) * 0.45 * uniforms.swordsGlow;
+    let rimHalo = pow(1.0 - NdotV, 3.0) * 0.85 * uniforms.swordsGlow;
     color += HIGHLIGHT_GOLD * rimHalo;
 
     // ── 7. Dynamic Point Lights (SpellLights Interaction) ──────────────────────
