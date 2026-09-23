@@ -43,6 +43,11 @@ uniform vignette: f32;
 uniform speedStreak: f32;
 uniform bloomAmount: f32;
 uniform shaftAmount: f32;
+uniform aspect: f32;
+uniform chromaAmount: f32;
+/// sw: (center.x, center.y, radius, intensity)
+uniform shockwave0: vec4f;
+uniform shockwave1: vec4f;
 
 // ------------------------------------------------------------------ AgX
 
@@ -145,12 +150,76 @@ fn streakStrands(d: vec2f, r: f32, t: f32) -> f32 {
     return pow(1.0 - across, 20.0) * seg;
 }
 
+// ----------------------------------------------------------- shockwave & optics
+
+/// Evaluates annular shockwave displacement and chromatic crest intensity.
+/// sw: (center.x, center.y, radius, intensity)
+/// Returns vec3f(disp.x, disp.y, chroma)
+fn evalShockwave(uv: vec2f, sw: vec4f, aspect: f32) -> vec3f {
+    if (sw.w <= 0.001) {
+        return vec3f(0.0);
+    }
+    let d = uv - sw.xy;
+    let dAspect = vec2f(d.x * aspect, d.y);
+    let dist = length(dAspect);
+
+    let waveWidth = 0.16; // Screen-space annular ring width
+    let diff = dist - sw.z;
+
+    if (abs(diff) < waveWidth) {
+        let normDiff = diff / waveWidth; // -1 to 1
+        // Smooth Hann envelope: 1.0 at crest (diff=0), 0.0 at edges (diff=±waveWidth)
+        let env = 0.5 + 0.5 * cos(normDiff * 3.14159265);
+        // Sine wave for refraction (push outward then pull back)
+        let wave = sin(normDiff * 3.14159265) * env;
+        let dir = select(vec2f(0.0, 1.0), normalize(dAspect), dist > 1e-4);
+
+        let disp = dir * (wave * sw.w * 0.022);
+        let chroma = env * sw.w * 0.012;
+        return vec3f(disp.x / aspect, disp.y, chroma);
+    }
+    return vec3f(0.0);
+}
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
-    var c = textureSample(textureSampler, textureSamplerSampler, input.vUV).rgb;
+    // ── 1. Shockwave Refraction ──
+    var shockResult = evalShockwave(input.vUV, uniforms.shockwave0, uniforms.aspect);
+    if (uniforms.shockwave1.w > 0.001) {
+        shockResult += evalShockwave(input.vUV, uniforms.shockwave1, uniforms.aspect);
+    }
+    let warpedUV = input.vUV + shockResult.xy;
+
+    // ── 2. Chromatic Aberration (Radial Lens + Shockwave Prismatic Fringe) ──
+    let dLens = warpedUV - vec2f(0.5, 0.5);
+    let rLens = length(dLens);
+
+    // Subtle quadratic edge dispersion + speed stretch during surf/boost
+    let lensChroma = uniforms.chromaAmount * (rLens * rLens * 0.005 + uniforms.speedStreak * 0.004);
+    let lensDir = select(vec2f(0.0), normalize(dLens), rLens > 1e-4);
+
+    // Prismatic dispersion concentrated on the shockwave's refractive wavefront
+    let shockDir = select(vec2f(0.0), normalize(shockResult.xy), length(shockResult.xy) > 1e-5);
+    let shockChroma = shockDir * shockResult.z;
+
+    let totalChroma = lensDir * lensChroma + shockChroma;
+
+    var c: vec3f;
+    if (length(totalChroma) > 0.0001) {
+        let uvR = clamp(warpedUV + totalChroma, vec2f(0.001), vec2f(0.999));
+        let uvG = clamp(warpedUV, vec2f(0.001), vec2f(0.999));
+        let uvB = clamp(warpedUV - totalChroma, vec2f(0.001), vec2f(0.999));
+
+        let r = textureSampleLevel(textureSampler, textureSamplerSampler, uvR, 0.0).r;
+        let g = textureSampleLevel(textureSampler, textureSamplerSampler, uvG, 0.0).g;
+        let b = textureSampleLevel(textureSampler, textureSamplerSampler, uvB, 0.0).b;
+        c = vec3f(r, g, b);
+    } else {
+        c = textureSampleLevel(textureSampler, textureSamplerSampler, warpedUV, 0.0).rgb;
+    }
 
     // Radial smear, on the scene radiance before exposure.
-    let dFocus = input.vUV - vec2f(0.5, 0.5);
+    let dFocus = warpedUV - vec2f(0.5, 0.5);
     let radius = length(dFocus) * 2.0;
     let streak = uniforms.speedStreak * smoothstep(0.34, 1.05, radius);
     if (streak > 0.002) {
@@ -160,7 +229,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
             // textureSampleLevel, not textureSample: this loop sits under a
             // non-uniform branch, where implicit derivatives are undefined.
             acc += textureSampleLevel(
-                textureSampler, textureSamplerSampler, input.vUV - dFocus * t, 0.0
+                textureSampler, textureSamplerSampler, warpedUV - dFocus * t, 0.0
             ).rgb;
         }
         c = mix(c, acc / 7.0, 0.88);
@@ -170,7 +239,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // everything else. Added rather than blended: a shaft is light arriving at
     // the lens along a path, not a surface that replaces what is behind it.
     if (uniforms.shaftAmount > 0.0001) {
-        c += textureSampleLevel(shaftsTex, shaftsTexSampler, input.vUV, 0.0).rgb
+        c += textureSampleLevel(shaftsTex, shaftsTexSampler, warpedUV, 0.0).rgb
            * uniforms.shaftAmount;
     }
 
@@ -180,8 +249,8 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // same exposure before thresholding, which is what lets the knee sit at a
     // fixed 1.0 instead of chasing the exposure slider.
     if (uniforms.bloomAmount > 0.0001) {
-        let near = textureSampleLevel(bloomNear, bloomNearSampler, input.vUV, 0.0).rgb;
-        let far = textureSampleLevel(bloomFar, bloomFarSampler, input.vUV, 0.0).rgb;
+        let near = textureSampleLevel(bloomNear, bloomNearSampler, warpedUV, 0.0).rgb;
+        let far = textureSampleLevel(bloomFar, bloomFarSampler, warpedUV, 0.0).rgb;
         // Weighted toward the wide level: a tight halo on a snow field reads as a
         // rendering artefact, a broad one reads as glare in the air.
         c += (near * 0.35 + far * 0.65) * uniforms.bloomAmount;
@@ -221,7 +290,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     // Vignette, very slight — enough to keep the eye centred on a scene with no
     // UI to anchor it.
     if (uniforms.vignette > 0.001) {
-        let d = length(input.vUV - vec2f(0.5)) * 1.414;
+        let d = length(warpedUV - vec2f(0.5)) * 1.414;
         mapped *= mix(1.0, smoothstep(1.05, 0.35, d), uniforms.vignette);
     }
 
@@ -238,3 +307,4 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 
     fragmentOutputs.color = vec4f(outCol, 1.0);
 }
+

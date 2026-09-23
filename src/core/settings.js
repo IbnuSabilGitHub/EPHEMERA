@@ -140,6 +140,10 @@ export const S = {
     bloomStrength: 0.22,
     grainStrength: 0.022,
     sharpenStrength: 0.55,
+    chromaticAberration: true,
+    chromaStrength: 0.3,
+    shockwave: true,
+    shockwaveStrength: 0.35,
 
     // --------------------------------------------------------------- systems
     showTerrain: true,
@@ -260,6 +264,10 @@ export const SCHEMA = [
             { k: "bloomStrength", l: "Bloom amt", t: "f", min: 0, max: 1, step: 0.005 },
             { k: "grainStrength", l: "Grain amt", t: "f", min: 0, max: 0.1, step: 0.001 },
             { k: "sharpenStrength", l: "Sharpen amt", t: "f", min: 0, max: 1, step: 0.01 },
+            { k: "chromaticAberration", l: "Chromatic Aberr.", t: "b" },
+            { k: "chromaStrength", l: "Chroma strength", t: "f", min: 0, max: 2.5, step: 0.05 },
+            { k: "shockwave", l: "Impact Shockwave", t: "b" },
+            { k: "shockwaveStrength", l: "Shockwave power", t: "f", min: 0, max: 2.5, step: 0.05 },
         ],
     },
     {

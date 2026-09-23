@@ -98,6 +98,9 @@ const _view = new Matrix();
 const _proj = new Matrix();
 const _sunWorld = new Vector3();
 const _sunClip = new Vector3();
+const _shockWorld = new Vector3();
+const _shockClip = new Vector3();
+const _tmpShockDir = new Vector3();
 
 export class PostChain {
     /**
@@ -149,6 +152,12 @@ export class PostChain {
         this._sunColor = new Color3(1, 1, 1);
         this._bloomCurve = { x: 1, y: 1, z: 1, w: 1 };
 
+        // Pre-allocated shockwave pool (zero GC allocation)
+        this.shockwaves = [
+            { active: false, center: new Vector2(0.5, 0.5), radius: 0, intensity: 0, age: 0, maxAge: 0.45, initialIntensity: 1.0 },
+            { active: false, center: new Vector2(0.5, 0.5), radius: 0, intensity: 0, age: 0, maxAge: 0.45, initialIntensity: 1.0 }
+        ];
+
         // ---------------------------------------------------------- history
         this.history = [this._makeHistory(0), this._makeHistory(1)];
 
@@ -177,7 +186,8 @@ export class PostChain {
             Constants.TEXTURETYPE_HALF_FLOAT);
         this.composite = this._pass("snowTonemap", 1.0,
             ["exposure", "contrast", "mode", "grainAmount", "time", "vignette",
-             "speedStreak", "bloomAmount", "shaftAmount"],
+             "speedStreak", "bloomAmount", "shaftAmount",
+             "aspect", "chromaAmount", "shockwave0", "shockwave1"],
             ["bloomNear", "bloomFar", "shaftsTex"], Constants.TEXTURETYPE_HALF_FLOAT);
         this.sharpen = this._pass("snowSharpen", 1.0, ["invRes", "amount"], [],
             // The last stage before the swapchain, and the only one working on
@@ -353,6 +363,17 @@ export class PostChain {
             );
             e.setFloat("bloomAmount", S.bloom ? S.bloomStrength : 0);
             e.setFloat("shaftAmount", S.showLightShafts ? 1 : 0);
+
+            const w = this.engine.getRenderWidth();
+            const h = this.engine.getRenderHeight();
+            e.setFloat("aspect", w / Math.max(1, h));
+            e.setFloat("chromaAmount", S.chromaticAberration ? S.chromaStrength : 0);
+
+            const s0 = this.shockwaves[0];
+            const s1 = this.shockwaves[1];
+            e.setFloat4("shockwave0", s0.center.x, s0.center.y, s0.radius, s0.active ? s0.intensity : 0);
+            e.setFloat4("shockwave1", s1.center.x, s1.center.y, s1.radius, s1.active ? s1.intensity : 0);
+
             e.setTextureFromPostProcessOutput("bloomNear", this.bloomA);
             e.setTextureFromPostProcessOutput("bloomFar", this.bloomC);
             e.setTextureFromPostProcessOutput("shaftsTex", this.shafts);
@@ -362,6 +383,47 @@ export class PostChain {
             e.setVector2("invRes", this._invRes);
             e.setFloat("amount", S.sharpen ? S.sharpenStrength : 0);
         };
+    }
+
+    /**
+     * Trigger a physical screen-space shockwave at a world or screen position.
+     * @param {Vector3} [worldPos] World position of the impact. If omitted or behind camera, defaults to screen center.
+     * @param {number} [intensity=1.0] Wave amplitude
+     * @param {number} [duration=0.45] Duration in seconds
+     */
+    triggerShockwave(worldPos, intensity = 1.0, duration = 0.45) {
+        if (!S.shockwave) return;
+
+        // Find an inactive slot, or pick the one with oldest age
+        let slot = this.shockwaves[0];
+        if (!slot.active) {
+            // slot 0 is free
+        } else if (!this.shockwaves[1].active) {
+            slot = this.shockwaves[1];
+        } else {
+            slot = this.shockwaves[0].age > this.shockwaves[1].age ? this.shockwaves[0] : this.shockwaves[1];
+        }
+
+        let u = 0.5;
+        let v = 0.5;
+        if (worldPos) {
+            _shockWorld.copyFrom(worldPos);
+            Vector3.TransformCoordinatesToRef(_shockWorld, this._curViewProj, _shockClip);
+            const toImpact = _tmpShockDir.copyFrom(worldPos).subtractInPlace(this.camera.position);
+            const fwdDot = Vector3.Dot(toImpact, _camForward(this.camera));
+            if (fwdDot > 0.05) {
+                u = Math.max(0.05, Math.min(0.95, _shockClip.x * 0.5 + 0.5));
+                v = Math.max(0.05, Math.min(0.95, _shockClip.y * 0.5 + 0.5));
+            }
+        }
+
+        slot.center.set(u, v);
+        slot.active = true;
+        slot.radius = 0.0;
+        slot.age = 0.0;
+        slot.maxAge = Math.max(0.1, duration);
+        slot.initialIntensity = intensity * S.shockwaveStrength;
+        slot.intensity = slot.initialIntensity;
     }
 
     /**
@@ -383,6 +445,22 @@ export class PostChain {
             // Eased: a focal plane that snaps when the spring arm re-lengthens is
             // the one thing a restrained depth of field can still make obvious.
             this.focusDist += (focus - this.focusDist) * Math.min(1, dt * 4.0);
+        }
+
+        // Advance active shockwaves
+        for (let i = 0; i < 2; i++) {
+            const sw = this.shockwaves[i];
+            if (!sw.active) continue;
+            sw.age += dt;
+            if (sw.age >= sw.maxAge) {
+                sw.active = false;
+                sw.intensity = 0;
+                sw.radius = 0;
+            } else {
+                const p = sw.age / sw.maxAge;
+                sw.radius = Math.pow(p, 0.65) * 1.45;
+                sw.intensity = sw.initialIntensity * Math.pow(1.0 - p, 1.4);
+            }
         }
 
         const cam = this.camera;

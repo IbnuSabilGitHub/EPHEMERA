@@ -78,6 +78,7 @@ import { WorldSpawner } from "./core/worldSpawner.js";
 
 /** Scratch vector reused every frame for `rig.update()` — avoids allocation. */
 const _vel = new Vector3();
+const _tmpBurstPos = new Vector3();
 
 /** Throttle interval in ms for rendering 3D scene while PAUSED (~10 FPS). */
 const PAUSE_RENDER_INTERVAL_MS = 100;
@@ -564,6 +565,7 @@ async function boot() {
                 if (spray && spray.emitSonicBoomVaporCone) {
                     spray.emitSonicBoomVaporCone(character.position, character.facing, character.speed);
                 }
+                post.triggerShockwave(character.position, 1.35, 0.48);
                 character.justBrokeSoundBarrier = false;
             }
 
@@ -624,6 +626,11 @@ async function boot() {
                 if (impact > iceHitThreshold) {
                     hitStop.trigger(0.03 + (impact - iceHitThreshold) * 0.12);
                 }
+
+                // Trigger physical screen shockwave on medium-to-heavy landings
+                if (impact > 0.25) {
+                    post.triggerShockwave(character.position, impact * 1.15, 0.42);
+                }
             }
 
             // Pose and simulate before the contact pass
@@ -657,15 +664,24 @@ async function boot() {
 
             if (spells.ribbon.justSplashed) {
                 hitStop.trigger(0.05); // 50 ms freeze on ribbon water impact
+                post.triggerShockwave(character.position, 1.0, 0.42);
                 spells.ribbon.justSplashed = false;
             }
             if (spells.glacialShards.justHit) {
                 hitStop.trigger(0.03); // 30 ms freeze on shard strike
+                post.triggerShockwave(character.position, 0.85, 0.36);
                 spells.glacialShards.justHit = false;
             }
             if (spells.iceSpikes.justHit) {
                 hitStop.trigger(0.04); // 40 ms freeze on spike burst
+                post.triggerShockwave(character.position, 1.25, 0.48);
                 spells.iceSpikes.justHit = false;
+            }
+            if (spells.bloom && spells.bloom.justHit) {
+                hitStop.trigger(0.04);
+                _tmpBurstPos.set(spells.bloom.burstX, spells.bloom.burstY, spells.bloom.burstZ);
+                post.triggerShockwave(_tmpBurstPos, 1.15, 0.45);
+                spells.bloom.justHit = false;
             }
 
             // ── Spell audio dispatch —— all per-spell audio routing lives in audioBridge.js

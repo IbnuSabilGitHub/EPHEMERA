@@ -56,6 +56,10 @@ export class Bloom {
         this._leanZ = 0;
         this._burst = false;
         this._curtainOwed = 0;
+        this.justHit = false;
+        this.burstX = 0;
+        this.burstY = 0;
+        this.burstZ = 0;
     }
 
     /** @param {number} x @param {number} y @param {number} z ground target */
@@ -220,6 +224,10 @@ export class Bloom {
             );
         }
         ctx.rig.addTrauma(0.28);
+        this.burstX = this.x;
+        this.burstY = this.y;
+        this.burstZ = this.z;
+        this.justHit = true;
     }
 
     /** The instant of the burst: a hard ring of thrown snow and water. */
