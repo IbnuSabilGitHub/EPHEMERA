@@ -187,7 +187,7 @@ export class PostChain {
         this.composite = this._pass("snowTonemap", 1.0,
             ["exposure", "contrast", "mode", "grainAmount", "time", "vignette",
              "speedStreak", "bloomAmount", "shaftAmount",
-             "aspect", "chromaAmount", "shockwave0", "shockwave1"],
+             "aspect", "chromaAmount", "shockwave0", "shockwave1", "frostAmount"],
             ["bloomNear", "bloomFar", "shaftsTex"], Constants.TEXTURETYPE_HALF_FLOAT);
         this.sharpen = this._pass("snowSharpen", 1.0, ["invRes", "amount"], [],
             // The last stage before the swapchain, and the only one working on
@@ -373,6 +373,7 @@ export class PostChain {
             const s1 = this.shockwaves[1];
             e.setFloat4("shockwave0", s0.center.x, s0.center.y, s0.radius, s0.active ? s0.intensity : 0);
             e.setFloat4("shockwave1", s1.center.x, s1.center.y, s1.radius, s1.active ? s1.intensity : 0);
+            e.setFloat("frostAmount", S.frostVignette ? S.frostStrength : 0);
 
             e.setTextureFromPostProcessOutput("bloomNear", this.bloomA);
             e.setTextureFromPostProcessOutput("bloomFar", this.bloomC);

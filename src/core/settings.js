@@ -144,6 +144,8 @@ export const S = {
     chromaStrength: 0.3,
     shockwave: true,
     shockwaveStrength: 0.35,
+    frostVignette: true,
+    frostStrength: 0.35,
 
     // --------------------------------------------------------------- systems
     showTerrain: true,
@@ -268,6 +270,8 @@ export const SCHEMA = [
             { k: "chromaStrength", l: "Chroma strength", t: "f", min: 0, max: 2.5, step: 0.05 },
             { k: "shockwave", l: "Impact Shockwave", t: "b" },
             { k: "shockwaveStrength", l: "Shockwave power", t: "f", min: 0, max: 2.5, step: 0.05 },
+            { k: "frostVignette", l: "Ice Vignette", t: "b" },
+            { k: "frostStrength", l: "Frost amt", t: "f", min: 0, max: 1.5, step: 0.02 },
         ],
     },
     {

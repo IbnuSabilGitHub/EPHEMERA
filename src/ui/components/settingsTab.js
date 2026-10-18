@@ -70,11 +70,12 @@ export function createSettingsTab() {
     const bloomToggle = Toggle('BLOOM_GLINT', S, 'bloom', (val) => set('bloom', val));
     const chromaToggle = Toggle('CHROMATIC_ABERR', S, 'chromaticAberration', (val) => set('chromaticAberration', val));
     const shockwaveToggle = Toggle('IMPACT_SHOCKWAVE', S, 'shockwave', (val) => set('shockwave', val));
+    const frostToggle = Toggle('FROST_VIGNETTE', S, 'frostVignette', (val) => set('frostVignette', val));
 
     const displaySection = el('div', { class: 'flex flex-col gap-4' },
         el('h3', { class: 'text-[10px] font-mono tracking-[0.3em] text-white/40 uppercase border-b border-white/10 pb-2' }, '02. Rendering Pipeline'),
         el('div', { class: 'py-2 border-b border-white/5 pb-6' }, resSlider),
-        taaToggle, dofToggle, bloomToggle, chromaToggle, shockwaveToggle
+        taaToggle, dofToggle, bloomToggle, chromaToggle, shockwaveToggle, frostToggle
     );
     container.appendChild(displaySection);
 

@@ -48,6 +48,7 @@ uniform chromaAmount: f32;
 /// sw: (center.x, center.y, radius, intensity)
 uniform shockwave0: vec4f;
 uniform shockwave1: vec4f;
+uniform frostAmount: f32;
 
 // ------------------------------------------------------------------ AgX
 
@@ -181,6 +182,83 @@ fn evalShockwave(uv: vec2f, sw: vec4f, aspect: f32) -> vec3f {
     return vec3f(0.0);
 }
 
+// ----------------------------------------------------------- frost vignette
+
+fn frostHash22(p: vec2f) -> vec2f {
+    var p3 = fract(vec3f(p.xyx) * vec3f(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+/// 2D Voronoi returning vec2f(dist1, dist2).
+/// (dist2 - dist1) produces sharp crystalline facets and dendrite cell ridges.
+fn frostVoronoi(p: vec2f) -> vec2f {
+    let i = floor(p);
+    let f = fract(p);
+    var d1 = 1.0;
+    var d2 = 1.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let g = vec2f(f32(x), f32(y));
+            let o = frostHash22(i + g);
+            let r = g + o - f;
+            let d = dot(r, r);
+            if (d < d1) {
+                d2 = d1;
+                d1 = d;
+            } else if (d < d2) {
+                d2 = d;
+            }
+        }
+    }
+    return vec2f(sqrt(d1), sqrt(d2));
+}
+
+/// Evaluates procedural ice crystal frost at screen borders.
+/// Returns vec4f(frostColor.rgb, opacity.a).
+fn evalFrostVignette(uv: vec2f, amount: f32, speedStreak: f32, aspect: f32) -> vec4f {
+    let dynamicFrost = amount * (1.0 + speedStreak * 0.75);
+    if (dynamicFrost <= 0.001) {
+        return vec4f(0.0);
+    }
+
+    // Distance from screen center, weighted toward the four corners
+    let dCenter = abs(uv - vec2f(0.5, 0.5)) * 2.0;
+    let cornerDist = length(max(dCenter - vec2f(0.35, 0.35), vec2f(0.0)));
+    let edgeDist = max(dCenter.x, dCenter.y);
+    let distMetric = mix(edgeDist, cornerDist * 1.35, 0.65);
+
+    // Fast early-out if far from edges
+    if (distMetric < 0.40) {
+        return vec4f(0.0);
+    }
+
+    // Two octaves of crystal Voronoi for branching dendrites
+    let pAspect = vec2f(uv.x * aspect, uv.y);
+    let v1 = frostVoronoi(pAspect * 11.0);
+    let v2 = frostVoronoi(pAspect * 24.0);
+
+    // Edge difference gives sharp crystal facets and cracks
+    let edge1 = v1.y - v1.x;
+    let edge2 = v2.y - v2.x;
+    let crystalVeins = edge1 * 0.65 + edge2 * 0.35;
+    let dendrite = smoothstep(0.03, 0.28, crystalVeins);
+
+    // Frost coverage creeping inward with dynamicFrost
+    let reach = 1.32 - dynamicFrost * 0.65;
+    let coverage = smoothstep(reach, reach + 0.36, distMetric + (1.0 - dendrite) * 0.22);
+    if (coverage <= 0.001) {
+        return vec4f(0.0);
+    }
+
+    // Glinting ice highlight
+    let sparkle = pow(dendrite, 3.5) * 0.45;
+    let frostCol = vec3f(0.86, 0.94, 1.06) * (1.10 + sparkle);
+    let alpha = clamp(coverage * (0.35 + 0.65 * dendrite) * min(dynamicFrost * 1.4, 0.88), 0.0, 0.88);
+
+    return vec4f(frostCol, alpha);
+}
+
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
     // ── 1. Shockwave Refraction ──
@@ -261,6 +339,14 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (streak > 0.002) {
         let s = streakStrands(dFocus, radius, uniforms.time);
         c += vec3f(0.88, 0.94, 1.06) * s * streak * 0.16;
+    }
+
+    // ── Frost / Ice Crystal Vignette ──
+    if (uniforms.frostAmount > 0.0001) {
+        let frost = evalFrostVignette(warpedUV, uniforms.frostAmount, uniforms.speedStreak, uniforms.aspect);
+        if (frost.a > 0.001) {
+            c = mix(c, frost.rgb, frost.a);
+        }
     }
 
     // Contrast about middle grey, applied in linear before the curve so it
